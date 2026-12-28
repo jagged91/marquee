@@ -40,7 +40,9 @@ internal static class Paths
     public static string Art => Path.Combine(Data, "art");
     public static string Cache => Path.Combine(Data, "cache");
     public static string Bundled(string name) => Path.Combine(App, "data", name);
-    public static void Use(string dir) => Data = Path.GetFullPath(dir);
+    public static void Use(string dir) { Data = Path.GetFullPath(dir); DataArg = $"--data \"{Data.TrimEnd('\\')}\" "; }
+    /// <summary>Anything that starts another copy of Marquee has to pass this on, or that copy looks in the default folder.</summary>
+    public static string DataArg { get; private set; } = "";
 }
 
 internal static class Log
@@ -96,6 +98,7 @@ internal sealed class Settings
     public bool ReturnHomeOnExit { get; set; } = true;
     public bool HoldMenuForHome { get; set; } = true;
     public bool SwapAB { get; set; }
+    public bool SteamController { get; set; } = true;
     public bool StartInConsole { get; set; } = true;
     public double CursorSpeed { get; set; } = 1.0;
     public double CursorSize { get; set; } = 1.0;

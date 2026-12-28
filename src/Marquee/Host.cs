@@ -26,7 +26,7 @@ internal sealed class Host : IDisposable
     {
         testPort = port; shell = new(); wm = new(settings); lib = new(settings); launcher = new(lib, wm, settings); art = new(lib, settings); store = new(lib, launcher, settings);
         // With Steam running it already owns Steam Controllers; reading them a second time would double every press.
-        pads = new(!SteamBridge.SteamRunning) { SwapAB = settings.SwapAB, UseVirtualPad = port > 0 };
+        pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0 };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
     }
 
@@ -177,7 +177,7 @@ internal sealed class Host : IDisposable
             case "desktop": ToDesktop(); return true;
             case "quit": RestoreDesktop(); Application.Current.Shutdown(); return true;
             case "elevate":
-                try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = "--wait-for " + Environment.ProcessId }); } catch (System.ComponentModel.Win32Exception) { throw new IOException("Windows didn't grant permission."); }
+                try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = Paths.DataArg + "--wait-for " + Environment.ProcessId }); } catch (System.ComponentModel.Win32Exception) { throw new IOException("Windows didn't grant permission."); }
                 RestoreDesktop(); Application.Current.Shutdown(); return true;
             case "winsettings": { var page = S("page"); if (!System.Text.RegularExpressions.Regex.IsMatch(page, "^[a-z-]+$")) throw new IOException("Unknown settings page."); Process.Start(new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true }); return true; }
             case "keyboard": if (F("open")) { if (pads.Connected.Count > 0 || testPort > 0) keyboard.Open(); } else keyboard.Dismiss(); return true;
@@ -218,7 +218,7 @@ internal sealed class Host : IDisposable
         foreach (var f in p.EnumerateObject()) if (merged.ContainsKey(f.Name) || f.Name is "lastFullScan") merged[f.Name] = JsonSerializer.SerializeToNode(f.Value);
         var next = merged.Deserialize<Settings>(Json.Opt)!;
         foreach (var pr in typeof(Settings).GetProperties()) if (pr.CanWrite) pr.SetValue(settings, pr.GetValue(next));
-        settings.Save(); pads.SwapAB = settings.SwapAB; cursor.Configure(settings.CursorSize);
+        settings.Save(); pads.SwapAB = settings.SwapAB; if (pads.SteamController != settings.SteamController) pads.SteamController = settings.SteamController; cursor.Configure(settings.CursorSize);
     }
 
     /// <summary>Automation hook for end-to-end tests: loopback only, and only when started with --test-port. Lines look like "a 80" or "stick 0.5 0 400".</summary>

@@ -47,13 +47,13 @@ Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off
 - **Games can still see your controller** while Marquee is on screen. Most ignore it in the background; a few don't.
 - **Programs running as administrator** ignore input from normal programs. Settings has an option to restart Marquee as administrator.
 - **Steam's guide button.** If Steam is running, it may also react to the home button. Turn off "Guide button focuses Steam" in Steam's controller settings.
+- **Steam Controllers** are read directly, so they work here while Steam is open. If buttons register twice, turn that off in Settings, or disable Steam's desktop layout for the controller.
 - **Store installs run with your permissions.** Items in the built-in list were chosen by hand; anything else shows a warning first. Downloads are checked against the checksum GitHub publishes, when there is one.
 - **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Settings can turn both off. The store talks to GitHub. There's no telemetry.
 
 ### Not tested yet
 
-- Physical controllers. Tests use a virtual gamepad that goes through the same SDL code (connection, mapping, polling) as a real one.
-- The Steam Input shortcut for non-Steam games, on a live Steam account. The shortcut writer was checked against a copy of a real shortcut file, and the launcher it points to was run without Steam.
+- Physical controllers, including the Steam Controller. Tests use a virtual gamepad that goes through the same SDL code (connection, mapping, polling) as a real one.
 - Multiple monitors, HDR switching, Windows 10.
 
 ## Build

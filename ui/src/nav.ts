@@ -87,13 +87,24 @@ export function press(b: Button, repeat = false) {
   }
 }
 
-on("pad", (d: { b: Button; rep: boolean }) => { document.body.classList.remove("mouse"); press(d.b, d.rep); });
+// Steam's desktop layout also turns a Steam Controller into a keyboard, so one press can arrive twice: once from the
+// pad and once as a key. Whichever comes second is an echo.
+const seen = { pad: new Map<Button, number>(), key: new Map<Button, number>() };
+function echo(from: "pad" | "key", b: Button, repeat: boolean) {
+  const now = performance.now(), other = seen[from === "pad" ? "key" : "pad"].get(b) ?? -1e9;
+  if (now - other < (from === "key" && repeat ? 600 : 90)) return true;
+  seen[from].set(b, now); return false;
+}
+
+on("pad", (d: { b: Button; rep: boolean }) => { if (echo("pad", d.b, d.rep)) return; document.body.classList.remove("mouse"); press(d.b, d.rep); });
 
 // A keyboard works too: same buttons, same handlers.
 const keys: Record<string, Button> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", Escape: "b", Backspace: "b", PageUp: "lb", PageDown: "rb", Home: "lt", End: "rt", F1: "menu", F2: "x", F3: "y" };
 window.addEventListener("keydown", (e) => {
   const b = keys[e.key], text = isText(document.activeElement);
   if (!b) return;
+  if (!text && echo("key", b, e.repeat)) { e.preventDefault(); return; }
+  if (text && e.key === "Enter" && performance.now() - (seen.pad.get("a") ?? -1e9) < 90) { e.preventDefault(); return; }
   if (text && (e.key === "Backspace" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")) return;
   if (text && e.key === "Enter") return; // the field's own submit
   e.preventDefault(); document.body.classList.remove("mouse"); press(b, e.repeat);

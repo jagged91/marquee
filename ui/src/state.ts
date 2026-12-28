@@ -10,7 +10,7 @@ export interface Pad { name: string; family: "xbox" | "playstation" | "nintendo"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; cursorSpeed: number; cursorSize: number; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; lastFullScan?: string; welcomeDone: boolean }
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; lastFullScan?: string; welcomeDone: boolean }
 export type Screen = { name: "home" | "games" | "systems" | "apps" | "store" | "files" | "settings" } | { name: "system"; id: string };
 
 export const ready = signal(false);

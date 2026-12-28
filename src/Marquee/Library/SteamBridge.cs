@@ -58,7 +58,7 @@ internal static class SteamBridge
         void Str(string k, string v) { ms.WriteByte(1); ms.Write(Encoding.UTF8.GetBytes(k + "\0" + v + "\0")); }
         void Int(string k, uint v) { ms.WriteByte(2); ms.Write(Encoding.UTF8.GetBytes(k + "\0")); ms.Write(BitConverter.GetBytes(v)); }
         ms.WriteByte(0); ms.Write(Encoding.ASCII.GetBytes(n + "\0"));
-        Int("appid", AppId(exe, name)); Str("AppName", name); Str("Exe", $"\"{exe}\""); Str("StartDir", $"\"{Path.GetDirectoryName(exe)}\""); Str("icon", exe); Str("ShortcutPath", ""); Str("LaunchOptions", "--run-pending");
+        Int("appid", AppId(exe, name)); Str("AppName", name); Str("Exe", $"\"{exe}\""); Str("StartDir", $"\"{Path.GetDirectoryName(exe)}\""); Str("icon", exe); Str("ShortcutPath", ""); Str("LaunchOptions", Paths.DataArg + "--run-pending");
         Int("IsHidden", 1); Int("AllowDesktopConfig", 1); Int("AllowOverlay", 1); Int("OpenVR", 0); Int("Devkit", 0); Str("DevkitGameID", ""); Int("DevkitOverrideAppID", 0); Int("LastPlayTime", 0);
         ms.WriteByte(0); ms.Write("tags\0"u8); ms.WriteByte(8);
         ms.Write([8, 8, 8]);

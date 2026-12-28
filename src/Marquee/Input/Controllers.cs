@@ -20,7 +20,7 @@ internal readonly record struct PadState(Btn Buttons, float LX, float LY, float 
 internal sealed record PadInfo(string Name, string Family, int Battery, bool Wireless);
 
 /// <summary>Polls every controller through SDL3 on its own thread, including while other windows have focus.</summary>
-internal sealed unsafe class Controllers(bool readSteamController) : IDisposable
+internal sealed unsafe class Controllers : IDisposable
 {
     readonly Dictionary<SDL_JoystickID, nint> pads = [];
     volatile bool stop;
@@ -31,6 +31,11 @@ internal sealed unsafe class Controllers(bool readSteamController) : IDisposable
     public event Action<PadState, double>? Tick;
     public event Action? DevicesChanged;
     public bool SwapAB { get; set; }
+    /// <summary>
+    /// Read Valve's controllers ourselves. Steam only shows them as gamepads to games it started, so without this a
+    /// Steam Controller does nothing here while Steam is open. Both can read it at once. SDL applies changes live.
+    /// </summary>
+    public bool SteamController { get; set { field = value; SDL_SetHint("SDL_JOYSTICK_HIDAPI_STEAM", value ? "1" : "0"); } } = true;
     public IReadOnlyList<PadInfo> Connected { get; private set; } = [];
 
     [DllImport("winmm")] static extern uint timeBeginPeriod(uint ms);
@@ -45,10 +50,10 @@ internal sealed unsafe class Controllers(bool readSteamController) : IDisposable
     {
         timeBeginPeriod(1);
         SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
-        SDL_SetHint("SDL_JOYSTICK_HIDAPI_STEAM", readSteamController ? "1" : "0");
+        SteamController = SteamController;
         SDL_SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return; }
-        Log.Info($"SDL {SDL_GetVersion()} ready, steam controller direct={readSteamController}");
+        Log.Info($"SDL {SDL_GetVersion()} ready, steam controller direct={SteamController}");
         if (UseVirtualPad) AttachVirtualPad();
         var clock = Stopwatch.StartNew();
         double last = 0, nextInfo = 0;
