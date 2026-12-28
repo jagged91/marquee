@@ -100,9 +100,10 @@ internal static partial class Win32
     public static void Mouse(uint flags, int data = 0, int dx = 0, int dy = 0) =>
         SendInput(1, [new INPUT { Type = 0, U = new() { Mouse = new() { Flags = flags, Data = data, Dx = dx, Dy = dy } } }], InputSize);
 
+    [DllImport("user32")] static extern uint MapVirtualKey(uint code, uint type);
     static readonly HashSet<ushort> Extended = [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0xA6, 0xA7];
     public static void Key(ushort vk, bool down) =>
-        SendInput(1, [new INPUT { Type = 1, U = new() { Key = new() { Vk = vk, Flags = (down ? 0u : 2u) | (Extended.Contains(vk) ? 1u : 0u) } } }], InputSize);
+        SendInput(1, [new INPUT { Type = 1, U = new() { Key = new() { Vk = vk, Scan = (ushort)MapVirtualKey(vk, 0), Flags = (down ? 0u : 2u) | (Extended.Contains(vk) ? 1u : 0u) } } }], InputSize);
     public static void Tap(params ushort[] vks)
     {
         foreach (var v in vks) Key(v, true);

@@ -64,6 +64,7 @@ internal sealed class StoreService
                 throw new IOException($"GitHub's hourly limit for anonymous requests is used up. Try again after {at}.");
             }
             if (r.StatusCode == HttpStatusCode.NotFound) throw new IOException("GitHub has no public project with that name.");
+            if (r.StatusCode == HttpStatusCode.UnavailableForLegalReasons) throw new IOException("GitHub has taken this project down for legal reasons.");
             r.EnsureSuccessStatusCode();
             var body = await r.Content.ReadAsStringAsync(); Json.Save(f, new Cached { ETag = r.Headers.ETag?.ToString(), Body = body, At = DateTime.UtcNow });
             return JsonDocument.Parse(body).RootElement;
@@ -75,12 +76,14 @@ internal sealed class StoreService
 
     public async Task<object> Search(string q)
     {
-        if (ParseRepo(q) is { } direct) { var one = await Api("repos/" + direct, TimeSpan.FromHours(6)); return new[] { Shape(one) }; }
+        if (ParseRepo(q) is { } direct) { Policy.Check(direct, null); var one = await Api("repos/" + direct, TimeSpan.FromHours(6)); Policy.Check(direct, About(one)); return new[] { Shape(one) }; }
         var r = await Api("search/repositories?per_page=30&q=" + Uri.EscapeDataString(q + " in:name,description,topics archived:false"), TimeSpan.FromHours(1));
-        return r.GetProperty("items").EnumerateArray().Select(Shape).ToList();
+        return r.GetProperty("items").EnumerateArray().Where(Allowed).Select(Shape).ToList();
     }
     static readonly Dictionary<string, string> Shelves = new() { ["recomp"] = "topic:recompilation stars:>40", ["decomp"] = "topic:decompilation topic:game stars:>60", ["emulators"] = "topic:emulator topic:windows stars:>200", ["opengames"] = "topic:open-source-game stars:>150", ["engines"] = "topic:game-engine-recreation stars:>50" };
-    public async Task<object> Shelf(string id) => (await Api("search/repositories?sort=stars&per_page=30&q=" + Uri.EscapeDataString(Shelves[id] + " archived:false"), TimeSpan.FromHours(24))).GetProperty("items").EnumerateArray().Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Select(Shape).ToList();
+    public async Task<object> Shelf(string id) => (await Api("search/repositories?sort=stars&per_page=30&q=" + Uri.EscapeDataString(Shelves[id] + " archived:false"), TimeSpan.FromHours(24))).GetProperty("items").EnumerateArray().Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Where(Allowed).Select(Shape).ToList();
+    static string? About(JsonElement r) => r.TryGetProperty("description", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    static bool Allowed(JsonElement r) => !Policy.Blocks(r.GetProperty("full_name").GetString()!, About(r));
     static object Shape(JsonElement r)
     {
         string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -114,7 +117,7 @@ internal sealed class StoreService
 
     public async Task<object> Details(string repo)
     {
-        var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); var info = Shape(await Api("repos/" + repo, TimeSpan.FromHours(12)));
+        var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); Policy.Check(repo, null); var raw = await Api("repos/" + repo, TimeSpan.FromHours(12)); Policy.Check(repo, About(raw)); var info = Shape(raw);
         var rel = await Latest(repo, item?.Prerelease == true); Asset? a = null;
         if (rel != null) a = item?.Url != null ? new(Path.GetFileName(Fill(item.Url, rel.Tag)), Fill(item.Url, rel.Tag), 0, null) : Choose(rel.Assets, item?.Asset);
         return new { info, item, release = rel is null ? null : new { rel.Tag, rel.Name, rel.Date, notes = rel.Notes.Length > 6000 ? rel.Notes[..6000] : rel.Notes }, asset = a, choices = rel?.Assets.Where(x => Types.Any(t => x.Name.EndsWith(t, StringComparison.OrdinalIgnoreCase)) && !Never.IsMatch(x.Name)).Take(20) };
@@ -152,7 +155,7 @@ internal sealed class StoreService
     async Task Do(Job job, CatalogItem? item, string? assetName, CancellationToken ct)
     {
         void Stage(string s) { job.Stage = s; JobChanged?.Invoke(job); }
-        Stage("finding");
+        Stage("finding"); if (item is null) Policy.Check(job.Repo, About(await Api("repos/" + job.Repo, TimeSpan.FromHours(12))));
         var rel = await Latest(job.Repo, item?.Prerelease == true) ?? throw new IOException("This project hasn't published any releases.");
         List<Asset> files;
         if (item?.Url != null) files = [.. new[] { item.Url }.Concat(item.Extra ?? []).Select(u => Fill(u, rel.Tag)).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
@@ -213,12 +216,28 @@ internal sealed class StoreService
 
     internal static void Extract(string archive, string dest, CancellationToken ct)
     {
+        if (archive.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) && WindowsTar(archive, dest, ct)) return;
         var root = Path.GetFullPath(dest) + "\\";
         string Target(string key) { var p = Path.GetFullPath(Path.Combine(dest, key.Replace('/', '\\'))); return p.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? p : throw new IOException("The archive tries to write outside its folder, so it was rejected."); }
         using var a = ArchiveFactory.Open(archive, new ReaderOptions());
         void Write(SharpCompress.Common.IEntry e, Func<Stream> open) { if (e.IsDirectory || e.Key is null) return; var p = Target(e.Key); Directory.CreateDirectory(Path.GetDirectoryName(p)!); using var o = File.Create(p); using var i = open(); i.CopyTo(o); }
         if (a.Type == SharpCompress.Common.ArchiveType.SevenZip || a.IsSolid) { using var rd = a.ExtractAllEntries(); while (rd.MoveToNextEntry()) { ct.ThrowIfCancellationRequested(); Write(rd.Entry, rd.OpenEntryStream); } }
         else foreach (var e in a.Entries) { ct.ThrowIfCancellationRequested(); Write(e, e.OpenEntryStream); }
+    }
+    /// <summary>
+    /// Windows' own unpacker. SharpCompress restarts a solid 7z from the top for every file, which turns RetroArch's 15,000 files
+    /// from ten seconds into hours. Without -P, tar refuses absolute paths, "..", and writing through links.
+    /// </summary>
+    static bool WindowsTar(string archive, string dest, CancellationToken ct)
+    {
+        var tar = Path.Combine(Environment.SystemDirectory, "tar.exe"); if (!File.Exists(tar)) return false;
+        Directory.CreateDirectory(dest); var s = new ProcessStartInfo(tar) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (var x in new[] { "-xf", archive, "-C", dest }) s.ArgumentList.Add(x);
+        using var p = Process.Start(s); if (p is null) return false;
+        var err = p.StandardError.ReadToEndAsync(ct);
+        try { p.WaitForExitAsync(ct).GetAwaiter().GetResult(); } catch (OperationCanceledException) { try { p.Kill(); p.WaitForExit(3000); } catch (InvalidOperationException) { } throw; }
+        if (p.ExitCode == 0) return true;
+        Log.Warn($"tar couldn't unpack {Path.GetFileName(archive)}: {err.GetAwaiter().GetResult().Trim()}"); return false;
     }
     static string Flatten(string d) { while (Directory.GetFiles(d).Length == 0 && Directory.GetDirectories(d) is [var only]) d = only; return d; }
 

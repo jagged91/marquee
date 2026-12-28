@@ -86,7 +86,8 @@ function Detail({ repo }: { repo: string }) {
 
 export function NoEmulator() {
   const n = noEmulator.value; useEffect(() => { if (n && !catalog.value.length) loadCatalog().catch(fail); }, [n]); if (!n) return null;
-  const s = sysById.value.get(n.system)!, opts = catalog.value.filter((c) => c.systems?.includes(n.system)); const ra = catalog.value.find((c) => c.id === "retroarch"); if (ra && !opts.includes(ra)) opts.push(ra);
+  if (n.system === "nintendo_switch") return <Sheet label="Emulator needed" onClose={() => { noEmulator.value = null; }}><h1>Marquee doesn't set up Switch emulators</h1><p class="lead">If one is already on this PC, search again from Settings and Marquee will start games with it.</p><Item auto title="OK" onClick={() => { noEmulator.value = null; }} /></Sheet>;
+  const s = sysById.value.get(n.system)!, opts = catalog.value.filter((c) => c.systems?.includes(n.system)); const ra = catalog.value.find((c) => c.id === "retroarch"); if (ra && s.classic && !opts.includes(ra)) opts.unshift(ra);
   const close = () => { noEmulator.value = null; };
   return <Sheet label="Emulator needed" onClose={close}><h1>{s.name} games need an emulator</h1><p class="lead">Install one and {n.entry.name} will be ready to play.</p>{opts.map((o, i) => <Item key={o.id} auto={i === 0} title={o.name} note={o.about + (o.needs ? ` You'll need: ${o.needs}.` : "")} value="Install" onClick={() => { close(); call("store.install", { repo: o.repo }).then(() => toast(`Installing ${o.name}`)).catch(fail); }} />)}</Sheet>;
 }

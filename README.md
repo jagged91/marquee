@@ -14,6 +14,7 @@ Console mode for Windows PCs. Marquee finds every game, ROM, emulator and launch
 - **Home button from anywhere**, and back into the game with a second press.
 - **A pointer when you need one.** Windows that weren't built for a controller get a large cursor, scrolling and an on-screen keyboard.
 - **Steam Input for every game.** Steam games already have it. One hidden Steam shortcut extends it to emulators and everything else (optional, in Settings).
+- **Emulators that set themselves up.** Install RetroArch or PCSX2 from the store and Marquee handles cores, BIOS placement, folders and controls. Press Home and Menu in a game to save, load, fast forward or restart, and pick up where you left off next time. [How emulators work here](docs/EMULATORS.md).
 - **A store for open source.** Install recompiled console games, emulators and open source games straight from their GitHub releases, or search GitHub for more.
 - **A browser and a file manager**, both built for the couch.
 
@@ -40,7 +41,7 @@ The program isn't code-signed, so Windows may warn you the first time. Your libr
 | Menu | Volume, open windows, power | Enter |
 | **Home** | Back to the last window | Go home |
 
-Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off, Y for the keyboard, or B to close what's open. If Windows can't see your controller's home button, hold View and Menu together.
+Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off, Y for the keyboard, Menu for the game menu, or B to close what's open. If Windows can't see your controller's home button, hold View and Menu together.
 
 ## Good to know
 
@@ -49,11 +50,13 @@ Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off
 - **Steam's guide button.** If Steam is running, it may also react to the home button. Turn off "Guide button focuses Steam" in Steam's controller settings.
 - **Steam Controllers** are read directly, so they work here while Steam is open. If buttons register twice, turn that off in Settings, or disable Steam's desktop layout for the controller.
 - **Store installs run with your permissions.** Items in the built-in list were chosen by hand; anything else shows a warning first. Downloads are checked against the checksum GitHub publishes, when there is one.
-- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Settings can turn both off. The store talks to GitHub. There's no telemetry.
+- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Settings can turn both off. The store talks to GitHub. RetroArch and its cores come from libretro's server. There's no telemetry.
+- **Nintendo Switch.** Marquee can start a Switch emulator you already have. It doesn't install, link to, configure or recommend one, and doesn't touch keys or firmware. [Why](docs/EMULATORS.md#nintendo-switch).
 
 ### Not tested yet
 
 - Physical controllers, including the Steam Controller. Tests use a virtual gamepad that goes through the same SDL code (connection, mapping, polling) as a real one.
+- Built-in RetroArch on every system. NES, SNES, N64, GameCube, Game Boy Advance, DS and Genesis games have been started with it, and PlayStation 2 with PCSX2.
 - Multiple monitors, HDR switching, Windows 10.
 
 ## Build

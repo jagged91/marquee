@@ -18,6 +18,8 @@ internal sealed class Session
     public HashSet<uint> Pids { get; } = [];
     public List<string> Dirs { get; } = [];
     public string? ExePath { get; set; }
+    /// <summary>Set when the game runs in an emulator Marquee configured, so the game menu can control it.</summary>
+    public string? Backend { get; set; }
     public bool Seen { get; set; }
     public DateTime LastAlive { get; set; } = DateTime.Now;
     public bool IsGame => Kind.Playable(Entry.EffectiveKind);
@@ -169,6 +171,7 @@ internal sealed class WindowManager : IDisposable
     }
 
     DateTime strandedSince = DateTime.MaxValue;
+    bool blankHandled; // no front window at all, as on the lock screen: go home once, not over and over
     void CheckForeground(nint fg)
     {
         Win? w; lock (gate) wins.TryGetValue(fg, out w);
@@ -176,9 +179,9 @@ internal sealed class WindowManager : IDisposable
         // The last app closed and Windows handed focus to the bare desktop: nobody wants to be there on a TV.
         var cls = fg == 0 ? "" : Win32.ClassName(fg);
         var desktop = fg == 0 || cls is "Progman" or "WorkerW" or "Shell_TrayWnd";
-        if (!desktop) { strandedSince = DateTime.MaxValue; return; }
+        if (!desktop) { strandedSince = DateTime.MaxValue; blankHandled = false; return; }
         if (strandedSince == DateTime.MaxValue) strandedSince = DateTime.Now;
-        else if (DateTime.Now - strandedSince > TimeSpan.FromSeconds(1.5)) { strandedSince = DateTime.MaxValue; NothingLeft?.Invoke(); }
+        else if (DateTime.Now - strandedSince > TimeSpan.FromSeconds(1.5)) { strandedSince = DateTime.MaxValue; if (fg != 0 || !blankHandled) NothingLeft?.Invoke(); blankHandled = fg == 0; }
     }
 
     // ---------- layout ----------
@@ -375,6 +378,7 @@ internal sealed class WindowManager : IDisposable
             {
                 if (Helpers.Any(h => p.Name.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
                 if (p.Pid == s.RootPid && s.RootPid != 0) { found.Add(p.Pid); continue; }
+                if (live.Any(o => o != s && o.RootPid == p.Pid)) continue; // the same emulator, running another game
                 if (s.Dirs.Count == 0 && s.ExePath is null) continue;
                 if (ProcessTable.PathOf(p) is { } path && (s.Dirs.Any(d => Util.Under(path, d)) || (s.ExePath != null && path.Equals(s.ExePath, StringComparison.OrdinalIgnoreCase)))) found.Add(p.Pid);
             }

@@ -6,8 +6,8 @@ import { call, on } from "./bridge";
 import { Bulbs, Cover, Glyph, Hints, usePad, type HintSpec } from "./components";
 import { focusFirst } from "./nav";
 import { sfx } from "./sfx";
-import { art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, type Entry, type Screen } from "./state";
-import { Apps, focusedEntry, Games, Home, openOptions, options, Options, Search, System, Systems } from "./screens/library";
+import { art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, gameMenu, type Entry, type Screen } from "./state";
+import { Apps, focusedEntry, Games, Home, openOptions, options, GameMenu, Options, Search, System, Systems } from "./screens/library";
 import { NoEmulator, Store, StoreDetail, stageText } from "./screens/store";
 import { Files } from "./screens/files";
 import { QuickMenu, Settings } from "./screens/settings";
@@ -28,7 +28,7 @@ function Backdrop() {
   useEffect(() => { const t = setTimeout(() => { if (!src) { set((l) => [...l.slice(-1), { k: ++k.current }]); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src }]); i.src = src; }, 220); return () => clearTimeout(t); }, [src]);
   return <div class={`backdrop ${soft ? "soft" : ""}`} aria-hidden="true">{layers.map((l) => <div key={l.k} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}</div>;
 }
-function Starting({ e }: { e: Entry }) { return <div class="starting" data-layer><div class="card poster"><span class="art"><Cover e={e} /></span></div><h1 data-f tabIndex={-1}>{e.name}</h1><Bulbs /></div>; }
+function Starting({ e }: { e: Entry }) { return <div class="starting" data-layer><div class="card poster"><span class="art"><Cover e={e} /></span></div><h1 data-f tabIndex={-1}>{e.name}</h1><Bulbs />{working.value && <p class="lead">{working.value}</p>}</div>; }
 
 function Welcome() {
   const go = (full: boolean) => { setSettings({ welcomeDone: true }); if (full) call("scan", { full: true }); };
@@ -54,7 +54,7 @@ function App() {
   }, []);
   const hints: HintSpec = sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", "Play"], ["x", "Options"], ["lt+rt", "Jump by letter"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
   return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "files" ? <Files /> : <Settings />}</div></main><Hints items={hints} /></div>
-    <StoreDetail />{menu && <QuickMenu onClose={() => setMenu(false)} goSettings={() => { setMenu(false); go("settings"); }} />}{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator />{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
+    <StoreDetail />{menu && <QuickMenu onClose={() => setMenu(false)} goSettings={() => { setMenu(false); go("settings"); }} />}{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator />{gameMenu.value && <GameMenu key={gameMenu.value} id={gameMenu.value} />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
 function Root() { return ready.value ? <App /> : <div class="splash"><h1>Marquee</h1><Bulbs /></div>; }

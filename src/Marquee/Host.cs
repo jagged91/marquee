@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Windows;
 using Marquee.Core;
+using Marquee.Emulation;
 using Marquee.Files;
 using Marquee.Input;
 using Marquee.Library;
@@ -18,14 +19,13 @@ namespace Marquee;
 internal sealed class Host : IDisposable
 {
     readonly Settings settings = Settings.Load(); readonly int testPort;
-    readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store;
+    readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Backends backends;
     readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly KeyboardOverlay keyboard = new();
     BrowserWindow? browser; bool restored;
 
     public Host(int port)
     {
-        testPort = port; shell = new(); wm = new(settings); lib = new(settings); launcher = new(lib, wm, settings); art = new(lib, settings); store = new(lib, launcher, settings);
-        // With Steam running it already owns Steam Controllers; reading them a second time would double every press.
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends); art = new(lib, settings); store = new(lib, launcher, settings);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0 };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
     }
@@ -42,6 +42,7 @@ internal sealed class Host : IDisposable
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => shell.Emit("started", new { id = s.Entry.Id });
         wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need an answer first. The left stick moves the pointer and A clicks.", 6);
+        backends.Working += t => shell.Emit("working", t);
         wm.NothingLeft += GoHome;
         wm.ElevatedWindow += w => Say("This window is running as administrator", "Windows blocks controller input to it. Restart Marquee as administrator from Settings to control windows like this.", 7);
 
@@ -88,8 +89,32 @@ internal sealed class Host : IDisposable
                 if (wm.ToggleMouse() == Mode.Mouse) Say("Pointer on", "Left stick moves, A clicks, X right-clicks, right stick scrolls, Y opens the keyboard."); else Say("Pointer off", "The controller goes straight to the game.");
                 break;
             case Btn.Y: Ui(ToggleKeyboard); break;
+            case Btn.Menu: GameMenu(); break;
             case Btn.B: if (Win32.GetForegroundWindow() is var h && h != shell.Handle) wm.Close(h); break;
         }
+    }
+    /// <summary>Home + Menu: pause the game and show what can be done with it.</summary>
+    void GameMenu()
+    {
+        var fg = Win32.GetForegroundWindow(); var s = wm.Find(fg)?.Session ?? wm.List().Select(w => w.Session).FirstOrDefault(x => x?.IsGame == true);
+        if (s is null || !s.IsGame) return;
+        if (fg != shell.Handle) { wm.Snapshot(); GoHome(); }
+        shell.Emit("gamemenu", s.Entry.Id);
+    }
+    (Session S, nint Hwnd)? Running(string id) => wm.Sessions.FirstOrDefault(x => x.Entry.Id == id) is { } s && wm.List().FirstOrDefault(w => w.Session == s) is { } w ? (s, w.Hwnd) : null;
+    /// <summary>Goes back to the game and presses the emulator's own shortcut, once the game really has the keyboard.</summary>
+    async Task<bool> Command(string id, string what)
+    {
+        if (Running(id) is not { } r || r.S.Backend is not { } b || Backends.Commands(b).FirstOrDefault(c => c.Id == what) is not { } cmd) throw new IOException("That game isn't running any more.");
+        if (what == "load" && b == "retroarch" && !backends.StatesFor(r.S.Entry).Any(s => s.Slot >= 0)) throw new IOException("There's no save for this game yet.");
+        var before = Backends.LastWrite(b); await Task.Run(() => Back(r.Hwnd));
+        for (var i = 0; i < 20 && Win32.GetForegroundWindow() != r.Hwnd; i++) await Task.Delay(100);
+        if (Win32.GetForegroundWindow() != r.Hwnd) throw new IOException("The game didn't come back to the front.");
+        await Task.Delay(350);
+        foreach (var k in cmd.Keys) Win32.Key(k, true); await Task.Delay(90); foreach (var k in cmd.Keys.Reverse()) Win32.Key(k, false); // held long enough for a slow frame
+        if (what != "save") { if (what == "load" && b == "retroarch") Say("Loaded your last save"); return true; }
+        for (var i = 0; i < 30; i++) { await Task.Delay(100); if (Backends.LastWrite(b) > before) { Say("Saved"); return true; } }
+        Say("That didn't save", "The game may not support saving here. Try again in a moment."); return false;
     }
     void ToggleKeyboard() { if (keyboard.IsOpen) keyboard.Dismiss(); else keyboard.Open(); }
     void Say(string t, string? b = null, double s = 3.2) => Ui(() => hud.Say(t, b, s));
@@ -135,14 +160,16 @@ internal sealed class Host : IDisposable
         Entry E() => lib.Get(S("id")) ?? throw new IOException("That's no longer in the library.");
         switch (m)
         {
-            case "boot": return new { settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color }) };
+            case "boot": return new { settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
             case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
             case "scan": _ = lib.Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
             case "art": { var ids = L("ids"); await Task.Run(() => art.Want(ids)); return true; }
-            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : 0; if (F("away")) shell.Emit("leaving"); var s = await Task.Run(() => launcher.Launch(e, v)); return new { session = s.Id }; }
+            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : 0; if (F("away")) shell.Emit("leaving"); int? slot = p.TryGetProperty("slot", out var sl) && sl.ValueKind == JsonValueKind.Number ? sl.GetInt32() : null; var s = await Task.Run(() => launcher.Launch(e, v, slot)); return new { session = s.Id }; }
             case "launch.leave": wm.StopWaiting(); return true;
             case "entry.details": { var e = E(); return new { path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = e.Kind == Kind.Rom ? lib.EmulatorsFor(e.System!).Select(c => new { c.Key, c.Name }) : null, chosen = e.Kind == Kind.Rom ? lib.Pick(e)?.Key : null, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo }; }
+            case "game.menu": { var e = E(); var r = Running(e.Id); return new { hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
+            case "game.do": return await Command(S("id"), S("what"));
             case "entry.set":
                 lib.Update(S("id"), e =>
                 {

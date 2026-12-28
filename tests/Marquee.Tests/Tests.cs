@@ -101,3 +101,92 @@ public class BrowserTests
     [InlineData("javascript:alert(1)", "https://duckduckgo.com/?q=javascript%3Aalert%281%29")]
     public void Understands_what_was_typed(string typed, string url) => Assert.Equal(url, BrowserWindow.Resolve(typed));
 }
+
+public class PolicyTests
+{
+    [Theory]
+    [InlineData("eden-emulator/Releases", "Eden, a Nintendo Switch emulator")]
+    [InlineData("eden-emu/eden", null)]
+    [InlineData("someone/yuzu-mirror", null)]
+    [InlineData("someone/Ryujinx", "backup")]
+    [InlineData("Kenji-NX/Releases", null)]
+    [InlineData("someone/tool", "Gets prod.keys from your console")]
+    [InlineData("someone/thing", "Experimental emulator for the Nintendo Switch")]
+    [InlineData("chiyuki0325/RyujinxCN", "translation patch")]
+    [InlineData("someone/panning", "Mouse panning for Ryujinx")]
+    [InlineData("shchmue/Lockpick_RCM", null)]
+    public void Store_refuses_switch_emulators_and_key_tools(string repo, string? about) => Assert.True(Policy.Blocks(repo, about));
+
+    [Theory]
+    [InlineData("libretro/RetroArch", "Cross-platform frontend for the libretro API, also on Nintendo Switch")]
+    [InlineData("PCSX2/pcsx2", "PCSX2 - The Playstation 2 Emulator")]
+    [InlineData("someone/eden", "A gardening game")]
+    [InlineData("someone/citronella", "Lamp simulator")]
+    public void Store_leaves_everything_else_alone(string repo, string? about) => Assert.False(Policy.Blocks(repo, about));
+
+    static string Data(string f) { var d = AppContext.BaseDirectory; while (!File.Exists(Path.Combine(d, "data", f))) d = Path.GetDirectoryName(d.TrimEnd('\\'))!; return File.ReadAllText(Path.Combine(d, "data", f)); }
+
+    [Fact]
+    public void No_shipped_data_offers_or_links_a_switch_emulator()
+    {
+        using var cat = System.Text.Json.JsonDocument.Parse(Data("catalog.json"));
+        foreach (var i in cat.RootElement.EnumerateArray())
+        {
+            Assert.False(Policy.Blocks(i.GetProperty("repo").GetString()!, i.GetProperty("about").GetString()));
+            if (i.TryGetProperty("systems", out var s)) Assert.DoesNotContain(s.EnumerateArray(), x => x.GetString() == "nintendo_switch");
+        }
+        using var emu = System.Text.Json.JsonDocument.Parse(Data("emulators.json")); var seen = 0;
+        foreach (var e in emu.RootElement.EnumerateArray().Where(e => e.GetProperty("profiles").EnumerateArray().Any(p => p.GetProperty("systems").EnumerateArray().Any(x => x.GetString() == "nintendo_switch"))))
+        { seen++; Assert.Equal(System.Text.Json.JsonValueKind.Null, e.GetProperty("website").ValueKind); Assert.DoesNotContain(e.GetProperty("id").GetString(), Marquee.Emulation.Backends.Supported); }
+        Assert.True(seen > 0);
+    }
+}
+
+public class BackendTests
+{
+    [Fact]
+    public void Core_info_lists_firmware_and_checksums()
+    {
+        var c = Marquee.Emulation.CoreInfo.Parse("firmware_count = 2\nfirmware0_path = \"sega_101.bin\"\nfirmware0_opt = \"false\"\nfirmware1_path = \"dc/boot.bin\"\nfirmware1_opt = \"true\"\nnotes = \"(!) sega_101.bin (md5): 85EC9ca47d8f6807718151cbcca8b964|x\"\n");
+        Assert.Equal([("sega_101.bin", false), ("dc/boot.bin", true)], c.Firmware);
+        Assert.Equal("85ec9ca47d8f6807718151cbcca8b964", c.Md5["SEGA_101.BIN"]);
+    }
+    [Theory]
+    [InlineData("Game (USA).state", "Game (USA)", 0)]
+    [InlineData("Game.state12", "Game", 12)]
+    [InlineData("Game.state.auto", "Game", -1)]
+    [InlineData("Game.state3.png", null, 0)]
+    public void Reads_state_names(string f, string? stem, int slot) => Assert.Equal((stem, slot), Marquee.Emulation.Backends.ParseState(f));
+
+    [Fact] public void Crc_matches_the_standard_check_value() => Assert.Equal(0xCBF43926u, Marquee.Core.Util.Crc32("123456789"u8));
+    [Fact] public void Finds_a_core_checksum() => Assert.Equal(0xabcdef01u, Marquee.Emulation.Backends.CrcFor("2026-01-01 00000001 a_libretro.dll.zip\n2026-01-01 abcdef01 b_libretro.dll.zip\n", "b_libretro.dll.zip"));
+
+    [Fact]
+    public void Generated_config_opens_no_network_port()
+    {
+        var c = Marquee.Emulation.Backends.RetroArchConfig(@"C:\a", @"C:\b", @"C:\c", true, false);
+        Assert.Contains("network_cmd_enable = \"false\"", c); Assert.Contains("network_remote_enable = \"false\"", c); Assert.Contains("savefile_directory = \"C:/a\"", c); Assert.Contains("savestate_auto_load = \"false\"", c);
+    }
+    [Fact]
+    public void Ini_edits_keep_everything_else()
+    {
+        var i = new Marquee.Emulation.Ini("[UI]\nTheme = dark\nA = 1\n\n[Pad1]\nCross = x\n"); i.Set("UI", "A", "2"); i.Set("UI", "B", "3"); i.Set("New", "K", "v");
+        Assert.Equal("[UI]\nTheme = dark\nA = 2\nB = 3\n\n[Pad1]\nCross = x\n\n[New]\nK = v\n", i.ToString()); Assert.True(i.Has("Pad1", "Cross"));
+    }
+}
+
+public class BiosSearchTests
+{
+    [Fact]
+    public void Never_looks_inside_switch_folders()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "marquee-" + Guid.NewGuid().ToString("n"), "bios");
+        try
+        {
+            foreach (var f in new[] { "scph1001.bin", @"dc\boot.bin", @"switch\a.bin", @"Switch\firmware\b.bin", @"yuzu\keys\c.bin", @"ryujinx-1.1\d.bin", @"eden\e.bin", @"citron\f.bin", @"other\keys\g.bin", "prod.keys", "h.nca" })
+            { var p = Path.Combine(root, f); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, ""); }
+            Assert.Equal(["boot.bin", "scph1001.bin"], Marquee.Emulation.Backends.BiosFiles(root).Select(Path.GetFileName).Order());
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(root)!, true); }
+    }
+}

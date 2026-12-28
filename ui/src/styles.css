@@ -80,7 +80,7 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .title.system h1 { border-bottom: .35rem solid var(--tint); padding-bottom: .5rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .9rem; margin-bottom: 2.2rem; align-items: center; }
 .chip { padding: .55rem 1.2rem; border-radius: 2rem; background: var(--ink-3); } .chip.on { background: color-mix(in oklab, var(--lamp) 28%, var(--ink-3)); } .chip.warn { color: var(--lamp); }
-.chip:focus, .item:focus, .big:focus, .file:focus, .result:focus, .notes:focus { background: var(--lamp); color: var(--on-lamp); }
+.chip:focus, .item:focus, .big:focus, .file:focus, .result:focus, .moment:focus, .notes:focus { background: var(--lamp); color: var(--on-lamp); }
 .grid { position: relative; } .grid .card { left: 0; top: 0; } .grid .card:focus { z-index: 3; }
 .shelf { margin-bottom: 2.6rem; } .shelf h2 { margin-bottom: 1.3rem; } .tiles { display: flex; flex-wrap: wrap; gap: 1.6rem 1.5rem; }
 .field { display: block; min-width: 26rem; padding: .55rem 1.3rem; border-radius: 2rem; background: var(--ink-2); box-shadow: inset 0 0 0 .12rem var(--line); user-select: text; } .field::placeholder { color: #9698b0; } .field:focus { box-shadow: inset 0 0 0 .2rem var(--lamp); }
@@ -94,7 +94,7 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .sheet .hints { flex: none; height: 3.8rem; padding: 0 2.4rem; border-top: 1px solid var(--line); }
 .item { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; width: 100%; min-height: 3.9rem; padding: .75rem 1.3rem; border-radius: var(--round); flex: none; }
 .item b, .drive b, .file b, .result b { font-weight: 600; } .item small, .result small { display: block; font-size: 1.05rem; color: var(--dim); overflow-wrap: anywhere; } .item .value { color: var(--dim); flex: none; max-width: 45%; text-align: right; }
-.item:focus small, .item:focus .value, .file:focus small, .result:focus small, .item.danger:focus { color: var(--on-lamp); } .item.danger { color: var(--bad); } .item:disabled { opacity: .5; }
+.item:focus small, .item:focus .value, .file:focus small, .result:focus small, .moment:focus small, .item.danger:focus { color: var(--on-lamp); } .item.danger { color: var(--bad); } .item:disabled { opacity: .5; }
 .switch { display: block; width: 3.4rem; height: 1.9rem; border-radius: 1rem; background: #ffffff2e; position: relative; } .switch::before { content: ""; position: absolute; top: .25rem; left: .25rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--text); transition: transform .16s var(--out); } .switch.on { background: var(--lamp); } .switch.on::before { transform: translateX(1.5rem); background: var(--on-lamp); } .item:focus .switch { background: #0003; } .item:focus .switch.on { background: var(--on-lamp); } .item:focus .switch.on::before { background: var(--lamp); }
 .meter { display: block; height: .5rem; border-radius: 1rem; background: #ffffff26; overflow: hidden; } .meter u { display: block; height: 100%; background: var(--lamp); } .item:focus .meter { background: #0003; } .item:focus .meter u { background: var(--on-lamp); }
 .item .stepper { display: flex; align-items: center; gap: 1rem; min-width: 14rem; justify-content: flex-end; font-variant-numeric: tabular-nums; } .stepper .meter { width: 9rem; }
@@ -122,3 +122,4 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .homebtn { width: 1.75rem; height: 1.75rem; border-radius: 50%; border: .28rem solid var(--lamp); }
 .toasts { position: absolute; right: var(--edge); top: 6.2rem; display: grid; gap: .8rem; justify-items: end; z-index: 30; pointer-events: none; } .toasts div { background: var(--text); color: var(--ink); padding: .9rem 1.5rem; border-radius: var(--round); font-weight: 600; max-width: 38rem; animation: slide .24s var(--out); } .toasts .bad { background: var(--bad); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition: none !important; } }
+.moment { display: flex; align-items: center; gap: 1.2rem; width: 100%; padding: .7rem .8rem; border-radius: var(--round); text-align: left; } .moment img { width: 9rem; aspect-ratio: 4/3; object-fit: cover; border-radius: .4rem; flex: none; } .moment b { font-weight: 600; } .moment small { display: block; color: var(--dim); }

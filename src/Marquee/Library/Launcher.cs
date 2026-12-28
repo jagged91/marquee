@@ -11,9 +11,9 @@ namespace Marquee.Library;
 internal sealed class LaunchException(string message, string? system = null) : Exception(message) { public string? System { get; } = system; }
 
 /// <summary>Starts anything in the library and hands the window manager what it needs to follow it.</summary>
-internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings settings)
+internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings settings, Emulation.Backends backends)
 {
-    public Session Launch(Entry e, int variant = 0)
+    public Session Launch(Entry e, int variant = 0, int? slot = null)
     {
         // Already running? Go back to it instead of starting a second copy.
         if (wm.Sessions.FirstOrDefault(s => s.Entry.Id == e.Id && s.Seen) is { } running && wm.List().FirstOrDefault(w => w.Session == running) is { } win) { wm.Activate(win.Hwnd); return running; }
@@ -28,7 +28,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
                 if (e.InstallDir != null) s.Dirs.Add(e.InstallDir);
                 s.RootPid = ActivateApp(e.Launch.Target, e.ExtraArgs);
                 break;
-            case "rom": LaunchRom(e, variant, s); break;
+            case "rom": LaunchRom(e, variant, slot, s); break;
             default:
                 if (!File.Exists(e.Launch.Target)) throw new LaunchException($"{Path.GetFileName(e.Launch.Target)} is gone. It may have been moved or uninstalled.");
                 if (e.InstallDir != null && Kind.Playable(e.EffectiveKind)) s.Dirs.Add(e.InstallDir);
@@ -50,15 +50,17 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new LaunchException("Windows asked for permission and the request was declined."); }
     }
 
-    void LaunchRom(Entry e, int variant, Session s)
+    void LaunchRom(Entry e, int variant, int? slot, Session s)
     {
         var file = e.Files is { Count: > 0 } f ? f[Math.Clamp(variant, 0, f.Count - 1)].Path : e.Launch.Target;
         if (!File.Exists(file)) throw new LaunchException("That ROM file is gone. Rescan the library to refresh it.");
         var sys = lib.Systems.First(x => x.Id == e.System);
         var emu = lib.Pick(e) ?? throw new LaunchException($"No emulator for {sys.Name} is installed yet.", sys.Id);
+        if (emu.Managed) { backends.Prepare(emu, slot); s.Backend = emu.EmulatorId; }
         file = Unpack(file, emu.Profile, sys);
         file = Playlist(e, file, emu.Profile);
         var args = Fill(emu.Profile.Args, file);
+        if (emu.Managed && emu.EmulatorId == "retroarch" && slot is >= 0) args = $"-e {slot} " + args;
         if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args += " " + e.ExtraArgs;
         Log.Info($"emulator {emu.Key}: {args}");
         Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe));

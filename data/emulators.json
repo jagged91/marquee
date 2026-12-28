@@ -1545,7 +1545,7 @@
  {
   "id": "citron",
   "name": "Citron",
-  "website": "https://citron-emu.org/",
+  "website": null,
   "profiles": [
    {
     "name": "Default",
@@ -1776,7 +1776,7 @@
  {
   "id": "eden",
   "name": "Eden",
-  "website": "https://eden-emu.dev/",
+  "website": null,
   "profiles": [
    {
     "name": "Default",
@@ -10744,7 +10744,7 @@
  {
   "id": "ryujinx",
   "name": "Ryujinx",
-  "website": "https://ryujinx.org/",
+  "website": null,
   "profiles": [
    {
     "name": "Default",
@@ -10939,7 +10939,7 @@
  {
   "id": "sudachi",
   "name": "Sudachi",
-  "website": "https://github.com/sudachi-emu/sudachi/",
+  "website": null,
   "profiles": [
    {
     "name": "Default",
@@ -11007,7 +11007,7 @@
  {
   "id": "suyu",
   "name": "Suyu",
-  "website": "https://suyu.dev/",
+  "website": null,
   "profiles": [
    {
     "name": "Default",
@@ -11673,7 +11673,7 @@
  {
   "id": "yuzu",
   "name": "yuzu",
-  "website": "https://yuzu-emu.org/",
+  "website": null,
   "profiles": [
    {
     "name": "Default",

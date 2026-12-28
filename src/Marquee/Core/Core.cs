@@ -84,6 +84,13 @@ internal static class Net
 internal static class Util
 {
     public static string Hash(string s) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(s.ToLowerInvariant())))[..16].ToLowerInvariant();
+    public static uint Crc32(ReadOnlySpan<byte> d)
+    {
+        var c = 0xFFFFFFFFu;
+        foreach (var b in d) c = CrcTable[(byte)(c ^ b)] ^ (c >> 8);
+        return ~c;
+    }
+    static readonly uint[] CrcTable = [.. Enumerable.Range(0, 256).Select(n => { var c = (uint)n; for (var i = 0; i < 8; i++) c = (c & 1) != 0 ? (c >> 1) ^ 0xEDB88320 : c >> 1; return c; })];
     public static bool Under(string path, string dir) =>
         dir.Length > 0 && path.StartsWith(dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && (path.Length == dir.TrimEnd('\\').Length || path[dir.TrimEnd('\\').Length] == '\\');
     public static string Norm(string p) { try { return Path.GetFullPath(p.Replace('/', '\\').Trim().Trim('"')).TrimEnd('\\'); } catch { return p; } }
@@ -109,6 +116,10 @@ internal sealed class Settings
     /// <summary>System id to "emulatorId" or "retroarch:core".</summary>
     public Dictionary<string, string> SystemEmulator { get; set; } = [];
     public bool SteamBridge { get; set; }
+    /// <summary>Use emulators installed through Marquee ahead of ones that were already on the PC.</summary>
+    public bool PreferOwnEmulators { get; set; } = true;
+    /// <summary>Save when a game closes and pick up there next time.</summary>
+    public bool ResumeGames { get; set; } = true;
     public DateTime? LastFullScan { get; set; }
     public bool WelcomeDone { get; set; }
 

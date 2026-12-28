@@ -198,7 +198,7 @@ internal sealed class LibraryService
     }
 
     // ---------- emulators ----------
-    public sealed record EmuChoice(string Key, string Name, string Exe, EmuProfile Profile, string? Core);
+    public sealed record EmuChoice(string Key, string Name, string Exe, EmuProfile Profile, string? Core, string EmulatorId = "", bool Managed = false);
 
     /// <summary>Every installed way to run a system, best first.</summary>
     public List<EmuChoice> EmulatorsFor(string system)
@@ -208,21 +208,22 @@ internal sealed class LibraryService
         {
             var emu = Emulators.FirstOrDefault(x => x.Id == e.EmulatorId); if (emu is null) continue;
             var dir = Path.GetDirectoryName(e.Launch.Target)!; var pref = def?.Emulators.IndexOf(emu.Id) ?? -1; var rank = pref < 0 ? 50 : pref * 10;
+            var managed = Emulation.Backends.Manages(emu.Id, e.Launch.Target); if (managed) rank += settings.PreferOwnEmulators ? -1000 : 1000;
             if (emu.Id == "retroarch")
             {
                 var i = 0;
                 foreach (var core in def?.Cores ?? [])
                 {
-                    i++; if (!File.Exists(Path.Combine(dir, "cores", core + "_libretro.dll"))) continue;
+                    i++; if (!managed && !File.Exists(Path.Combine(dir, "cores", core + "_libretro.dll"))) continue; // ours fetches cores when they're needed
                     var exts = emu.Profiles.FirstOrDefault(p => p.Core == core)?.Exts ?? [];
-                    list.Add((rank + i, new("retroarch:" + core, $"RetroArch ({core.Replace('_', ' ')})", e.Launch.Target, new(core, "", $"-f -L \".\\cores\\{core}_libretro.dll\" \"{{ImagePath}}\"", [system], exts, [], core), core)));
+                    list.Add((rank + i, new((managed ? "marquee:" : "") + "retroarch:" + core, $"{(managed ? "Marquee" : "RetroArch")} ({core.Replace('_', ' ')})", e.Launch.Target, new(core, "", $"-f {(managed ? "--appendconfig marquee.cfg " : "")}-L \".\\cores\\{core}_libretro.dll\" \"{{ImagePath}}\"", [system], exts, [], core), core, emu.Id, managed)));
                 }
                 continue;
             }
             var fn = Path.GetFileName(e.Launch.Target);
             var prof = emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase) && p.Files.All(f => File.Exists(Path.Combine(dir, f))))
                     ?? emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-            if (prof != null) list.Add((rank, new(emu.Id, emu.Name, e.Launch.Target, prof, null)));
+            if (prof != null) list.Add((rank, new((managed ? "marquee:" : "") + emu.Id, managed ? $"Marquee ({emu.Name})" : emu.Name, e.Launch.Target, managed && emu.Id == "pcsx2" ? prof with { Args = "-batch -nogui -fullscreen -fastboot -- \"{ImagePath}\"" } : prof, null, emu.Id, managed)));
         }
         return [.. list.OrderBy(x => x.Rank).ThenByDescending(x => x.C.Exe.Split('\\')[^2].Contains(x.C.Name, StringComparison.OrdinalIgnoreCase)).ThenByDescending(x => Stamp(x.C.Exe)).Select(x => x.C)];
     }
