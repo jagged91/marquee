@@ -49,6 +49,24 @@ public class SteamShortcutTests
     [InlineData("not a shortcuts file at all")]
     [InlineData("")]
     public void Refuses_files_it_does_not_understand(string s) => Assert.Null(SteamBridge.Append(Encoding.ASCII.GetBytes(s), Exe, "x"));
+    /// <summary>Set MARQUEE_SHORTCUTS to a copy of a real shortcuts.vdf to run this against it.</summary>
+    [Fact]
+    public void Result_reads_back_as_valid_vdf()
+    {
+        var old = Environment.GetEnvironmentVariable("MARQUEE_SHORTCUTS") is { Length: > 0 } f ? File.ReadAllBytes(f) : SteamBridge.Append(null, @"C:\Other.exe", "Other")!;
+        var before = Vdf(old); var after = Vdf(SteamBridge.Append(old, Exe, "Marquee Game")!);
+        Assert.Equal(before.Count + 1, after.Count); Assert.Equal(before, after[..before.Count]);
+        Assert.Contains($"exe=\"{Exe}\"", after[^1], StringComparison.OrdinalIgnoreCase); Assert.Contains("LaunchOptions=--run-pending", after[^1]);
+    }
+    static List<string> Vdf(byte[] d)
+    {
+        var i = 0; string S() { var e = Array.IndexOf(d, (byte)0, i); var r = Encoding.UTF8.GetString(d, i, e - i); i = e + 1; return r; }
+        string Map() { var sb = new StringBuilder("{"); for (; ; ) { var t = d[i++]; if (t == 8) return sb.Append('}').ToString(); var k = S(); sb.Append(k).Append('=').Append(t switch { 0 => Map(), 1 => S(), 2 => Int(), _ => throw new InvalidDataException("type " + t) }).Append(';'); } }
+        string Int() { var v = BitConverter.ToUInt32(d, i); i += 4; return v.ToString(); }
+        Assert.Equal(0, d[i++]); Assert.Equal("shortcuts", S(), ignoreCase: true); var list = new List<string>();
+        while (d[i] != 8) { Assert.Equal(0, d[i++]); S(); list.Add(Map()); }
+        Assert.Equal(d.Length, i + 2); return list;
+    }
     [Fact] public void App_ids_have_the_high_bit() => Assert.True((SteamBridge.AppId(Exe, "Marquee Game") & 0x80000000) != 0);
 }
 

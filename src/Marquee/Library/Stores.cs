@@ -41,7 +41,7 @@ internal static class Stores
         if (File.Exists(vdf)) libs.AddRange(Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"").Select(m => Util.Norm(m.Groups[1].Value.Replace(@"\\", @"\"))));
         return [.. libs.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists)];
     }
-    static readonly string[] SteamNotGames = ["Steamworks Common", "Proton ", "Steam Linux Runtime", "SteamVR", "Steam Controller Configs"];
+    static readonly string[] SteamNotGames = ["Steamworks Common", "Proton ", "Steam Linux Runtime", "SteamVR", "Steam Controller Configs", "Ubisoft Connect Services"];
     static IEnumerable<Entry> Steam()
     {
         foreach (var lib in SteamLibraries())

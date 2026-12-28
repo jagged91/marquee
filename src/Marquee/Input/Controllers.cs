@@ -49,12 +49,14 @@ internal sealed unsafe class Controllers(bool readSteamController) : IDisposable
         SDL_SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return; }
         Log.Info($"SDL {SDL_GetVersion()} ready, steam controller direct={readSteamController}");
+        if (UseVirtualPad) AttachVirtualPad();
         var clock = Stopwatch.StartNew();
         double last = 0, nextInfo = 0;
         while (!stop)
         {
             try
             {
+                if (virtualPad != 0) DriveVirtualPad();
                 SDL_Event e;
                 while (SDL_PollEvent(&e))
                 {
@@ -136,14 +138,36 @@ internal sealed unsafe class Controllers(bool readSteamController) : IDisposable
             rx = Big(rx, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX)); ry = Big(ry, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY));
             lt = Big(lt, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)); rt = Big(rt, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
         }
-        if (Environment.TickCount64 < injectUntil) { var i = injected; b |= i.Buttons; lx = Big(lx, i.LX); ly = Big(ly, i.LY); rx = Big(rx, i.RX); ry = Big(ry, i.RY); lt = Big(lt, i.LT); rt = Big(rt, i.RT); }
         if (lt > 0.5) b |= Btn.LT;
         if (rt > 0.5) b |= Btn.RT;
         if (ly < -0.55) b |= Btn.SUp; if (ly > 0.55) b |= Btn.SDown; if (lx < -0.55) b |= Btn.SLeft; if (lx > 0.55) b |= Btn.SRight;
         return new(b, lx, ly, rx, ry, lt, rt);
     }
 
-    /// <summary>Test hook (only wired up under --test-port): holds a pad state for a while.</summary>
+    // ---------- test pad ----------
+    /// <summary>Under --test-port, SDL gets a virtual gamepad, so tests go through the same connect, mapping and polling code as a real one.</summary>
+    public bool UseVirtualPad { get; init; }
+    nint virtualPad;
+    void AttachVirtualPad()
+    {
+        SDL_VirtualJoystickDesc d = default; d.version = (uint)sizeof(SDL_VirtualJoystickDesc); d.type = (ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD;
+        d.naxes = (ushort)SDL_GamepadAxis.SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = (ushort)SDL_GamepadButton.SDL_GAMEPAD_BUTTON_COUNT;
+        var id = SDL_AttachVirtualJoystick(&d); virtualPad = (nint)SDL_OpenJoystick(id);
+        if (virtualPad == 0) Log.Error("virtual pad: " + SDL_GetError());
+    }
+    void DriveVirtualPad()
+    {
+        var j = (SDL_Joystick*)virtualPad; var s = Environment.TickCount64 < injectUntil ? injected : default;
+        void Set(SDL_GamepadButton b, Btn m) => SDL_SetJoystickVirtualButton(j, (int)b, (s.Buttons & m) != 0);
+        void Axis(SDL_GamepadAxis a, float v) => SDL_SetJoystickVirtualAxis(j, (int)a, (short)(Math.Clamp(v, -1, 1) * 32767));
+        Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH, Btn.A); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST, Btn.B); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_WEST, Btn.X); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_NORTH, Btn.Y);
+        Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, Btn.LB); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, Btn.RB); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_BACK, Btn.View); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_START, Btn.Menu); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_GUIDE, Btn.Guide);
+        Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_STICK, Btn.L3); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_STICK, Btn.R3);
+        Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_UP, Btn.Up); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_DOWN, Btn.Down); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT, Btn.Left); Set(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Btn.Right);
+        Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX, s.LX); Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY, s.LY); Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX, s.RX); Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY, s.RY);
+        // Triggers rest at the bottom of their range.
+        Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER, (s.Buttons & Btn.LT) != 0 ? 1 : -1); Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, (s.Buttons & Btn.RT) != 0 ? 1 : -1);
+    }
     public void Inject(PadState s, int ms) { injected = s; injectUntil = Environment.TickCount64 + ms; }
 
     public void Rumble(ushort low, ushort high, uint ms) { foreach (var p in pads.Values) SDL_RumbleGamepad((SDL_Gamepad*)p, low, high, ms); }

@@ -137,6 +137,9 @@ internal sealed class WindowManager : IDisposable
     /// so nobody is left looking at a launch screen with the game running behind it.
     /// </summary>
     Session? awaiting;
+    nint asking; DateTime askingSince;
+    public event Action<Session>? LauncherWaiting;
+    static readonly Dictionary<string, string[]> Launchers = new() { ["steam"] = ["steamwebhelper.exe", "steam.exe"], ["epic"] = ["EpicGamesLauncher.exe"], ["gog"] = ["GalaxyClient.exe"], ["ea"] = ["EADesktop.exe"], ["ubisoft"] = ["upc.exe", "UbisoftConnect.exe"], ["battlenet"] = ["Battle.net.exe"] };
     public void StopWaiting() => awaiting = null;
     void FollowLaunch()
     {
@@ -144,7 +147,25 @@ internal sealed class WindowManager : IDisposable
         if (DateTime.Now - s.Started > TimeSpan.FromSeconds(90) || !Sessions.Contains(s)) { awaiting = null; return; }
         var mine = List().Where(w => w.Session == s && !Win32.IsIconic(w.Hwnd)).ToList(); var fg = Win32.GetForegroundWindow();
         if (mine.Any(w => w.Hwnd == fg)) { awaiting = null; SessionWindow?.Invoke(s); return; }
-        if (fg == Home && mine.FirstOrDefault(w => w.Arranged && !Win32.IsHungAppWindow(w.Hwnd)) is { } next) Win32.ForceForeground(next.Hwnd);
+        if (fg == Home && mine.FirstOrDefault(w => w.Arranged && !Win32.IsHungAppWindow(w.Hwnd)) is { } next) { Win32.ForceForeground(next.Hwnd); return; }
+        if (mine.Count > 0 || s.Pids.Count > 0) return;
+
+        // No game yet. Its launcher may be asking something (an update, a cloud save conflict) from behind our launch screen.
+        if (fg != Home && fg != 0 && Find(fg) is not null)
+        {
+            if (asking != fg) { asking = fg; askingSince = DateTime.Now; }
+            else if (DateTime.Now - askingSince > TimeSpan.FromSeconds(2) && nudgedFor != s) Bring(fg, s);
+        }
+        else if (fg == Home && nudgedFor != s && DateTime.Now - s.Started > TimeSpan.FromSeconds(15) && Launchers.TryGetValue(s.Entry.Source, out var exes)
+            && List().FirstOrDefault(w => exes.Contains(Path.GetFileName(w.Exe), StringComparer.OrdinalIgnoreCase)) is { } l) Bring(l.Hwnd, s);
+    }
+    Session? nudgedFor;
+    void Bring(nint h, Session s)
+    {
+        // The question is usually in a small window of its own, not the launcher's main one.
+        static long Area(Win w) => Win32.GetWindowRect(w.Hwnd, out var r) ? (long)r.W * r.H : long.MaxValue;
+        var exe = Find(h)?.Exe; var best = List().Where(w => w.Exe == exe && !Win32.IsIconic(w.Hwnd)).MinBy(Area)?.Hwnd ?? h;
+        nudgedFor = s; Activate(best); LauncherWaiting?.Invoke(s);
     }
 
     DateTime strandedSince = DateTime.MaxValue;

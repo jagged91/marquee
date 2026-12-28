@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\marquee.ico</ApplicationIcon>
     <AssemblyName>Marquee</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>Marquee</Product>
     <Description>Marquee - console mode for Windows PCs</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -52,8 +52,8 @@ Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off
 
 ### Not tested yet
 
-- Physical controllers. Input was tested through a simulated pad.
-- The Steam Input shortcut on a live Steam account. Its file format is unit-tested.
+- Physical controllers. Tests use a virtual gamepad that goes through the same SDL code (connection, mapping, polling) as a real one.
+- The Steam Input shortcut for non-Steam games, on a live Steam account. The shortcut writer was checked against a copy of a real shortcut file, and the launcher it points to was run without Steam.
 - Multiple monitors, HDR switching, Windows 10.
 
 ## Build

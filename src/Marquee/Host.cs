@@ -26,7 +26,7 @@ internal sealed class Host : IDisposable
     {
         testPort = port; shell = new(); wm = new(settings); lib = new(settings); launcher = new(lib, wm, settings); art = new(lib, settings); store = new(lib, launcher, settings);
         // With Steam running it already owns Steam Controllers; reading them a second time would double every press.
-        pads = new(!SteamBridge.SteamRunning) { SwapAB = settings.SwapAB };
+        pads = new(!SteamBridge.SteamRunning) { SwapAB = settings.SwapAB, UseVirtualPad = port > 0 };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
     }
 
@@ -41,6 +41,7 @@ internal sealed class Host : IDisposable
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => shell.Emit("started", new { id = s.Entry.Id });
+        wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need an answer first. The left stick moves the pointer and A clicks.", 6);
         wm.NothingLeft += GoHome;
         wm.ElevatedWindow += w => Say("This window is running as administrator", "Windows blocks controller input to it. Restart Marquee as administrator from Settings to control windows like this.", 7);
 
@@ -182,6 +183,7 @@ internal sealed class Host : IDisposable
             case "keyboard": if (F("open")) { if (pads.Connected.Count > 0 || testPort > 0) keyboard.Open(); } else keyboard.Dismiss(); return true;
             case "rumble": pads.Rumble(0x3000, 0x5000, 60); return true;
             case "autostart": if (p.ValueKind == JsonValueKind.Object) SystemControl.Autostart = F("on"); return SystemControl.Autostart;
+            case "gamebar": if (p.ValueKind == JsonValueKind.Object) SystemControl.GameBarButton = F("on"); return SystemControl.GameBarButton;
             case "steam": return new { found = Stores.SteamDir != null, running = SteamBridge.SteamRunning, installed = SteamBridge.Installed };
             case "steam.install": if (SteamBridge.Install() is { } err) throw new IOException(err); settings.SteamBridge = true; settings.Save(); return true;
             case "steam.close": if (Stores.SteamDir is { } sd) Process.Start(new ProcessStartInfo(Path.Combine(sd, "steam.exe"), "-shutdown") { UseShellExecute = true }); for (var i = 0; i < 40 && SteamBridge.SteamRunning; i++) await Task.Delay(500); return !SteamBridge.SteamRunning;

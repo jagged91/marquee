@@ -79,6 +79,12 @@ internal static class SystemControl
     public static void StayAwake() { var t = Environment.TickCount64; if (t - lastAwake < 20_000) return; lastAwake = t; SetThreadExecutionState(0x3); }
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    /// <summary>Whether Windows opens Game Bar on the Xbox button, which would fight with ours. On unless switched off.</summary>
+    public static bool GameBarButton
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar"); return k?.GetValue("UseNexusForGameBarEnabled") is not 0; }
+        set { using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"); k.SetValue("UseNexusForGameBarEnabled", value ? 1 : 0, RegistryValueKind.DWord); }
+    }
     public static bool Autostart
     {
         get { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("Marquee") is string s && s.Contains(Environment.ProcessPath!, StringComparison.OrdinalIgnoreCase); }
