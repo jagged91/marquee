@@ -155,7 +155,7 @@ public class ParityTests : IDisposable
     [Fact]
     public void A_backup_cannot_write_outside_the_data_folder()
     {
-        using (var z = System.IO.Compression.ZipFile.Open(Path.Combine(Paths.Data, "restore.zip"), System.IO.Compression.ZipArchiveMode.Create)) foreach (var n in new[] { "art/../../evil.txt", "marquee.log", "library.json" }) { using var w = new StreamWriter(z.CreateEntry(n).Open()); w.Write("x"); }
-        Upkeep.RestoreIfPlanned(); Assert.False(File.Exists(Path.Combine(dir, "evil.txt"))); Assert.False(File.Exists(Path.Combine(Paths.Data, "marquee.log")) && File.ReadAllText(Path.Combine(Paths.Data, "marquee.log")) == "x"); Assert.True(File.Exists(Path.Combine(Paths.Data, "library.json")));
+        using (var z = System.IO.Compression.ZipFile.Open(Path.Combine(Paths.Data, "restore.zip"), System.IO.Compression.ZipArchiveMode.Create)) foreach (var n in new[] { "art/../../evil.txt", "other.txt", "library.json" }) { using var w = new StreamWriter(z.CreateEntry(n).Open()); w.Write("x"); }
+        Upkeep.RestoreIfPlanned(); Assert.False(File.Exists(Path.Combine(dir, "evil.txt"))); Assert.False(File.Exists(Path.Combine(Paths.Data, "other.txt"))); Assert.True(File.Exists(Path.Combine(Paths.Data, "library.json")));
     }
 }
