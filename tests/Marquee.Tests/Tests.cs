@@ -1,3 +1,4 @@
+using Marquee.Core;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -56,7 +57,7 @@ public class SteamShortcutTests
         var old = Environment.GetEnvironmentVariable("MARQUEE_SHORTCUTS") is { Length: > 0 } f ? File.ReadAllBytes(f) : SteamBridge.Append(null, @"C:\Other.exe", "Other")!;
         var before = Vdf(old); var after = Vdf(SteamBridge.Append(old, Exe, "Marquee Game")!);
         Assert.Equal(before.Count + 1, after.Count); Assert.Equal(before, after[..before.Count]);
-        Assert.Contains($"exe=\"{Exe}\"", after[^1], StringComparison.OrdinalIgnoreCase); Assert.Contains("LaunchOptions=--run-pending", after[^1]);
+        Assert.Contains($"exe=\"{Exe}\"", after[^1], StringComparison.OrdinalIgnoreCase); Assert.Contains($"LaunchOptions={Paths.DataArg}--run-pending", after[^1]);
     }
     static List<string> Vdf(byte[] d)
     {

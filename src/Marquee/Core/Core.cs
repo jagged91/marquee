@@ -96,6 +96,8 @@ internal static class Util
     public static string Norm(string p) { try { return Path.GetFullPath(p.Replace('/', '\\').Trim().Trim('"')).TrimEnd('\\'); } catch { return p; } }
 }
 
+internal sealed class CustomEmulator { public string Exe { get; set; } = ""; public string Name { get; set; } = ""; public string Args { get; set; } = "\"{ImagePath}\""; public List<string> Systems { get; set; } = []; }
+
 internal sealed class Settings
 {
     public bool ArtOnline { get; set; } = true;
@@ -127,6 +129,50 @@ internal sealed class Settings
     /// <summary>Controllers by key, player 1 first.</summary>
     public List<string> PadOrder { get; set; } = [];
     public DateTime? LastFullScan { get; set; }
+    public DateTime? LastScan { get; set; }
+    // ---------- library ----------
+    /// <summary>Show games you own but haven't installed.</summary>
+    public bool ShowUninstalled { get; set; } = true;
+    public bool ImportPlaytime { get; set; } = true;
+    /// <summary>start | daily | never</summary>
+    public string ScanWhen { get; set; } = "start";
+    /// <summary>Entries removed for good: id to name.</summary>
+    public Dictionary<string, string> Removed { get; set; } = [];
+    public List<string> Statuses { get; set; } = ["Want to play", "Playing", "On hold", "Beaten", "Completed", "Gave up"];
+    /// <summary>Saved filters, kept exactly as the UI wrote them.</summary>
+    public List<System.Text.Json.JsonElement> Presets { get; set; } = [];
+    /// <summary>Emulators the player taught Marquee about.</summary>
+    public List<CustomEmulator> CustomEmulators { get; set; } = [];
+    // ---------- around a game ----------
+    public Library.Hooks Hooks { get; set; } = new();
+    public Dictionary<string, Library.Hooks> EmulatorHooks { get; set; } = [];
+    public string? OnStart { get; set; }
+    public string? OnExit { get; set; }
+    public bool CloseLaunchers { get; set; }
+    // ---------- look and sound ----------
+    public string Theme { get; set; } = "midnight";
+    public double CardSize { get; set; } = 1;
+    public double TextSize { get; set; } = 1;
+    public bool ShowNames { get; set; } = true;
+    public bool ShowClock { get; set; } = true;
+    public bool ShowBattery { get; set; } = true;
+    public bool Backgrounds { get; set; } = true;
+    /// <summary>Pressing A opens the game's page instead of starting it.</summary>
+    public bool OpenFirst { get; set; }
+    /// <summary>auto | xbox | playstation | nintendo</summary>
+    public string Prompts { get; set; } = "auto";
+    public double SoundVolume { get; set; } = 1;
+    public string? MusicFolder { get; set; }
+    public double MusicVolume { get; set; } = 0.3;
+    public string Language { get; set; } = "auto";
+    /// <summary>Device name of the screen to use. Empty follows Windows' main one.</summary>
+    public string? Screen { get; set; }
+    // ---------- upkeep ----------
+    /// <summary>daily | weekly | never</summary>
+    public string Backup { get; set; } = "daily";
+    public string? BackupFolder { get; set; }
+    public bool CheckUpdates { get; set; } = true;
+    public List<string> AddOns { get; set; } = [];
     public bool WelcomeDone { get; set; }
 
     static string FilePath => Path.Combine(Paths.Data, "settings.json");

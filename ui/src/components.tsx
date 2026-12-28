@@ -1,9 +1,10 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { focus, focusFirst, pushHandler, type Button } from "./nav";
+import { call } from "./bridge";
+import { focus, focusFirst, restore, pushHandler, type Button } from "./nav";
 import { sfx } from "./sfx";
-import { art, family, hero, launch, letter, playable, sysById, want, type Entry } from "./state";
+import { art, family, hero, launch, press, letter, playable, settings, sysById, want, type Entry } from "./state";
 
 const LABEL: Record<string, Record<string, string>> = {
   xbox: { a: "A", b: "B", x: "X", y: "Y", lb: "LB", rb: "RB", lt: "LT", rt: "RT", menu: "☰", view: "⧉" },
@@ -19,9 +20,10 @@ export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: 
   useEffect(() => pushHandler((b, r) => ref.current(b, r)), deps);
 }
 
-const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", battlenet: "Battle.net", xbox: "Xbox", github: "Store", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
-export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? "PC port" : SOURCE[e.source] ?? "PC");
-export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toFixed(1).replace(/\.0$/, "") : Math.round(m / 60)} hours played`; }
+const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", battlenet: "Battle.net", xbox: "Xbox", github: "Store", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
+export const storeName = (s: string) => SOURCE[s] ?? s;
+export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? "PC port" : SOURCE[e.source] ?? e.source);
+export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toFixed(1).replace(/\.0$/, "") : Math.round(m / 60).toLocaleString()} hours played`; }
 export function ago(iso?: string) {
   if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 86400000;
   return d < 1 && new Date(iso).getDate() === new Date().getDate() ? "Played today" : d < 2 ? "Played yesterday" : d < 14 ? `Played ${Math.floor(d)} days ago` : `Last played ${new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: d > 300 ? "numeric" : undefined })}`;
@@ -38,18 +40,18 @@ export function Cover({ e }: { e: Entry }) {
   return (
     <div class="stand-in" style={{ "--tint": tint(e) }}>
       {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : e.system ? <span class="sys">{sysById.value.get(e.system)?.short}</span> : null}
-      <strong data-long={e.name.length > 22 ? "" : undefined}>{e.name}</strong>
+      <strong translate={false} data-long={e.name.length > 22 ? "" : undefined}>{e.name}</strong>
     </div>
   );
 }
 
-export function Card({ e, onOptions, wide, auto, style, i, onPlay }: { e: Entry; onOptions?: (e: Entry) => void; wide?: boolean; auto?: boolean; style?: any; i?: number; onPlay?: (e: Entry) => void }) {
+export function Card({ e, onOptions, wide, auto, style, i, onPlay, marked }: { marked?: boolean; e: Entry; onOptions?: (e: Entry) => void; wide?: boolean; auto?: boolean; style?: any; i?: number; onPlay?: (e: Entry) => void }) {
   const tile = !playable(e);
   return (
-    <button class={`card ${tile ? "tile" : ""} ${wide ? "wide" : ""}`} data-f data-id={e.id} data-i={i} data-auto={auto ? "" : undefined} style={style}
-      onFocus={() => { hero.value = e; }} onClick={() => (onPlay ?? launch)(e)} onContextMenu={(ev) => { ev.preventDefault(); onOptions?.(e); }} aria-label={e.name}>
-      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em>{e.name}</em></> : <Cover e={e} />}{e.fav && <i class="fav">♥</i>}</span>
-      <span class="name">{e.name}</span>
+    <button class={`card ${tile ? "tile" : ""} ${wide ? "wide" : ""} ${e.installed ? "" : "away"} ${marked ? "marked" : ""}`} data-f data-id={e.id} data-i={i} data-auto={auto ? "" : undefined} style={style}
+      onFocus={() => { hero.value = e; }} onClick={() => (onPlay ?? (tile ? launch : press))(e)} onContextMenu={(ev) => { ev.preventDefault(); onOptions?.(e); }} aria-label={e.name}>
+      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em translate={false}>{e.name}</em></> : <Cover e={e} />}{e.fav && <i class="fav">♥</i>}{marked && <i class="tick">✓</i>}</span>
+      <span class="name" translate={false}>{e.name}</span>
     </button>
   );
 }
@@ -63,19 +65,19 @@ export function Row({ title, children, note }: { title: string; children: Compon
 }
 
 /** Windowed grid: thousands of games, only the visible rows in the DOM. */
-export function Grid({ items, onOptions, kind = "poster", onPlay }: { items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "tile"; onPlay?: (e: Entry) => void }) {
+export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { marked?: Set<string>; items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "tile"; onPlay?: (e: Entry) => void }) {
   const box = useRef<HTMLDivElement>(null); const [m, setM] = useState({ cols: 6, w: 0, h: 0, top: 0, view: 0, gap: 0 }); const wantFocus = useRef(-1);
   const scroller = () => box.current?.closest<HTMLElement>("[data-scroll=y]");
   useLayoutEffect(() => {
     const el = box.current!, sc = scroller()!;
     const measure = () => {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "square" ? 12.5 : 11.5);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "square" ? 12.5 : 11.5) * settings.value.cardSize, names = settings.value.showNames ? rem * 2.9 : rem * 0.6;
       const cols = Math.max(2, Math.floor((el.clientWidth + gap) / (ideal + gap))), w = (el.clientWidth - gap * (cols - 1)) / cols;
-      setM((o) => { const n = { cols, w, h: w * (kind === "poster" ? 1.5 : 1) + rem * 2.9 + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
+      setM((o) => { const n = { cols, w, h: w * (kind === "poster" ? 1.5 : 1) + names + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
     };
     measure(); sc.addEventListener("scroll", measure, { passive: true }); const ro = new ResizeObserver(measure); ro.observe(el);
     return () => { sc.removeEventListener("scroll", measure); ro.disconnect(); };
-  }, [kind]);
+  }, [kind, settings.value.cardSize, settings.value.showNames, settings.value.textSize]);
   useLayoutEffect(() => { if (wantFocus.current >= 0) { const el = box.current?.querySelector<HTMLElement>(`[data-i="${wantFocus.current}"]`); if (el) { wantFocus.current = -1; focus(el, true); } } });
 
   usePad((b) => {
@@ -91,7 +93,7 @@ export function Grid({ items, onOptions, kind = "poster", onPlay }: { items: Ent
   const first = Math.max(0, Math.floor(m.top / m.h) - 2) * m.cols, last = m.h ? Math.min(items.length, (Math.ceil((m.top + m.view) / m.h) + 2) * m.cols) : 0;
   return (
     <div class={`grid ${kind}`} ref={box} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
-      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} auto={i === 0} style={{ position: "absolute", width: m.w + "px", height: m.h - m.gap * 0.6 + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
+      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} marked={marked?.has(e.id)} auto={i === 0} style={{ position: "absolute", width: m.w + "px", height: m.h - m.gap * 0.6 + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
     </div>
   );
 }
@@ -99,7 +101,7 @@ export function Grid({ items, onOptions, kind = "poster", onPlay }: { items: Ent
 /** A layer that takes over the controller until closed. */
 export function Sheet({ children, onClose, side, label, hints }: { children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { if (back?.isConnected) focus(back, true); else focusFirst(); }, 0); }; }, []);
+  useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { restore(back); }, 0); }; }, []);
   usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } return !["up", "down", "left", "right", "a"].includes(b); });
   // Rendered outside the page so scrolling and page transitions never clip it.
   return createPortal(<div class={`scrim ${side ? "side" : ""}`} data-layer ref={ref} onClick={(e) => e.target === ref.current && onClose()} role="dialog" aria-label={label}><div class="sheet"><div class="sheet-body" data-scroll="y">{children}</div><Hints items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
@@ -118,7 +120,7 @@ export function Stepper({ title, note, value, text, min, max, step, set }: { tit
 }
 export function Pick<T extends string>({ title, note, value, options, set }: { title: string; note?: string; value: T; options: [T, string][]; set: (v: T) => void }) {
   const [open, setOpen] = useState(false);
-  return <><Item title={title} note={note} value={options.find((o) => o[0] === value)?.[1] ?? "Automatic"} onClick={() => setOpen(true)} />
+  return <><Item title={title} note={note} value={options.find((o) => o[0] === value)?.[1] ?? "Choose"} onClick={() => setOpen(true)} />
     {open && <Sheet label={title} onClose={() => setOpen(false)}><h1>{title}</h1>{options.map(([v, t]) => <Item key={v} title={t} auto={v === value} value={v === value ? "✓" : undefined} onClick={() => { set(v); setOpen(false); }} />)}</Sheet>}</>;
 }
 export function Field({ value, set, placeholder, onEnter, auto }: { value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
@@ -131,3 +133,23 @@ export const Bulbs = () => <span class="bulbs" aria-hidden="true">{Array.from({ 
 export const Empty = ({ title, body, children }: { title: string; body: string; children?: ComponentChildren }) => <div class="empty"><h1>{title}</h1><p>{body}</p>{children}</div>;
 export const size = (n: number) => (n > 1e12 ? (n / 1e12).toFixed(1) + " TB" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(n > 1e7 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
 export function Clock() { const [t, setT] = useState(new Date()); useEffect(() => { const i = setInterval(() => setT(new Date()), 5000); return () => clearInterval(i); }, []); return <time>{t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>; }
+
+interface Dir { path: string; parent?: string; items: { name: string; path: string; dir: boolean }[] }
+/** Walks the disks to choose a file or a folder. */
+export function PickPath({ title, ext, folder, start, onPick, onClose }: { title: string; ext?: RegExp; folder?: boolean; start?: string; onPick: (p: string) => void; onClose: () => void }) {
+  const [d, setD] = useState<Dir | null>(null), [roots, setRoots] = useState<{ label: string; path: string }[]>([]), [err, setErr] = useState("");
+  const open = (p?: string | null) => { setErr(""); if (!p) { setD(null); return; } call<Dir>("files.list", { path: p }).then(setD).catch((e) => setErr(e.message)); };
+  useEffect(() => { call("files.places").then((x) => setRoots([...x.places, ...x.drives.map((v: any) => ({ label: `${v.label} (${v.path.replace("\\", "")})`, path: v.path }))])).catch(() => {}); if (start) open(start); }, []);
+  usePad((b) => { if (b !== "b" || !d) return false; sfx.back(); open(d.parent); return true; });
+  const items = d?.items.filter((f) => f.dir || (!folder && (!ext || ext.test(f.name)))) ?? [];
+  useEffect(() => { requestAnimationFrame(() => focusFirst(undefined, "[data-first]")); }, [d?.path, roots.length]);
+  return <Sheet label={title} side onClose={onClose} hints={[["a", "Open"], ["b", d ? "Up a folder" : "Cancel"]]}><h1>{title}</h1>{d && <p class="lead">{d.path}</p>}{err && <p class="lead">{err}</p>}
+    {folder && d && <button class="item" data-f data-first onClick={() => { onPick(d.path); onClose(); }}><span><b>Use this folder</b></span></button>}
+    {d ? items.map((f, i) => <button class="item" key={f.path} data-f data-first={i === 0 && !folder ? "" : undefined} onClick={() => { if (f.dir) open(f.path); else { onPick(f.path); onClose(); } }}><span><b translate={false}>{f.name}</b></span>{f.dir && <span class="value">›</span>}</button>) : roots.map((r, i) => <button class="item" key={r.path} data-f data-first={i === 0 ? "" : undefined} onClick={() => open(r.path)}><span><b>{r.label}</b></span><span class="value">›</span></button>)}
+    {d && !items.length && <p class="lead">Nothing here to choose. <Glyph b="b" /> goes up a folder.</p>}</Sheet>;
+}
+/** One line of text, in its own sheet. */
+export function Write({ title, lead, value, placeholder, onSave, onClose }: { title: string; lead?: ComponentChildren; value: string; placeholder: string; onSave: (v: string) => void; onClose: () => void }) {
+  const [t, setT] = useState(value), save = () => { onSave(t.trim()); onClose(); };
+  return <Sheet label={title} onClose={onClose}><h1>{title}</h1>{lead && <p class="lead">{lead}</p>}<Field auto value={t} set={setT} placeholder={placeholder} onEnter={save} /><Item title="Save" onClick={save} /></Sheet>;
+}

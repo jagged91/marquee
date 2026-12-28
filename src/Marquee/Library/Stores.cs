@@ -13,10 +13,11 @@ namespace Marquee.Library;
 /// <summary>Reads what each store says is installed. Every importer is independent: one failing never blocks the rest.</summary>
 internal static class Stores
 {
+    public static readonly string[] Names = ["steam", "epic", "gog", "ea", "ubisoft", "battlenet", "xbox", "rockstar", "amazon", "itch", "humble"];
     public static List<Entry> All()
     {
         var all = new List<Entry>();
-        foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", Steam), ("epic", Epic), ("gog", Gog), ("ea", Ea), ("ubisoft", Ubisoft), ("battlenet", BattleNet), ("xbox", XboxGames), ("apps", Packages), ("startmenu", StartMenu) })
+        foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", Steam), ("epic", Epic), ("gog", Gog), ("ea", Ea), ("ubisoft", Ubisoft), ("battlenet", BattleNet), ("rockstar", Rockstar), ("xbox", XboxGames), ("apps", Packages), ("startmenu", StartMenu) })
             try { var l = f().ToList(); Log.Info($"importer {n}: {l.Count}"); all.AddRange(l); }
             catch (Exception e) { Log.Error("importer " + n, e); }
         return all;
@@ -54,7 +55,7 @@ internal static class Stores
                 if (V("appid") is not { } id || V("name") is not { Length: > 0 } name || SteamNotGames.Any(name.StartsWith)) continue;
                 var dir = Path.Combine(apps, "common", V("installdir") ?? "");
                 if ((long.TryParse(V("StateFlags"), out var fl) && (fl & 4) == 0) || !Directory.Exists(dir)) continue; // not fully installed
-                yield return new Entry { Id = Util.Hash("steam:" + id), Name = Trim(name), Kind = name.Contains("Lossless Scaling") || name.Contains("Wallpaper Engine") ? Kind.App : Kind.Game, Source = "steam", SteamAppId = id, InstallDir = dir, Launch = new() { Type = "uri", Target = "steam://rungameid/" + id } };
+                yield return new Entry { Id = Util.Hash("steam:" + id), Name = Trim(name), Kind = name.Contains("Lossless Scaling") || name.Contains("Wallpaper Engine") ? Kind.App : Kind.Game, Source = "steam", SteamAppId = id, InstallDir = dir, Size = long.TryParse(V("SizeOnDisk"), out var sz) ? sz : 0, UninstallUri = "steam://uninstall/" + id, Launch = new() { Type = "uri", Target = "steam://rungameid/" + id } };
             }
         }
     }
@@ -70,7 +71,8 @@ internal static class Stores
             string S(string k) => j.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
             var loc = Util.Norm(S("InstallLocation")); var app = S("AppName");
             if (app.Length == 0 || S("LaunchExecutable").Length == 0 || !Directory.Exists(loc) || (S("MainGameAppName") is { Length: > 0 } main && main != app)) continue;
-            yield return new Entry { Id = Util.Hash("epic:" + app), Name = Trim(S("DisplayName")), Kind = Kind.Game, Source = "epic", InstallDir = loc, Launch = new() { Type = "uri", Target = $"com.epicgames.launcher://apps/{Uri.EscapeDataString(S("CatalogNamespace") + ":" + S("CatalogItemId") + ":" + app)}?action=launch&silent=true" } };
+            var epic = $"com.epicgames.launcher://apps/{Uri.EscapeDataString(S("CatalogNamespace") + ":" + S("CatalogItemId") + ":" + app)}";
+            yield return new Entry { Id = Util.Hash("epic:" + app), Size = j.TryGetProperty("InstallSize", out var es) && es.ValueKind == JsonValueKind.Number ? es.GetInt64() : 0, UninstallUri = epic + "?action=uninstall", Name = Trim(S("DisplayName")), Kind = Kind.Game, Source = "epic", InstallDir = loc, Launch = new() { Type = "uri", Target = epic + "?action=launch&silent=true" } };
         }
     }
 
@@ -108,7 +110,7 @@ internal static class Stores
         {
             var dir = Util.Norm(k.GetValue("InstallDir")?.ToString() ?? ""); if (dir.Length < 4 || !Directory.Exists(dir)) continue;
             var name = Reg(RegistryHive.LocalMachine, $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install {id}", "DisplayName") ?? Titles.FromFolder(Path.GetFileName(dir));
-            yield return new Entry { Id = Util.Hash("ubisoft:" + id), Name = Trim(name), Kind = Kind.Game, Source = "ubisoft", InstallDir = dir, Launch = new() { Type = "uri", Target = $"uplay://launch/{id}/0" } };
+            yield return new Entry { Id = Util.Hash("ubisoft:" + id), Name = Trim(name), Kind = Kind.Game, Source = "ubisoft", InstallDir = dir, UninstallUri = "uplay://uninstall/" + id, Launch = new() { Type = "uri", Target = $"uplay://launch/{id}/0" } };
         }
     }
 
@@ -122,6 +124,29 @@ internal static class Stores
             if (!Directory.Exists(dir) || name is "Battle.net" or "") continue;
             if (File.Exists(icon)) yield return new Entry { Id = Util.Hash("bnet:" + dir), Name = Trim(name), Kind = Kind.Game, Source = "battlenet", InstallDir = dir, Launch = new() { Target = icon, Cwd = dir } };
         }
+    }
+
+    static IEnumerable<(string Name, RegistryKey Key)> Installs()
+    {
+        const string u = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+        return Subs(RegistryHive.LocalMachine, u).Concat(Subs(RegistryHive.LocalMachine, u, RegistryView.Registry64)).Concat(Subs(RegistryHive.CurrentUser, u, RegistryView.Default));
+    }
+    static IEnumerable<Entry> Rockstar()
+    {
+        var seen = new HashSet<string>();
+        foreach (var (_, k) in Installs())
+        {
+            var m = Regex.Match(k.GetValue("UninstallString")?.ToString() ?? "", """^"?(.*?Rockstar Games\\Launcher\\Launcher\.exe)"?.*-uninstall=(\w+)""", RegexOptions.IgnoreCase); if (!m.Success || m.Groups[2].Value.Equals("launcher", StringComparison.OrdinalIgnoreCase) || !seen.Add(m.Groups[2].Value)) continue;
+            var dir = Util.Norm(k.GetValue("InstallLocation")?.ToString() ?? ""); var name = k.GetValue("DisplayName")?.ToString() ?? ""; if (dir.Length < 4 || name.Length == 0 || !Directory.Exists(dir) || !File.Exists(m.Groups[1].Value)) continue;
+            yield return new Entry { Id = Util.Hash("rockstar:" + m.Groups[2].Value), Name = Trim(name), Kind = Kind.Game, Source = "rockstar", InstallDir = dir, Launch = new() { Target = m.Groups[1].Value, Args = $"-launchTitleInFolder \"{dir}\"" } };
+        }
+    }
+    /// <summary>The program's own uninstaller, as Windows lists it.</summary>
+    public static string? Uninstaller(Entry e)
+    {
+        if (e.UninstallUri != null) return e.UninstallUri; if (e.Launch.Type == "aumid") return "ms-settings:appsfeatures"; if (e.InstallDir is not { Length: > 4 } dir) return null;
+        foreach (var (_, k) in Installs()) if (k.GetValue("UninstallString")?.ToString() is { Length: > 0 } u && Util.Norm(k.GetValue("InstallLocation")?.ToString() ?? "") is { Length: > 4 } at && at.Equals(Util.Norm(dir), StringComparison.OrdinalIgnoreCase)) return u;
+        return null;
     }
 
     // ---------- Microsoft Store / Xbox ----------

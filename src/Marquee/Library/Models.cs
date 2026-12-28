@@ -21,6 +21,64 @@ internal sealed class RomFile
     public string Path { get; set; } = "";
 }
 
+/// <summary>What a game is like: written by the metadata sources, or by the player when they correct something.</summary>
+internal sealed class Meta
+{
+    public string? About { get; set; }
+    public List<string>? Genres { get; set; }
+    public List<string>? Tags { get; set; }
+    public List<string>? Features { get; set; }
+    public List<string>? Developers { get; set; }
+    public List<string>? Publishers { get; set; }
+    public List<string>? Series { get; set; }
+    public List<string>? Regions { get; set; }
+    public string? Age { get; set; }
+    /// <summary>yyyy, yyyy-mm or yyyy-mm-dd</summary>
+    public string? Released { get; set; }
+    public int? Critic { get; set; }
+    public int? Community { get; set; }
+    public List<Link>? Links { get; set; }
+    public List<string>? Shots { get; set; }
+    public string? Cover { get; set; }
+    public string? Hero { get; set; }
+    /// <summary>Where the text came from, shown with it.</summary>
+    public string? From { get; set; }
+    public string? SteamId { get; set; }
+    public DateTime? At { get; set; }
+    /// <summary>Set once the slower lookups (critic score, encyclopedia) have been tried.</summary>
+    public bool Deep { get; set; }
+
+    static readonly System.Reflection.PropertyInfo[] Props = [.. typeof(Meta).GetProperties().Where(p => p.Name is not ("At" or "Deep"))];
+    /// <summary>Fills gaps from another source, or replaces what's here when the other one is the player's.</summary>
+    public Meta With(Meta? o, bool over = false)
+    {
+        var m = (Meta)MemberwiseClone(); if (o is null) return m;
+        foreach (var p in Props) if (p.GetValue(o) is { } v && (over || p.GetValue(m) is null)) { if (p.Name == nameof(From) && !(over || About is null && o.About != null)) continue; p.SetValue(m, v); }
+        if (!over && About is null && o.About != null) m.From = o.From; // the credit follows the text
+        return m;
+    }
+}
+internal sealed class Link { public string Name { get; set; } = ""; public string Url { get; set; } = ""; }
+
+/// <summary>Another way to start a game: a mod launcher, a level editor, a web page, a script.</summary>
+internal sealed class PlayAction
+{
+    public string Name { get; set; } = "";
+    /// <summary>file | url | emulator | script</summary>
+    public string Type { get; set; } = "file";
+    public string Target { get; set; } = "";
+    public string? Args { get; set; }
+    public string? Cwd { get; set; }
+}
+
+/// <summary>Programs or scripts to run around a game.</summary>
+internal sealed class Hooks
+{
+    public string? Before { get; set; }
+    public string? Started { get; set; }
+    public string? After { get; set; }
+}
+
 internal sealed class Entry
 {
     public string Id { get; set; } = "";
@@ -34,6 +92,14 @@ internal sealed class Entry
     public string? SteamAppId { get; set; }
     /// <summary>Local image that shipped with the program (store logo, Steam cache), if any.</summary>
     public string? LocalArt { get; set; }
+    /// <summary>False for games you own but haven't installed. Starting one asks its store to install it.</summary>
+    public bool Installed { get; set; } = true;
+    public string? InstallUri { get; set; }
+    public string? UninstallUri { get; set; }
+    public long Size { get; set; }
+    /// <summary>What the store says about time played, before Marquee started counting.</summary>
+    public long StorePlay { get; set; }
+    public DateTime? StoreLast { get; set; }
     /// <summary>Region or revision variants of the same ROM; the first is the default.</summary>
     public List<RomFile>? Files { get; set; }
 
@@ -57,12 +123,32 @@ internal sealed class Entry
     public bool? SteamInput { get; set; }
     public bool? SetUpPads { get; set; }
     public bool Manual { get; set; }
+    public int PlayCount { get; set; }
+    public DateTime? Modified { get; set; }
+    /// <summary>Id from Settings.Statuses.</summary>
+    public string? Status { get; set; }
+    public int? Score { get; set; }
+    public string? Notes { get; set; }
+    public string? SortName { get; set; }
+    public List<string>? Lists { get; set; }
+    /// <summary>The player's corrections, field by field. They win over anything downloaded.</summary>
+    public Meta? Edits { get; set; }
+    public List<PlayAction>? Actions { get; set; }
+    /// <summary>Which way to start it without asking. -1 is the normal one, null asks when there's a choice.</summary>
+    public int? Way { get; set; }
+    public Hooks? Hooks { get; set; }
+    public bool SkipSharedHooks { get; set; }
+    public bool? Hdr { get; set; }
+    /// <summary>A folder or a program name, for games whose real process Marquee can't work out.</summary>
+    public string? Watch { get; set; }
 
     public string EffectiveKind => CustomKind ?? Kind;
     public void KeepUserData(Entry o)
     {
-        CustomName = o.CustomName; CustomKind = o.CustomKind; Favorite = o.Favorite; Hidden = o.Hidden; Added = o.Added; LastPlayed = o.LastPlayed;
-        PlaySeconds = o.PlaySeconds; Input = o.Input; Borderless = o.Borderless; Emulator = o.Emulator; ExtraArgs = o.ExtraArgs; Manual = o.Manual; Version = o.Version; Resume = o.Resume; SteamInput = o.SteamInput; SetUpPads = o.SetUpPads;
+        CustomName = o.CustomName; CustomKind = o.CustomKind; Favorite = o.Favorite; Hidden = o.Hidden; Added = o.Added; LastPlayed = StoreLast is { } sl && sl > (o.LastPlayed ?? default) ? sl : o.LastPlayed;
+        PlaySeconds = Math.Max(o.PlaySeconds, StorePlay); Input = o.Input; Borderless = o.Borderless; Emulator = o.Emulator; ExtraArgs = o.ExtraArgs; Manual = o.Manual; Version = o.Version; Resume = o.Resume; SteamInput = o.SteamInput; SetUpPads = o.SetUpPads;
+        PlayCount = o.PlayCount; Modified = o.Modified; Status = o.Status; Score = o.Score; Notes = o.Notes; SortName = o.SortName; Lists = o.Lists; Edits = o.Edits; Actions = o.Actions; Way = o.Way; Hooks = o.Hooks; SkipSharedHooks = o.SkipSharedHooks; Hdr = o.Hdr; Watch = o.Watch;
+        if (Size == 0) Size = o.Size; SteamAppId ??= o.SteamAppId;
     }
 }
 

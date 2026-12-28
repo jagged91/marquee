@@ -1,0 +1,53 @@
+# Marquee and Playnite
+
+[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Marquee only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026. Marquee shares no code with it.
+
+## Where each feature is
+
+| In Playnite | In Marquee |
+| --- | --- |
+| Steam, Epic, GOG, EA, Ubisoft, Battle.net, Xbox, Amazon, itch.io, Humble, Rockstar | Found automatically, no plugins. |
+| Games you own but haven't installed | Dimmed in the library for Steam, Epic, GOG, Ubisoft, Amazon, itch.io and Humble. Press A to install. Not for EA, Battle.net, Rockstar or Xbox. |
+| Play time from stores | Steam, GOG and itch.io. Settings, Library. |
+| Add games by hand, scan folders | Settings, Library: pick a program, scan extra folders, or add just a name. |
+| Exclusion list | Remove a game from its Options. Bring it back in Settings, Library. |
+| Descriptions, genres, scores, links and the rest | Looked up on Steam, or on Wikipedia for console games. Press X on a game, then About this game. |
+| Edit any field | Options, Edit details. Your changes always win over what was found, and can be undone. |
+| Covers, backgrounds, icons | Options, Artwork: pick from what was found, or use your own picture. |
+| Completion status, favorites, hidden, notes, user score | On the game's page and in Options. You can rename the statuses. |
+| Categories | Called lists. |
+| Filters, "match all" | View button in Games. 21 things to filter by. |
+| Filter presets | Save this filter. It becomes a button in Games and, if you like, a row on Home. |
+| Sorting | 13 orders, either way round. |
+| Random game | Pick for me. It respects the filter. |
+| Edit many games at once | Filter, Select several games. |
+| Statistics | Apps, Statistics. |
+| Several play actions, links, emulators, scripts | Options, Ways to start. Marquee asks which, or remembers. |
+| How play time is tracked | Options, What counts as playing. |
+| Variables such as `{InstallDir}` | The same names work. |
+| Scripts before, during and after | For one game, one emulator or every game. |
+| Built-in and custom emulators | [Set up for you](EMULATORS.md), or add your own in Settings, Emulators. |
+| HDR per game | Options, Turn on HDR. |
+| Close store apps after a game | Settings, Starting games. |
+| Themes and extensions | [Add-ons](ADDONS.md). |
+| `playnite://` links and command line | `marquee://start/<id>`, `marquee://show/<id>` and `--start <id>`. Links are off until you turn them on. |
+| Desktop shortcuts | Options, Put a shortcut on the desktop. |
+| Backups, updates, safe mode, diagnostics | Settings, Backups and updates. |
+| Portable copy | Start with `--data <folder>`. |
+| Languages | English, Spanish, German, French, Brazilian Portuguese. |
+| Full-screen settings | Settings, Look and sound: theme, text and cover size, names, clock, battery, backgrounds, music and volumes. |
+
+## Different on purpose
+
+- **No desktop mode, tray icon or window layouts.** Everything works from a controller.
+- **No free grouping of the grid.** Filters, saved filters and rows on Home do that job.
+- **No icons, custom sort names per field or HTML descriptions.** They don't help from three metres away.
+- **Library lookups need no accounts or keys.** The exception is the full Steam list, where you sign in once on Steam's own page.
+
+## What Playnite still does better
+
+- **Extensions.** Playnite has hundreds. They're written for Playnite and don't run here, and nobody has published a Marquee add-on yet.
+- **Metadata sources.** IGDB and others are available there. Marquee uses Steam and Wikipedia, so obscure games may have no details.
+- **Languages.** Playnite has many more.
+- **Moving over.** Marquee doesn't import a Playnite library. Play time comes from the stores, not from Playnite.
+- **Years of use.** Marquee is new. The [README](../README.md#not-tested-yet) lists what hasn't been tested.

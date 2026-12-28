@@ -1,0 +1,763 @@
+"{0}" here|«{0}» aquí|„{0}“ hier|« {0} » ici|"{0}" aqui
+, checksum verified on download|, suma de verificación comprobada al descargar|, Prüfsumme beim Download geprüft|, somme de contrôle vérifiée au téléchargement|, soma de verificação conferida no download
+, not installed|, no instalado|, nicht installiert|, non installé|, não instalado
+, safe mode|, modo seguro|, abgesicherter Modus|, mode sans échec|, modo seguro
+70 and up|70 o más|Ab 70|70 et plus|70 ou mais
+80 and up|80 o más|Ab 80|80 et plus|80 ou mais
+90 and up|90 o más|Ab 90|90 et plus|90 ou mais
+A Windows setting. Turn it off so the home button only opens Marquee.|Un ajuste de Windows. Desactívalo para que el botón de inicio solo abra Marquee.|Eine Windows-Einstellung. Schalte sie aus, damit die Home-Taste nur Marquee öffnet.|Un réglage de Windows. Désactivez-le pour que le bouton d'accueil n'ouvre que Marquee.|Um ajuste do Windows. Desligue para que o botão Home abra só o Marquee.
+A backup for controllers whose home button Windows can't see|Una alternativa para mandos cuyo botón de inicio Windows no detecta|Ersatz für Controller, deren Home-Taste Windows nicht sieht|Une solution pour les manettes dont Windows ne voit pas le bouton d'accueil|Uma alternativa para controles cujo botão Home o Windows não vê
+A program|Un programa|Ein Programm|Un programme|Um programa
+A script|Un script|Ein Skript|Un script|Um script
+A to Z|De la A a la Z|A bis Z|De A à Z|De A a Z
+A web page or link|Una página web o enlace|Eine Webseite oder ein Link|Une page web ou un lien|Uma página ou link
+About this game|Sobre este juego|Über dieses Spiel|À propos de ce jeu|Sobre este jogo
+Action|Acción|Action|Action|Ação
+Add|Añadir|Hinzufügen|Ajouter|Adicionar
+Add a controller|Añadir un mando|Controller hinzufügen|Ajouter une manette|Adicionar um controle
+Add a game|Añadir un juego|Spiel hinzufügen|Ajouter un jeu|Adicionar um jogo
+Add a link|Añadir un enlace|Link hinzufügen|Ajouter un lien|Adicionar um link
+Add an emulator|Añadir un emulador|Emulator hinzufügen|Ajouter un émulateur|Adicionar um emulador
+Add another way|Añadir otra forma|Weitere Art hinzufügen|Ajouter une autre façon|Adicionar outra forma
+Add one by address|Añadir uno por dirección|Über Adresse hinzufügen|En ajouter un par adresse|Adicionar por endereço
+Add to Apps|Añadir a Aplicaciones|Zu Apps hinzufügen|Ajouter aux Applis|Adicionar aos Apps
+Add to Games|Añadir a Juegos|Zu Spielen hinzufügen|Ajouter aux Jeux|Adicionar aos Jogos
+Add to a new list|Añadir a una lista nueva|Zu neuer Liste hinzufügen|Ajouter à une nouvelle liste|Adicionar a uma nova lista
+Add to favorites|Añadir a favoritos|Zu Favoriten hinzufügen|Ajouter aux favoris|Adicionar aos favoritos
+Add to {0}|Añadir a {0}|Zu {0} hinzufügen|Ajouter à {0}|Adicionar a {0}
+Add-on address|Dirección del complemento|Adresse des Add-ons|Adresse du module|Endereço do complemento
+Add-ons|Complementos|Add-ons|Modules|Complementos
+Added|Añadido|Hinzugefügt|Ajouté|Adicionado
+Added to the end when it starts.|Se añade al final al iniciarlo.|Wird beim Start hinten angehängt.|Ajouté à la fin au démarrage.|Adicionado ao final ao iniciar.
+Added {0} to favorites|{0} añadido a favoritos|{0} zu Favoriten hinzugefügt|{0} ajouté aux favoris|{0} adicionado aos favoritos
+Added {0} to {1}|{0} añadido a {1}|{0} zu {1} hinzugefügt|{0} ajouté à {1}|{0} adicionado a {1}
+Added. Search again to look inside.|Añadida. Vuelve a buscar para mirar dentro.|Hinzugefügt. Suche erneut, um hineinzusehen.|Ajouté. Relancez la recherche pour l'explorer.|Adicionada. Procure de novo para olhar dentro.
+Address|Dirección|Adresse|Adresse|Endereço
+Advanced|Avanzado|Erweitert|Avancé|Avançado
+Adventure|Aventura|Abenteuer|Aventure|Aventura
+After it closes|Después de cerrarse|Nach dem Schließen|Après la fermeture|Depois de fechar
+Again for normal speed|Otra vez para velocidad normal|Nochmal für normales Tempo|Encore une fois pour la vitesse normale|De novo para velocidade normal
+Age rating|Clasificación por edad|Altersfreigabe|Classification d'âge|Classificação etária
+All|Todos|Alle|Tous|Todos
+All I own|Todo lo que tengo|Alles, was mir gehört|Tout ce que je possède|Tudo o que tenho
+All set|Todo listo|Alles bereit|Tout est prêt|Tudo pronto
+Amber|Ámbar|Bernstein|Ambre|Âmbar
+Another emulator|Otro emulador|Anderer Emulator|Un autre émulateur|Outro emulador
+Another one|Otro|Ein anderes|Un autre|Outro
+Another way|Otra forma|Andere Art|Une autre façon|Outra forma
+Any|Cualquiera|Beliebig|Peu importe|Qualquer
+Anything running from a folder|Todo lo que se ejecute desde una carpeta|Alles, was aus einem Ordner läuft|Tout ce qui tourne depuis un dossier|Tudo que rodar de uma pasta
+Anything you haven't saved is lost.|Se perderá todo lo que no hayas guardado.|Alles nicht Gespeicherte geht verloren.|Tout ce qui n'est pas enregistré sera perdu.|Tudo que não foi salvo será perdido.
+Anything you want to remember|Lo que quieras recordar|Was du dir merken willst|Ce que vous voulez retenir|O que você quiser lembrar
+App|Aplicación|App|Appli|App
+Apps|Aplicaciones|Apps|Applis|Apps
+Apps and launchers|Aplicaciones y lanzadores|Apps und Launcher|Applis et lanceurs|Apps e launchers
+Around every game|Con cada juego|Rund um jedes Spiel|Autour de chaque jeu|Em todos os jogos
+Artwork|Imágenes|Bilder|Illustrations|Imagens
+Artwork behind games|Imagen de fondo de los juegos|Bild hinter Spielen|Illustration derrière les jeux|Imagem atrás dos jogos
+Artwork, shelf, hide|Imágenes, estante, ocultar|Bilder, Regal, ausblenden|Illustrations, étagère, masquer|Imagens, prateleira, ocultar
+Ask me|Preguntarme|Mich fragen|Me demander|Perguntar
+Asks Steam, libretro and Wikipedia. They see the names of your games.|Consulta a Steam, libretro y Wikipedia. Ven los nombres de tus juegos.|Fragt Steam, libretro und Wikipedia. Sie sehen die Namen deiner Spiele.|Interroge Steam, libretro et Wikipédia. Ils voient les noms de vos jeux.|Consulta Steam, libretro e Wikipédia. Eles veem os nomes dos seus jogos.
+Automatic|Automático|Automatisch|Automatique|Automático
+Back|Atrás|Zurück|Retour|Voltar
+Back to the game|Volver al juego|Zurück zum Spiel|Retour au jeu|Voltar ao jogo
+Back up by itself|Copia de seguridad automática|Automatisch sichern|Sauvegarde automatique|Backup automático
+Back up now|Hacer copia ahora|Jetzt sichern|Sauvegarder maintenant|Fazer backup agora
+Backed up|Copia guardada|Gesichert|Sauvegarde faite|Backup feito
+Background|Fondo|Hintergrund|Arrière-plan|Fundo
+Backspace|Borrar|Löschen|Effacer|Apagar
+Backups|Copias de seguridad|Sicherungen|Sauvegardes|Backups
+Backups and updates|Copias y actualizaciones|Sicherungen und Updates|Sauvegardes et mises à jour|Backups e atualizações
+Battery levels|Nivel de batería|Akkustand|Niveau de batterie|Nível da bateria
+Beaten|Terminado|Durchgespielt|Terminé|Zerado
+Before the game starts|Antes de que empiece el juego|Bevor das Spiel startet|Avant le lancement du jeu|Antes de o jogo começar
+Behind the game on Home and its page|Detrás del juego en Inicio y en su página|Hinter dem Spiel auf der Startseite und seiner Seite|Derrière le jeu sur l'accueil et sa page|Atrás do jogo no Início e na página dele
+Biggest on disk|Los que más ocupan|Größte auf der Festplatte|Les plus gros sur le disque|Maiores no disco
+Black, for OLED|Negro, para OLED|Schwarz, für OLED|Noir, pour OLED|Preto, para OLED
+Board Game|Juego de mesa|Brettspiel|Jeu de société|Tabuleiro
+Bring back|Recuperar|Zurückholen|Rétablir|Trazer de volta
+Bring in play time from stores|Traer el tiempo de juego de las tiendas|Spielzeit aus Stores übernehmen|Importer le temps de jeu des boutiques|Trazer tempo de jogo das lojas
+Bring them all back|Recuperar todos|Alle zurückholen|Tout rétablir|Trazer todos de volta
+Browse more on GitHub|Ver más en GitHub|Mehr auf GitHub ansehen|En voir plus sur GitHub|Ver mais no GitHub
+Browser|Navegador|Browser|Navigateur|Navegador
+Button pictures|Dibujos de los botones|Tastenbilder|Images des boutons|Desenhos dos botões
+By {0}|Por {0}|Von {0}|Par {0}|Por {0}
+Cancel|Cancelar|Abbrechen|Annuler|Cancelar
+Cancelled|Cancelado|Abgebrochen|Annulé|Cancelado
+Card Game|Juego de cartas|Kartenspiel|Jeu de cartes|Jogo de cartas
+Changed|Cambiado|Geändert|Modifié|Alterado
+Changed {0}|{0} cambiados|{0} geändert|{0} modifiés|{0} alterados
+Changes how Marquee looks|Cambia el aspecto de Marquee|Ändert das Aussehen von Marquee|Change l'apparence de Marquee|Muda a aparência do Marquee
+Check for updates|Buscar actualizaciones|Nach Updates suchen|Rechercher des mises à jour|Procurar atualizações
+Checking|Comprobando|Wird geprüft|Vérification|Verificando
+Choose|Elegir|Wählen|Choisir|Escolher
+Choose a background|Elegir un fondo|Hintergrund wählen|Choisir un arrière-plan|Escolher um fundo
+Choose a cover|Elegir una carátula|Cover wählen|Choisir une jaquette|Escolher uma capa
+Choose a download|Elegir una descarga|Download wählen|Choisir un téléchargement|Escolher um download
+Choose a file|Elegir un archivo|Datei wählen|Choisir un fichier|Escolher um arquivo
+Choose a folder|Elegir una carpeta|Ordner wählen|Choisir un dossier|Escolher uma pasta
+Choose a picture|Elegir una imagen|Bild wählen|Choisir une image|Escolher uma imagem
+Choose a program|Elegir un programa|Programm wählen|Choisir un programme|Escolher um programa
+Choose a program or script|Elegir un programa o script|Programm oder Skript wählen|Choisir un programme ou un script|Escolher um programa ou script
+Choose artwork|Elegir imágenes|Bilder wählen|Choisir les illustrations|Escolher imagens
+Choose its program|Elegir su programa|Programm dazu wählen|Choisir son programme|Escolher o programa dele
+Choose the emulator's program|Elegir el programa del emulador|Programm des Emulators wählen|Choisir le programme de l'émulateur|Escolher o programa do emulador
+Choose the game's program|Elegir el programa del juego|Programm des Spiels wählen|Choisir le programme du jeu|Escolher o programa do jogo
+Choose your music folder|Elegir tu carpeta de música|Musikordner wählen|Choisir votre dossier de musique|Escolher sua pasta de música
+Choose it again to go back to normal speed|Elígelo otra vez para volver a la velocidad normal|Nochmal wählen für normales Tempo|Choisissez-le à nouveau pour la vitesse normale|Escolha de novo para voltar à velocidade normal
+Choose, again to reverse|Elegir, otra vez para invertir|Wählen, nochmal zum Umkehren|Choisir, encore pour inverser|Escolher, de novo para inverter
+Classic games, new engines|Clásicos con motores nuevos|Klassiker mit neuen Engines|Classiques, nouveaux moteurs|Clássicos com motores novos
+Clear|Borrar|Leeren|Effacer|Limpar
+Clear everything|Borrar todo|Alles löschen|Tout effacer|Limpar tudo
+Clear the filter|Quitar el filtro|Filter löschen|Effacer le filtre|Limpar o filtro
+Clear these|Borrar estos|Diese löschen|Effacer ceux-ci|Limpar estes
+Clock|Reloj|Uhr|Horloge|Relógio
+Close|Cerrar|Schließen|Fermer|Fechar
+Close Steam and set up|Cerrar Steam y configurar|Steam schließen und einrichten|Fermer Steam et configurer|Fechar o Steam e configurar
+Close game|Cerrar juego|Spiel schließen|Fermer le jeu|Fechar jogo
+Close the game|Cerrar el juego|Spiel schließen|Fermer le jeu|Fechar o jogo
+Close store apps afterwards|Cerrar después las aplicaciones de tiendas|Store-Apps danach schließen|Fermer ensuite les applis de boutique|Fechar os apps de loja depois
+Come back once your games are in.|Vuelve cuando estén tus juegos.|Komm wieder, wenn deine Spiele da sind.|Revenez quand vos jeux seront là.|Volte quando seus jogos estiverem aqui.
+Come home when a game closes|Volver aquí al cerrar un juego|Nach dem Spiel hierher zurück|Revenir ici à la fermeture d'un jeu|Voltar para cá ao fechar um jogo
+Command|Comando|Befehl|Commande|Comando
+Completed|Completado|Komplett|Complété|Completo
+Connected|Conectado|Verbunden|Connecté|Conectado
+Console games|Juegos de consola|Konsolenspiele|Jeux console|Jogos de console
+Console games, rebuilt for PC|Juegos de consola rehechos para PC|Konsolenspiele, für PC neu gebaut|Jeux console refaits pour PC|Jogos de console refeitos para PC
+Controller does|El mando hace de|Controller dient als|La manette sert de|O controle funciona como
+Controllers|Mandos|Controller|Manettes|Controles
+Copied|Copiado|Kopiert|Copié|Copiado
+Copy|Copiar|Kopieren|Copier|Copiar
+Coral|Coral|Koralle|Corail|Coral
+Cover|Carátula|Cover|Jaquette|Capa
+Cover size|Tamaño de carátulas|Covergröße|Taille des jaquettes|Tamanho das capas
+Create|Crear|Erstellen|Créer|Criar
+Critic score|Nota de la crítica|Kritikerwertung|Note de la presse|Nota da crítica
+Decade|Década|Jahrzehnt|Décennie|Década
+Decompilation projects|Proyectos de descompilación|Dekompilierungsprojekte|Projets de décompilation|Projetos de descompilação
+Delete this filter|Borrar este filtro|Diesen Filter löschen|Supprimer ce filtre|Excluir este filtro
+Description|Descripción|Beschreibung|Description|Descrição
+Desktop|Escritorio|Desktop|Bureau|Área de trabalho
+Details are still being looked up|Aún se están buscando los detalles|Details werden noch gesucht|Détails en cours de recherche|Os detalhes ainda estão sendo buscados
+Developer|Desarrollador|Entwickler|Développeur|Desenvolvedora
+Developers|Desarrolladores|Entwickler|Développeurs|Desenvolvedoras
+Display|Pantalla|Anzeige|Affichage|Tela
+Done|Listo|Fertig|Terminé|Pronto
+Done. Steam Input now covers every game.|Listo. Steam Input ya cubre todos los juegos.|Fertig. Steam Input gilt jetzt für jedes Spiel.|C'est fait. Steam Input couvre maintenant tous les jeux.|Pronto. O Steam Input agora cobre todos os jogos.
+Downloading, {0}|Descargando, {0}|Wird geladen, {0}|Téléchargement, {0}|Baixando, {0}
+Downloading, {0}%|Descargando, {0} %|Wird geladen, {0} %|Téléchargement, {0} %|Baixando, {0}%
+Downloading. Marquee restarts when it's ready.|Descargando. Marquee se reiniciará cuando esté lista.|Wird geladen. Marquee startet dann neu.|Téléchargement. Marquee redémarrera ensuite.|Baixando. O Marquee reinicia quando terminar.
+Downloads|Descargas|Downloads|Téléchargements|Downloads
+Each player presses A|Cada jugador pulsa A|Jeder Spieler drückt A|Chaque joueur appuie sur A|Cada jogador aperta A
+Edit|Editar|Bearbeiten|Modifier|Editar
+Edit details|Editar detalles|Details bearbeiten|Modifier les détails|Editar detalhes
+Edit, artwork, lists, hide, uninstall|Editar, imágenes, listas, ocultar, desinstalar|Bearbeiten, Bilder, Listen, ausblenden, deinstallieren|Modifier, illustrations, listes, masquer, désinstaller|Editar, imagens, listas, ocultar, desinstalar
+Edit, artwork, lists, hide|Editar, imágenes, listas, ocultar|Bearbeiten, Bilder, Listen, ausblenden|Modifier, illustrations, listes, masquer|Editar, imagens, listas, ocultar
+Emulator|Emulador|Emulator|Émulateur|Emulador
+Emulator needed|Hace falta un emulador|Emulator nötig|Émulateur nécessaire|Precisa de emulador
+Emulator settings|Ajustes del emulador|Emulator-Einstellungen|Réglages de l'émulateur|Ajustes do emulador
+Emulators|Emuladores|Emulatoren|Émulateurs|Emuladores
+Emulators and non-Steam games start through a hidden Steam shortcut|Los emuladores y juegos ajenos a Steam se inician con un acceso directo oculto de Steam|Emulatoren und Nicht-Steam-Spiele starten über eine versteckte Steam-Verknüpfung|Les émulateurs et jeux hors Steam démarrent via un raccourci Steam masqué|Emuladores e jogos de fora do Steam iniciam por um atalho oculto do Steam
+Emulators left alone|Emuladores sin tocar|Nicht angetastete Emulatoren|Émulateurs non modifiés|Emuladores não alterados
+Emulators set up|Emuladores configurados|Eingerichtete Emulatoren|Émulateurs configurés|Emuladores configurados
+Emulators you added|Emuladores que añadiste|Von dir hinzugefügte Emulatoren|Émulateurs ajoutés par vous|Emuladores que você adicionou
+End|Fin|Ende|Fin|Fim
+Enter|Intro|Enter|Entrée|Enter
+Every day|Cada día|Jeden Tag|Chaque jour|Todo dia
+Every game on this PC, in one place, from the couch.|Todos los juegos de este PC, en un solo sitio, desde el sofá.|Jedes Spiel auf diesem PC, an einem Ort, vom Sofa aus.|Tous les jeux de ce PC, au même endroit, depuis le canapé.|Todos os jogos deste PC, em um só lugar, do sofá.
+Every time Marquee starts|Cada vez que se inicia Marquee|Bei jedem Start von Marquee|À chaque démarrage de Marquee|Sempre que o Marquee iniciar
+Every week|Cada semana|Jede Woche|Chaque semaine|Toda semana
+Everything else|Todo lo demás|Alles andere|Tout le reste|Todo o resto
+Extra folders|Carpetas adicionales|Weitere Ordner|Dossiers supplémentaires|Pastas extras
+Fast forward|Avance rápido|Vorspulen|Avance rapide|Acelerar
+Favorite|Favorito|Favorit|Favori|Favorito
+Favorites|Favoritos|Favoriten|Favoris|Favoritos
+Favorites only|Solo favoritos|Nur Favoriten|Favoris uniquement|Só favoritos
+Features|Características|Funktionen|Fonctionnalités|Recursos
+Fighting|Lucha|Kampfspiel|Combat|Luta
+File options|Opciones de archivo|Dateioptionen|Options du fichier|Opções do arquivo
+Files|Archivos|Dateien|Fichiers|Arquivos
+Fill the screen with apps|Llenar la pantalla con aplicaciones|Bildschirm mit Apps füllen|Remplir l'écran avec les applis|Preencher a tela com apps
+Fill the screen with games|Llenar la pantalla con juegos|Bildschirm mit Spielen füllen|Remplir l'écran avec les jeux|Preencher a tela com jogos
+Filter|Filtrar|Filtern|Filtrer|Filtrar
+Filter ({0})|Filtrar ({0})|Filtern ({0})|Filtrer ({0})|Filtrar ({0})
+Find add-ons|Buscar complementos|Add-ons finden|Trouver des modules|Achar complementos
+Find in {0}|Buscar en {0}|In {0} suchen|Chercher dans {0}|Procurar em {0}
+Find my games|Buscar mis juegos|Meine Spiele finden|Trouver mes jeux|Achar meus jogos
+Find or add|Buscar o añadir|Suchen oder hinzufügen|Chercher ou ajouter|Procurar ou adicionar
+Find them again|Volver a buscarlos|Erneut suchen|Les rechercher à nouveau|Procurar de novo
+Finding games|Buscar juegos|Spiele finden|Trouver des jeux|Achar jogos
+Finding the latest version|Buscando la última versión|Neueste Version wird gesucht|Recherche de la dernière version|Procurando a versão mais recente
+Finds games, ROMs, emulators and launchers on every drive|Encuentra juegos, ROM, emuladores y lanzadores en todas las unidades|Findet Spiele, ROMs, Emulatoren und Launcher auf allen Laufwerken|Trouve les jeux, ROM, émulateurs et lanceurs sur tous les disques|Acha jogos, ROMs, emuladores e launchers em todas as unidades
+First sign in to Steam's own page in Marquee's browser. Then come back here and press Get my games. Marquee never sees your password and doesn't keep the sign-in key it uses to ask.|Primero inicia sesión en la página de Steam en el navegador de Marquee. Luego vuelve y pulsa Obtener mis juegos. Marquee nunca ve tu contraseña ni guarda la clave de sesión que usa.|Melde dich zuerst auf der Steam-Seite in Marquees Browser an. Komm dann zurück und drücke Meine Spiele holen. Marquee sieht dein Passwort nie und behält den Anmeldeschlüssel nicht.|Connectez-vous d'abord sur la page de Steam dans le navigateur de Marquee. Revenez ensuite et choisissez Récupérer mes jeux. Marquee ne voit jamais votre mot de passe et ne garde pas la clé de connexion.|Primeiro entre na página do Steam no navegador do Marquee. Depois volte e aperte Buscar meus jogos. O Marquee nunca vê sua senha nem guarda a chave de acesso que usa.
+Folder made|Carpeta creada|Ordner erstellt|Dossier créé|Pasta criada
+Folders to skip|Carpetas que omitir|Zu überspringende Ordner|Dossiers à ignorer|Pastas a pular
+Follow the setup window|Sigue la ventana de instalación|Folge dem Installationsfenster|Suivez la fenêtre d'installation|Siga a janela de instalação
+Follow {0}|Seguir {0}|{0} folgen|Suivre {0}|Seguir {0}
+For example -windowed|Por ejemplo -windowed|Zum Beispiel -windowed|Par exemple -windowed|Por exemplo -windowed
+For example ESRB E or PEGI 12|Por ejemplo ESRB E o PEGI 12|Zum Beispiel USK 12 oder PEGI 12|Par exemple PEGI 12|Por exemplo Livre ou 12 anos
+For example Kids|Por ejemplo Niños|Zum Beispiel Kinder|Par exemple Enfants|Por exemplo Crianças
+For example Level editor|Por ejemplo Editor de niveles|Zum Beispiel Level-Editor|Par exemple Éditeur de niveaux|Por exemplo Editor de fases
+For example Short RPGs|Por ejemplo RPG cortos|Zum Beispiel Kurze RPGs|Par exemple RPG courts|Por exemplo RPGs curtos
+For example Zelda 03|Por ejemplo Zelda 03|Zum Beispiel Zelda 03|Par exemple Zelda 03|Por exemplo Zelda 03
+For example \\server\roms|Por ejemplo \\servidor\roms|Zum Beispiel \\server\roms|Par exemple \\serveur\roms|Por exemplo \\servidor\roms
+For network shares|Para carpetas de red|Für Netzwerkfreigaben|Pour les partages réseau|Para pastas de rede
+For something on another machine or a shelf. You can add a way to start it later.|Para algo en otra máquina o en una estantería. Luego puedes añadir cómo iniciarlo.|Für etwas auf einem anderen Gerät oder im Regal. Wie es startet, kannst du später festlegen.|Pour un jeu sur une autre machine ou sur une étagère. Vous pourrez ajouter comment le lancer plus tard.|Para algo em outra máquina ou na estante. Você pode adicionar como iniciar depois.
+For when it's stuck. Unsaved progress is lost.|Para cuando se queda colgado. Se pierde lo no guardado.|Falls es hängt. Ungespeichertes geht verloren.|En cas de blocage. La progression non enregistrée est perdue.|Para quando travar. O que não foi salvo se perde.
+Force it to close|Forzar el cierre|Schließen erzwingen|Forcer la fermeture|Forçar o fechamento
+Forest|Bosque|Wald|Forêt|Floresta
+Found {0} for {1}. Your pick is used for all its games. You can change one game in its options.|Se encontraron {0} para {1}. Tu elección vale para todos sus juegos. Puedes cambiar un juego en sus opciones.|{0} für {1} gefunden. Deine Wahl gilt für alle Spiele. Einzelne Spiele änderst du in ihren Optionen.|{0} trouvés pour {1}. Votre choix vaut pour tous ses jeux. Un jeu peut être changé dans ses options.|{0} encontrados para {1}. Sua escolha vale para todos os jogos. Dá para mudar um jogo nas opções dele.
+Found {0} games on your account|Se encontraron {0} juegos en tu cuenta|{0} Spiele in deinem Konto gefunden|{0} jeux trouvés sur votre compte|{0} jogos encontrados na sua conta
+Free|Gratis|Kostenlos|Gratuit|Grátis
+Free software, straight from the people who make it|Software libre, directo de quienes lo hacen|Freie Software, direkt von den Machern|Des logiciels libres, directement de leurs auteurs|Software livre, direto de quem faz
+From GitHub, like name/project|De GitHub, como nombre/proyecto|Von GitHub, etwa name/projekt|Depuis GitHub, comme nom/projet|Do GitHub, como nome/projeto
+From your store apps on this PC. They're dimmed, and pressing A installs them.|De tus aplicaciones de tiendas en este PC. Salen atenuados y A los instala.|Aus den Store-Apps auf diesem PC. Sie sind abgedunkelt, A installiert sie.|Depuis vos applis de boutique sur ce PC. Ils sont grisés, et A les installe.|Dos apps de loja neste PC. Ficam apagados, e A instala.
+From {0}|De {0}|Von {0}|Source : {0}|De {0}
+Game settings|Ajustes del juego|Spieleinstellungen|Réglages du jeu|Ajustes do jogo
+Games|Juegos|Spiele|Jeux|Jogos
+Games you own|Juegos que tienes|Deine Spiele|Jeux que vous possédez|Jogos que você tem
+Gave up|Abandonado|Aufgegeben|Abandonné|Abandonado
+Genre|Género|Genre|Genre|Gênero
+Genres|Géneros|Genres|Genres|Gêneros
+Genres you play|Géneros a los que juegas|Genres, die du spielst|Genres joués|Gêneros que você joga
+Get my games|Obtener mis juegos|Meine Spiele holen|Récupérer mes jeux|Buscar meus jogos
+Get the full Steam list|Obtener la lista completa de Steam|Vollständige Steam-Liste holen|Obtenir la liste Steam complète|Buscar a lista completa do Steam
+Get the newest version|Obtener la última versión|Neueste Version holen|Obtenir la dernière version|Pegar a versão mais nova
+Getting an emulator|Obteniendo un emulador|Emulator wird geholt|Récupération d'un émulateur|Baixando um emulador
+Getting {0}|Obteniendo {0}|{0} wird geholt|Récupération de {0}|Baixando {0}
+GitHub has nothing matching that.|GitHub no tiene nada así.|GitHub hat dazu nichts.|GitHub n'a rien qui corresponde.|O GitHub não tem nada assim.
+Go back to a backup|Volver a una copia|Zu einer Sicherung zurück|Revenir à une sauvegarde|Voltar a um backup
+Go back to it|Volver a ella|Dahin zurück|Y revenir|Voltar a ele
+Go back to this backup?|¿Volver a esta copia?|Zu dieser Sicherung zurück?|Revenir à cette sauvegarde ?|Voltar a este backup?
+Go back to what was found|Volver a lo encontrado|Zurück zum Gefundenen|Revenir à ce qui a été trouvé|Voltar ao que foi encontrado
+Go to a folder to move it there|Ve a una carpeta para moverlo ahí|Gehe zu einem Ordner, um es dorthin zu verschieben|Allez dans un dossier pour l'y déplacer|Vá a uma pasta para mover para lá
+Go to a folder to paste it|Ve a una carpeta para pegarlo|Gehe zu einem Ordner, um es einzufügen|Allez dans un dossier pour le coller|Vá a uma pasta para colar
+Go to it|Ir ahí|Dorthin|Y aller|Ir para lá
+Goes back to the ones Marquee picks|Vuelve a las que elige Marquee|Zurück zu Marquees Auswahl|Revient à celles que choisit Marquee|Volta às que o Marquee escolhe
+Goes to the Recycle Bin|Va a la Papelera|Kommt in den Papierkorb|Va dans la Corbeille|Vai para a Lixeira
+Good afternoon|Buenas tardes|Guten Tag|Bon après-midi|Boa tarde
+Good evening|Buenas noches|Guten Abend|Bonsoir|Boa noite
+Good morning|Buenos días|Guten Morgen|Bonjour|Bom dia
+Good places to start|Para empezar|Gut für den Anfang|Pour commencer|Bons lugares para começar
+Hibernate|Hibernar|Ruhezustand|Veille prolongée|Hibernar
+Hid {0}|{0} oculto|{0} ausgeblendet|{0} masqué|{0} ocultado
+Hidden games|Juegos ocultos|Ausgeblendete Spiele|Jeux masqués|Jogos ocultos
+Hidden items|Elementos ocultos|Ausgeblendetes|Éléments masqués|Itens ocultos
+Hide|Ocultar|Ausblenden|Masquer|Ocultar
+Hide from library|Ocultar de la biblioteca|Aus Bibliothek ausblenden|Masquer de la bibliothèque|Ocultar da biblioteca
+Hold View and Menu for home|Mantener Vista y Menú para ir a inicio|Ansicht und Menü halten für Home|Maintenir Affichage et Menu pour l'accueil|Segurar Exibir e Menu para o início
+Hold for the quick menu|Mantener para el menú rápido|Halten für das Schnellmenü|Maintenir pour le menu rapide|Segurar para o menu rápido
+Hold the home button to open it any time|Mantén el botón de inicio para abrirlo cuando quieras|Halte die Home-Taste, um es jederzeit zu öffnen|Maintenez le bouton d'accueil pour l'ouvrir à tout moment|Segure o botão Home para abrir quando quiser
+Home|Inicio|Start|Accueil|Início
+Home brings you back|Inicio te trae de vuelta|Home bringt dich zurück|Accueil vous ramène ici|Home traz você de volta
+Home button|Botón de inicio|Home-Taste|Bouton d'accueil|Botão Home
+Home, from anywhere|Inicio, desde cualquier sitio|Home, von überall|Accueil, de partout|Início, de qualquer lugar
+How to start a game|Cómo iniciar un juego|So startet ein Spiel|Comment lancer un jeu|Como iniciar um jogo
+Horror|Terror|Horror|Horreur|Terror
+Ice|Hielo|Eis|Glace|Gelo
+Include console games|Incluir juegos de consola|Konsolenspiele einbeziehen|Inclure les jeux console|Incluir jogos de console
+Install|Instalar|Installieren|Installer|Instalar
+Install this add-on?|¿Instalar este complemento?|Dieses Add-on installieren?|Installer ce module ?|Instalar este complemento?
+Install {0}?|¿Instalar {0}?|{0} installieren?|Installer {0} ?|Instalar {0}?
+Installed|Instalado|Installiert|Installé|Instalado
+installed|instalados|installiert|installés|instalados
+Installed. Turn it on when you're ready.|Instalado. Actívalo cuando quieras.|Installiert. Schalte es ein, wenn du bereit bist.|Installé. Activez-le quand vous voulez.|Instalado. Ligue quando quiser.
+Instead of following the controller order|En vez de seguir el orden de los mandos|Statt der Controller-Reihenfolge zu folgen|Au lieu de suivre l'ordre des manettes|Em vez de seguir a ordem dos controles
+It leaves your library and scans won't bring it back. Nothing is deleted from the disk. Undo it in Settings, under Library.|Sale de tu biblioteca y las búsquedas no lo traerán de vuelta. No se borra nada del disco. Se deshace en Ajustes, en Biblioteca.|Es verlässt deine Bibliothek und Suchläufe holen es nicht zurück. Von der Festplatte wird nichts gelöscht. Rückgängig in Einstellungen unter Bibliothek.|Il quitte votre bibliothèque et les recherches ne le ramèneront pas. Rien n'est supprimé du disque. Annulable dans Réglages, sous Bibliothèque.|Ele sai da biblioteca e as buscas não o trazem de volta. Nada é apagado do disco. Desfaça em Ajustes, em Biblioteca.
+It's on your desktop|Está en tu escritorio|Es liegt auf deinem Desktop|C'est sur votre bureau|Está na sua área de trabalho
+Its folder goes to the Recycle Bin, including any saves kept inside it.|Su carpeta va a la Papelera, con las partidas guardadas que tenga dentro.|Der Ordner kommt in den Papierkorb, samt Spielständen darin.|Son dossier va dans la Corbeille, avec les sauvegardes qu'il contient.|A pasta vai para a Lixeira, junto com os saves dentro dela.
+Its own uninstaller or store opens and asks you to confirm. Your play time and notes stay here.|Se abre su desinstalador o tienda y te pide confirmar. Tu tiempo de juego y notas se quedan aquí.|Das eigene Deinstallationsprogramm oder der Store öffnet sich und fragt nach. Spielzeit und Notizen bleiben hier.|Son désinstalleur ou sa boutique s'ouvre et vous demande confirmation. Votre temps de jeu et vos notes restent ici.|O desinstalador ou a loja abre e pede confirmação. Seu tempo de jogo e notas ficam aqui.
+Jump|Saltar|Springen|Aller à|Pular
+Jump back in|Sigue jugando|Weiterspielen|Reprendre|Continue jogando
+Just a name|Solo un nombre|Nur ein Name|Juste un nom|Só um nome
+Keep backups in|Guardar copias en|Sicherungen ablegen in|Garder les sauvegardes dans|Guardar backups em
+Keep going in the background|Seguir en segundo plano|Im Hintergrund weiter|Continuer en arrière-plan|Continuar em segundo plano
+Keep playing|Seguir jugando|Weiterspielen|Continuer à jouer|Continuar jogando
+Keep things as they are|Dejarlo todo como está|Alles so lassen|Tout laisser en l'état|Deixar como está
+Language|Idioma|Sprache|Langue|Idioma
+Last full search {0}|Última búsqueda completa: {0}|Letzte vollständige Suche: {0}|Dernière recherche complète : {0}|Última busca completa: {0}
+Last played|Última partida|Zuletzt gespielt|Dernière partie|Última vez jogado
+Last played {0}|Última partida: {0}|Zuletzt gespielt: {0}|Dernière partie : {0}|Última vez jogado: {0}
+Last three months|Últimos tres meses|Letzte drei Monate|Trois derniers mois|Últimos três meses
+Launch options|Opciones de inicio|Startoptionen|Options de lancement|Opções de início
+Launch options, other ways to start, scripts|Opciones de inicio, otras formas de iniciar, scripts|Startoptionen, andere Startarten, Skripte|Options de lancement, autres façons de lancer, scripts|Opções de início, outras formas de iniciar, scripts
+Launchers|Lanzadores|Launcher|Lanceurs|Launchers
+Launchers and streaming|Lanzadores y streaming|Launcher und Streaming|Lanceurs et streaming|Launchers e streaming
+Left to right is player 1, 2, 3. Games pick up a new order the next time they start.|De izquierda a derecha: jugador 1, 2, 3. Los juegos toman el nuevo orden la próxima vez que se inicien.|Von links nach rechts: Spieler 1, 2, 3. Spiele übernehmen die Reihenfolge beim nächsten Start.|De gauche à droite : joueur 1, 2, 3. Les jeux prennent le nouvel ordre à leur prochain lancement.|Da esquerda para a direita: jogador 1, 2, 3. Os jogos usam a nova ordem na próxima vez que iniciarem.
+Lets a Steam Controller run Marquee while Steam is open. Turn it off if buttons register twice.|Permite usar un Steam Controller en Marquee con Steam abierto. Desactívalo si los botones se pulsan dos veces.|Lässt einen Steam Controller Marquee steuern, während Steam läuft. Ausschalten, falls Tasten doppelt zählen.|Permet à un Steam Controller de piloter Marquee quand Steam est ouvert. Désactivez-le si les boutons comptent double.|Permite usar um Steam Controller no Marquee com o Steam aberto. Desligue se os botões contarem em dobro.
+Lets a Stream Deck, a shortcut or a web page start a game here|Permite que un Stream Deck, un acceso directo o una web inicie un juego aquí|Lässt ein Stream Deck, eine Verknüpfung oder Webseite hier ein Spiel starten|Permet à un Stream Deck, un raccourci ou une page web de lancer un jeu ici|Permite que um Stream Deck, atalho ou página inicie um jogo aqui
+Library|Biblioteca|Bibliothek|Bibliothèque|Biblioteca
+Lights|Luces|Lichter|Lumières|Luzes
+Lists|Listas|Listen|Listes|Listas
+Load last save|Cargar última partida guardada|Letzten Stand laden|Charger la dernière sauvegarde|Carregar último save
+Lock|Bloquear|Sperren|Verrouiller|Bloquear
+Look|Aspecto|Aussehen|Apparence|Aparência
+Look and sound|Aspecto y sonido|Aussehen und Ton|Apparence et son|Aparência e som
+Look around first|Mirar primero|Erst mal umsehen|Jeter un œil d'abord|Dar uma olhada antes
+Look for new games|Buscar juegos nuevos|Nach neuen Spielen suchen|Chercher de nouveaux jeux|Procurar jogos novos
+Look up artwork and details|Buscar imágenes y detalles|Bilder und Details nachschlagen|Chercher illustrations et détails|Buscar imagens e detalhes
+Look up details again|Buscar detalles de nuevo|Details neu nachschlagen|Rechercher à nouveau les détails|Buscar detalhes de novo
+Looking for your games|Buscando tus juegos|Deine Spiele werden gesucht|Recherche de vos jeux|Procurando seus jogos
+Looking it up|Buscándolo|Wird nachgeschlagen|Recherche en cours|Procurando
+Louder|Más alto|Lauter|Plus fort|Mais alto
+Make this player {0}|Hacer jugador {0}|Zu Spieler {0} machen|En faire le joueur {0}|Tornar jogador {0}
+Makes it vibrate|Lo hace vibrar|Lässt ihn vibrieren|La fait vibrer|Faz vibrar
+Manual|Manual|Anleitung|Manuel|Manual
+Mark a game with A first|Marca antes un juego con A|Markiere zuerst ein Spiel mit A|Marquez d'abord un jeu avec A|Marque um jogo com A antes
+Marquee can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed.|Marquee puede buscar juegos, ROM, emuladores y lanzadores en todas las unidades. Solo lee; no mueve ni cambia nada.|Marquee kann alle Laufwerke nach Spielen, ROMs, Emulatoren und Launchern durchsuchen. Es liest nur; nichts wird verschoben oder geändert.|Marquee peut chercher jeux, ROM, émulateurs et lanceurs sur tous les disques. Il ne fait que lire ; rien n'est déplacé ni modifié.|O Marquee pode procurar jogos, ROMs, emuladores e launchers em todas as unidades. Ele só lê; nada é movido ou alterado.
+Marquee couldn't load its library.|Marquee no pudo cargar su biblioteca.|Marquee konnte die Bibliothek nicht laden.|Marquee n'a pas pu charger sa bibliothèque.|O Marquee não conseguiu carregar a biblioteca.
+Marquee counts from now on. Play something and it shows up here.|Marquee cuenta desde ahora. Juega a algo y aparecerá aquí.|Marquee zählt ab jetzt. Spiele etwas und es erscheint hier.|Marquee compte à partir de maintenant. Jouez et cela apparaîtra ici.|O Marquee conta a partir de agora. Jogue algo e aparece aqui.
+Marquee doesn't install these. If one is on this PC in an unusual place, search every drive and it'll be picked up.|Marquee no los instala. Si hay uno en un lugar poco común de este PC, busca en todas las unidades y se detectará.|Marquee installiert diese nicht. Liegt einer an einem ungewöhnlichen Ort, durchsuche alle Laufwerke.|Marquee ne les installe pas. S'il y en a un à un endroit inhabituel de ce PC, cherchez sur tous les disques.|O Marquee não instala estes. Se houver um em lugar incomum neste PC, procure em todas as unidades.
+Marquee follows the game's own program. If play time stops early or never stops, point it at the right place.|Marquee sigue el programa del juego. Si el tiempo se detiene antes o nunca para, indícale el lugar correcto.|Marquee folgt dem Programm des Spiels. Stoppt die Spielzeit zu früh oder nie, zeige ihm die richtige Stelle.|Marquee suit le programme du jeu. Si le temps s'arrête trop tôt ou jamais, indiquez-lui le bon endroit.|O Marquee segue o programa do jogo. Se o tempo parar cedo ou nunca parar, aponte o lugar certo.
+Marquee home|Inicio de Marquee|Marquee-Startseite|Accueil de Marquee|Início do Marquee
+Marquee is free and open source under GPL-3.0.|Marquee es libre y de código abierto con licencia GPL-3.0.|Marquee ist frei und quelloffen unter GPL-3.0.|Marquee est libre et open source sous GPL-3.0.|O Marquee é livre e de código aberto sob GPL-3.0.
+Marquee will skip it from now on|Marquee lo omitirá a partir de ahora|Marquee überspringt es ab jetzt|Marquee l'ignorera désormais|O Marquee vai pular isso de agora em diante
+Marquee's native side isn't running.|La parte nativa de Marquee no está en marcha.|Der native Teil von Marquee läuft nicht.|La partie native de Marquee n'est pas lancée.|A parte nativa do Marquee não está rodando.
+Marquee's own folder|La carpeta de Marquee|Marquees eigener Ordner|Le dossier de Marquee|A pasta do Marquee
+Match the controller|Según el mando|Passend zum Controller|Selon la manette|Conforme o controle
+Matches players to controllers each time a game starts. In emulators you installed yourself, your settings are put back when the game closes.|Asigna jugadores a mandos cada vez que empieza un juego. En los emuladores que instalaste tú, tus ajustes se restauran al cerrar.|Ordnet bei jedem Spielstart Spieler den Controllern zu. In selbst installierten Emulatoren werden deine Einstellungen danach zurückgesetzt.|Associe joueurs et manettes à chaque lancement. Dans les émulateurs que vous avez installés, vos réglages sont remis à la fermeture.|Associa jogadores a controles sempre que um jogo inicia. Nos emuladores que você instalou, seus ajustes voltam ao fechar.
+Matches players to controllers when it starts|Asigna jugadores a mandos al iniciar|Ordnet beim Start Spieler den Controllern zu|Associe joueurs et manettes au lancement|Associa jogadores a controles ao iniciar
+Matches the button order on Nintendo controllers|Coincide con el orden de botones de Nintendo|Entspricht der Tastenanordnung von Nintendo|Correspond à l'ordre des boutons Nintendo|Segue a ordem dos botões da Nintendo
+Maybe tonight|Quizá esta noche|Vielleicht heute Abend|Peut-être ce soir|Talvez hoje à noite
+Menu|Menú|Menü|Menu|Menu
+Menu sound volume|Volumen de los sonidos del menú|Lautstärke der Menütöne|Volume des sons du menu|Volume dos sons do menu
+Menu sounds|Sonidos del menú|Menütöne|Sons du menu|Sons do menu
+Messages|Mensajes|Meldungen|Messages|Mensagens
+Midnight|Medianoche|Mitternacht|Minuit|Meia-noite
+Mint|Menta|Minze|Menthe|Menta
+More|Más|Mehr|Plus|Mais
+More emulators|Más emuladores|Mehr Emulatoren|Plus d'émulateurs|Mais emuladores
+Most played|Más jugados|Meistgespielt|Les plus joués|Mais jogados
+Move|Mover|Verschieben|Déplacer|Mover
+Move a pointer|Mover un puntero|Zeiger bewegen|Déplacer un pointeur|Mover um ponteiro
+Move to Recycle Bin|Mover a la Papelera|In den Papierkorb|Mettre à la Corbeille|Mover para a Lixeira
+Moved|Movido|Verschoben|Déplacé|Movido
+Moved to the Recycle Bin|Movido a la Papelera|In den Papierkorb verschoben|Mis à la Corbeille|Movido para a Lixeira
+Multiplayer|Multijugador|Mehrspieler|Multijoueur|Multijogador
+Music|Música|Musik|Musique|Música
+Music volume|Volumen de la música|Musiklautstärke|Volume de la musique|Volume da música
+Must match every pick|Deben cumplirse todas las opciones|Muss alles davon erfüllen|Doit remplir tous les choix|Deve atender a todas as escolhas
+Mute|Silenciar|Stumm|Muet|Silenciar
+Muted|Silenciado|Stummgeschaltet|Son coupé|Sem som
+Name|Nombre|Name|Nom|Nome
+Name, description, genres, your notes and score|Nombre, descripción, géneros, tus notas y puntuación|Name, Beschreibung, Genres, deine Notizen und Wertung|Nom, description, genres, vos notes et votre score|Nome, descrição, gêneros, suas notas e pontuação
+Names under covers|Nombres bajo las carátulas|Namen unter Covern|Noms sous les jaquettes|Nomes sob as capas
+Names, notes and your score stay|Se conservan los nombres, notas y tu puntuación|Namen, Notizen und deine Wertung bleiben|Les noms, notes et votre score restent|Nomes, notas e sua pontuação ficam
+Narrow it down|Afinar|Eingrenzen|Affiner|Refinar
+Network drives and removable disks aren't searched unless you add them|Las unidades de red y extraíbles solo se buscan si las añades|Netzlaufwerke und Wechseldatenträger werden nur durchsucht, wenn du sie hinzufügst|Les lecteurs réseau et amovibles ne sont explorés que si vous les ajoutez|Unidades de rede e removíveis só entram se você adicionar
+Never|Nunca|Nie|Jamais|Nunca
+New emulator|Emulador nuevo|Neuer Emulator|Nouvel émulateur|Novo emulador
+New folder|Carpeta nueva|Neuer Ordner|Nouveau dossier|Nova pasta
+New folder here|Carpeta nueva aquí|Neuer Ordner hier|Nouveau dossier ici|Nova pasta aqui
+New list|Lista nueva|Neue Liste|Nouvelle liste|Nova lista
+New picture saved|Imagen nueva guardada|Neues Bild gespeichert|Nouvelle image enregistrée|Nova imagem salva
+New way to start|Nueva forma de iniciar|Neue Startart|Nouvelle façon de lancer|Nova forma de iniciar
+No ROMs found yet|Aún no hay ROM|Noch keine ROMs gefunden|Aucune ROM trouvée|Nenhuma ROM encontrada ainda
+No add-on runs until Marquee restarts|No se ejecuta ningún complemento hasta reiniciar Marquee|Bis zum Neustart von Marquee läuft kein Add-on|Aucun module ne tourne avant le redémarrage de Marquee|Nenhum complemento roda até o Marquee reiniciar
+No description|Sin descripción|Keine Beschreibung|Pas de description|Sem descrição
+No emulator installed. Get one from the store|No hay emulador instalado. Consigue uno en la tienda|Kein Emulator installiert. Hol dir einen im Store|Aucun émulateur installé. Prenez-en un dans la boutique|Nenhum emulador instalado. Pegue um na loja
+No games found yet|Aún no hay juegos|Noch keine Spiele gefunden|Aucun jeu trouvé|Nenhum jogo encontrado ainda
+No games match|Ningún juego coincide|Keine Spiele passen|Aucun jeu ne correspond|Nenhum jogo corresponde
+No score|Sin nota|Keine Wertung|Pas de note|Sem nota
+No status|Sin estado|Kein Status|Pas de statut|Sem status
+No {0} emulator found|No se encontró emulador de {0}|Kein Emulator für {0} gefunden|Aucun émulateur {0} trouvé|Nenhum emulador de {0} encontrado
+Nobody has published one yet. Projects tagged marquee-addon on GitHub show up here.|Nadie ha publicado ninguno aún. Aquí salen los proyectos de GitHub con la etiqueta marquee-addon.|Noch hat niemand eins veröffentlicht. Projekte mit dem Tag marquee-addon auf GitHub erscheinen hier.|Personne n'en a encore publié. Les projets GitHub marqués marquee-addon apparaissent ici.|Ninguém publicou ainda. Projetos do GitHub com a tag marquee-addon aparecem aqui.
+None|Ninguno|Keine|Aucun|Nenhum
+None of the listed games are installed.|Ninguno de los juegos de la lista está instalado.|Keines der gezeigten Spiele ist installiert.|Aucun des jeux affichés n'est installé.|Nenhum dos jogos da lista está instalado.
+None yet|Aún ninguno|Noch keine|Aucun pour l'instant|Nenhum ainda
+Not installed|No instalado|Nicht installiert|Non installé|Não instalado
+Not now|Ahora no|Nicht jetzt|Pas maintenant|Agora não
+Not played|Sin jugar|Nicht gespielt|Jamais joué|Não jogado
+Not played yet|Aún sin jugar|Noch nicht gespielt|Pas encore joué|Ainda não jogado
+Not sorted|Sin clasificar|Nicht einsortiert|Non classé|Sem classificação
+Nothing|Nada|Nichts|Rien|Nada
+Nothing called "{0}" here.|No hay nada llamado «{0}» aquí.|Hier heißt nichts „{0}“.|Rien ne s'appelle « {0} » ici.|Nada chamado "{0}" aqui.
+Nothing else is open.|No hay nada más abierto.|Sonst ist nichts offen.|Rien d'autre n'est ouvert.|Nada mais está aberto.
+Nothing else was found for this name.|No se encontró nada más con este nombre.|Zu diesem Namen wurde sonst nichts gefunden.|Rien d'autre n'a été trouvé pour ce nom.|Nada mais foi encontrado com este nome.
+Nothing here to choose.|Aquí no hay nada que elegir.|Hier gibt es nichts zu wählen.|Rien à choisir ici.|Nada para escolher aqui.
+Nothing here yet. Type one above.|Aún no hay nada. Escribe uno arriba.|Noch nichts da. Gib oben etwas ein.|Rien pour l'instant. Saisissez-en un ci-dessus.|Nada ainda. Digite um acima.
+Nothing is hidden.|No hay nada oculto.|Nichts ist ausgeblendet.|Rien n'est masqué.|Nada está oculto.
+Nothing to choose from yet|Aún no hay nada que elegir|Noch nichts zur Auswahl|Rien à choisir pour l'instant|Nada para escolher ainda
+Nothing to count yet|Aún no hay nada que contar|Noch nichts zu zählen|Rien à compter pour l'instant|Nada para contar ainda
+Nothing to pick from|No hay de dónde elegir|Nichts zur Auswahl|Rien à tirer au sort|Nada para sortear
+Nothing was removed.|No se quitó nada.|Es wurde nichts entfernt.|Rien n'a été retiré.|Nada foi removido.
+Now|Ahora|Jetzt|Maintenant|Agora
+Off|No|Aus|Non|Não
+Off means any of the picks in a group will do|Si está desactivado, basta con una opción de cada grupo|Aus heißt: Eine Auswahl pro Gruppe genügt|Désactivé, un seul choix par groupe suffit|Desligado, basta uma escolha de cada grupo
+On|Sí|An|Oui|Sim
+On Home|En Inicio|Auf der Startseite|Sur l'accueil|No Início
+On hold|En pausa|Pausiert|En pause|Em pausa
+On or off|Activar o no|An oder aus|Activer ou non|Ligar ou desligar
+Once a day|Una vez al día|Einmal am Tag|Une fois par jour|Uma vez por dia
+Once it's running|Cuando ya esté en marcha|Sobald es läuft|Une fois lancé|Quando já estiver rodando
+One that Marquee doesn't know yet|Uno que Marquee aún no conoce|Einer, den Marquee noch nicht kennt|Un que Marquee ne connaît pas encore|Um que o Marquee ainda não conhece
+One that a search doesn't find|Uno que la búsqueda no encuentra|Eins, das die Suche nicht findet|Un que la recherche ne trouve pas|Um que a busca não acha
+Only for this game|Solo para este juego|Nur für dieses Spiel|Seulement pour ce jeu|Só para este jogo
+Only needed to control programs that run as administrator|Solo hace falta para controlar programas que se ejecutan como administrador|Nur nötig, um Programme mit Administratorrechten zu steuern|Utile seulement pour piloter des programmes lancés en administrateur|Só é preciso para controlar programas que rodam como administrador
+Only ones that weren't open before the game|Solo las que no estaban abiertas antes del juego|Nur die, die vor dem Spiel nicht offen waren|Seulement celles qui n'étaient pas ouvertes avant le jeu|Só os que não estavam abertos antes do jogo
+Only when I ask|Solo cuando lo pida|Nur auf Wunsch|Seulement sur demande|Só quando eu pedir
+Open|Abrir|Öffnen|Ouvrir|Abrir
+Open Steam's sign-in page|Abrir la página de inicio de sesión de Steam|Steams Anmeldeseite öffnen|Ouvrir la page de connexion de Steam|Abrir a página de login do Steam
+Open marquee:// links|Abrir enlaces marquee://|marquee://-Links öffnen|Ouvrir les liens marquee://|Abrir links marquee://
+Open now|Abierto ahora|Jetzt offen|Ouvert en ce moment|Aberto agora
+Open source games|Juegos de código abierto|Open-Source-Spiele|Jeux open source|Jogos de código aberto
+Open the store|Abrir la tienda|Store öffnen|Ouvrir la boutique|Abrir a loja
+Opens|Abre|Öffnet|Ouvre|Abre
+Opens its page|Abre su página|Öffnet seine Seite|Ouvre sa page|Abre a página dele
+Options|Opciones|Optionen|Options|Opções
+Or a program, like game.exe|O un programa, como juego.exe|Oder ein Programm, etwa spiel.exe|Ou un programme, comme jeu.exe|Ou um programa, como jogo.exe
+Or back to the game|O volver al juego|Oder zurück zum Spiel|Ou retour au jeu|Ou de volta ao jogo
+Or type a command|O escribir un comando|Oder einen Befehl eingeben|Ou saisir une commande|Ou digitar um comando
+Organizing|Organizar|Ordnen|Organisation|Organização
+Other PC games|Otros juegos de PC|Andere PC-Spiele|Autres jeux PC|Outros jogos de PC
+Other downloads|Otras descargas|Andere Downloads|Autres téléchargements|Outros downloads
+Over a year ago|Hace más de un año|Vor über einem Jahr|Il y a plus d'un an|Há mais de um ano
+PC port|Port de PC|PC-Portierung|Portage PC|Port de PC
+PC ports|Ports de PC|PC-Portierungen|Portages PC|Ports de PC
+Pair a Bluetooth controller|Emparejar un mando Bluetooth|Bluetooth-Controller koppeln|Associer une manette Bluetooth|Parear um controle Bluetooth
+Pick for me|Elige por mí|Wähl für mich|Choisir pour moi|Escolha por mim
+Pick something|Elige algo|Wähle etwas|Choisissez quelque chose|Escolha algo
+Pick up where you left off|Sigue donde lo dejaste|Weiter, wo du aufgehört hast|Reprenez où vous en étiez|Continue de onde parou
+Pictures|Imágenes|Bilder|Images|Imagens
+Platformer|Plataformas|Jump ’n’ Run|Plateforme|Plataforma
+Play|Jugar|Spielen|Jouer|Jogar
+Play the game directly|Jugar directamente|Direkt spielen|Jouer directement|Jogar direto
+Play these games with|Jugar a estos juegos con|Diese Spiele spielen mit|Jouer à ces jeux avec|Jogar estes jogos com
+Play this|Jugar a este|Das spielen|Jouer à celui-ci|Jogar este
+Play this game with|Jugar a este juego con|Dieses Spiel spielen mit|Jouer à ce jeu avec|Jogar este jogo com
+Play time|Tiempo de juego|Spielzeit|Temps de jeu|Tempo de jogo
+Play time, favorites, notes, lists, settings and your own artwork. The last seven are kept.|Tiempo de juego, favoritos, notas, listas, ajustes y tus imágenes. Se guardan las siete últimas.|Spielzeit, Favoriten, Notizen, Listen, Einstellungen und eigene Bilder. Die letzten sieben bleiben.|Temps de jeu, favoris, notes, listes, réglages et vos images. Les sept dernières sont gardées.|Tempo de jogo, favoritos, notas, listas, ajustes e suas imagens. Os últimos sete são guardados.
+Played today|Jugado hoy|Heute gespielt|Joué aujourd'hui|Jogado hoje
+Played yesterday|Jugado ayer|Gestern gespielt|Joué hier|Jogado ontem
+Played {0} days ago|Jugado hace {0} días|Vor {0} Tagen gespielt|Joué il y a {0} jours|Jogado há {0} dias
+Player reviews|Opiniones de jugadores|Spielerbewertungen|Avis des joueurs|Avaliações dos jogadores
+Player {0}|Jugador {0}|Spieler {0}|Joueur {0}|Jogador {0}
+Player {0}, press A|Jugador {0}, pulsa A|Spieler {0}, drücke A|Joueur {0}, appuyez sur A|Jogador {0}, aperte A
+Players are matched for you|Los jugadores se asignan solos|Spieler werden für dich zugeordnet|Les joueurs sont associés pour vous|Os jogadores são associados para você
+Playing|Jugando|Spiele ich gerade|En cours|Jogando
+Playing here|Suena aquí|Spielt hier|Son ici|Tocando aqui
+Plays songs from a folder while you're in Marquee|Reproduce canciones de una carpeta mientras estás en Marquee|Spielt Musik aus einem Ordner, während du in Marquee bist|Joue les morceaux d'un dossier pendant que vous êtes dans Marquee|Toca músicas de uma pasta enquanto você está no Marquee
+Plays with {0}|Se juega con {0}|Läuft mit {0}|Se joue avec {0}|Roda com {0}
+Plugged in|Enchufado|Angeschlossen|Branché|Conectado
+Pointer|Puntero|Zeiger|Pointeur|Ponteiro
+Pointer size|Tamaño del puntero|Zeigergröße|Taille du pointeur|Tamanho do ponteiro
+Pointer speed|Velocidad del puntero|Zeigertempo|Vitesse du pointeur|Velocidade do ponteiro
+Power|Energía|Energie|Alimentation|Energia
+Prefer emulators set up by Marquee|Preferir emuladores configurados por Marquee|Von Marquee eingerichtete Emulatoren bevorzugen|Préférer les émulateurs configurés par Marquee|Preferir emuladores configurados pelo Marquee
+Press it on the controller you're holding.|Púlsalo en el mando que tienes.|Drücke es auf dem Controller in deiner Hand.|Appuyez sur la manette que vous tenez.|Aperte no controle que você está segurando.
+Pressing A on a game|Al pulsar A en un juego|A auf einem Spiel|Appuyer sur A sur un jeu|Ao apertar A em um jogo
+Program|Programa|Programm|Programme|Programa
+Project page|Página del proyecto|Projektseite|Page du projet|Página do projeto
+Publisher|Editora|Publisher|Éditeur|Distribuidora
+Publishers|Editoras|Publisher|Éditeurs|Distribuidoras
+Put a shortcut on the desktop|Poner un acceso directo en el escritorio|Verknüpfung auf den Desktop legen|Mettre un raccourci sur le bureau|Pôr um atalho na área de trabalho
+Put them in a folder named after the system, like Games\ROMs\snes, and search again. Nearly every folder layout works, including EmuDeck and RetroArch.|Ponlas en una carpeta con el nombre del sistema, como Games\ROMs\snes, y busca de nuevo. Casi cualquier organización sirve, incluidas EmuDeck y RetroArch.|Lege sie in einen Ordner mit dem Namen des Systems, etwa Games\ROMs\snes, und suche erneut. Fast jede Ordnerstruktur geht, auch EmuDeck und RetroArch.|Mettez-les dans un dossier au nom du système, comme Games\ROMs\snes, et relancez la recherche. Presque toutes les organisations marchent, dont EmuDeck et RetroArch.|Coloque em uma pasta com o nome do sistema, como Games\ROMs\snes, e procure de novo. Quase toda organização funciona, inclusive EmuDeck e RetroArch.
+Puts the log on your desktop so you can attach it to a bug report. It may name games and folders.|Pone el registro en tu escritorio para adjuntarlo a un informe de error. Puede nombrar juegos y carpetas.|Legt das Protokoll auf den Desktop, für einen Fehlerbericht. Es kann Spiele und Ordner nennen.|Met le journal sur votre bureau pour le joindre à un rapport de bug. Il peut nommer des jeux et des dossiers.|Põe o log na área de trabalho para anexar a um relato de erro. Pode citar jogos e pastas.
+Puzzle|Puzles|Puzzle|Réflexion|Quebra-cabeça
+Quick menu|Menú rápido|Schnellmenü|Menu rapide|Menu rápido
+Quieter|Más bajo|Leiser|Moins fort|Mais baixo
+Quit|Salir|Beenden|Quitter|Sair
+Quit Marquee|Salir de Marquee|Marquee beenden|Quitter Marquee|Sair do Marquee
+Quit Marquee?|¿Salir de Marquee?|Marquee beenden?|Quitter Marquee ?|Sair do Marquee?
+Racing|Carreras|Rennspiel|Course|Corrida
+Rated|Clasificado|Freigabe|Classé|Classificação
+Read Steam Controllers directly|Leer los Steam Controller directamente|Steam Controller direkt auslesen|Lire directement les Steam Controller|Ler Steam Controllers diretamente
+Read the manual|Leer el manual|Anleitung lesen|Lire le manuel|Ler o manual
+Recently added|Añadidos hace poco|Kürzlich hinzugefügt|Ajoutés récemment|Adicionados há pouco
+Recompiled games on GitHub|Juegos recompilados en GitHub|Rekompilierte Spiele auf GitHub|Jeux recompilés sur GitHub|Jogos recompilados no GitHub
+Recycle {0}?|¿Mandar {0} a la Papelera?|{0} in den Papierkorb?|Mettre {0} à la Corbeille ?|Mandar {0} para a Lixeira?
+Region|Región|Region|Région|Região
+Regions|Regiones|Regionen|Régions|Regiões
+Release date|Fecha de lanzamiento|Erscheinungsdatum|Date de sortie|Data de lançamento
+Released|Lanzamiento|Erschienen|Sortie|Lançamento
+Released {0}|Publicado: {0}|Erschienen: {0}|Sorti : {0}|Lançado: {0}
+Remember my choice|Recordar mi elección|Auswahl merken|Retenir mon choix|Lembrar minha escolha
+Remove|Quitar|Entfernen|Retirer|Remover
+Remove from favorites|Quitar de favoritos|Aus Favoriten entfernen|Retirer des favoris|Remover dos favoritos
+Remove from library|Quitar de la biblioteca|Aus Bibliothek entfernen|Retirer de la bibliothèque|Remover da biblioteca
+Remove it|Quitarlo|Entfernen|Le retirer|Remover
+Remove {0}?|¿Quitar {0}?|{0} entfernen?|Retirer {0} ?|Remover {0}?
+Removed|Quitado|Entfernt|Retiré|Removido
+Removed for good|Quitados del todo|Endgültig entfernt|Retirés pour de bon|Removidos de vez
+Removed {0}|{0} quitado|{0} entfernt|{0} retiré|{0} removido
+Removed {0} from favorites|{0} quitado de favoritos|{0} aus Favoriten entfernt|{0} retiré des favoris|{0} removido dos favoritos
+Removes borders from windowed games|Quita los bordes de los juegos en ventana|Entfernt Rahmen von Spielen im Fenster|Retire les bordures des jeux fenêtrés|Tira as bordas de jogos em janela
+Rename|Cambiar nombre|Umbenennen|Renommer|Renomear
+Renamed|Nombre cambiado|Umbenannt|Renommé|Renomeado
+Reset|Restablecer|Zurücksetzen|Réinitialiser|Redefinir
+Resolution, HDR, refresh rate|Resolución, HDR, frecuencia|Auflösung, HDR, Bildwiederholrate|Résolution, HDR, fréquence|Resolução, HDR, taxa de atualização
+Restart|Reiniciar|Neu starten|Redémarrer|Reiniciar
+Restart Marquee|Reiniciar Marquee|Marquee neu starten|Redémarrer Marquee|Reiniciar o Marquee
+Restart Marquee as administrator|Reiniciar Marquee como administrador|Marquee als Administrator neu starten|Redémarrer Marquee en administrateur|Reiniciar o Marquee como administrador
+Restart game|Reiniciar juego|Spiel neu starten|Redémarrer le jeu|Reiniciar jogo
+Restart the game|Reiniciar el juego|Spiel neu starten|Redémarrer le jeu|Reiniciar o jogo
+Restart this PC?|¿Reiniciar este PC?|Diesen PC neu starten?|Redémarrer ce PC ?|Reiniciar este PC?
+Restart without add-ons|Reiniciar sin complementos|Ohne Add-ons neu starten|Redémarrer sans modules|Reiniciar sem complementos
+Restart {0}?|¿Reiniciar {0}?|{0} neu starten?|Redémarrer {0} ?|Reiniciar {0}?
+Restarts from here|Se reinicia desde aquí|Startet von hier neu|Redémarre d'ici|Reinicia daqui
+Restarts the game|Reinicia el juego|Startet das Spiel neu|Redémarre le jeu|Reinicia o jogo
+Results|Resultados|Ergebnisse|Résultats|Resultados
+Run a program or script before, during and after|Ejecutar un programa o script antes, durante y después|Programm oder Skript davor, währenddessen und danach ausführen|Lancer un programme ou script avant, pendant et après|Rodar um programa ou script antes, durante e depois
+Run the shared scripts too|Ejecutar también los scripts comunes|Gemeinsame Skripte auch ausführen|Lancer aussi les scripts communs|Rodar também os scripts comuns
+Runs programs on this PC|Ejecuta programas en este PC|Führt Programme auf diesem PC aus|Lance des programmes sur ce PC|Roda programas neste PC
+Safe mode is on|El modo seguro está activo|Abgesicherter Modus ist an|Le mode sans échec est actif|O modo seguro está ligado
+Same as Windows|Igual que Windows|Wie Windows|Comme Windows|Igual ao Windows
+Same as other games ({0})|Igual que los demás juegos ({0})|Wie andere Spiele ({0})|Comme les autres jeux ({0})|Igual aos outros jogos ({0})
+Same as other {0} games|Igual que los demás juegos de {0}|Wie andere {0}-Spiele|Comme les autres jeux {0}|Igual aos outros jogos de {0}
+Save|Guardar|Speichern|Enregistrer|Salvar
+Save a report|Guardar un informe|Bericht speichern|Enregistrer un rapport|Salvar um relatório
+Save here|Guardar aquí|Hier speichern|Sauvegarder ici|Salvar aqui
+A snapshot of this exact moment|Una instantánea de este momento|Eine Momentaufnahme genau von jetzt|Un instantané de ce moment précis|Um retrato deste exato momento
+Save this filter|Guardar este filtro|Diesen Filter speichern|Enregistrer ce filtre|Salvar este filtro
+Saved as {0}|Guardado como {0}|Gespeichert als {0}|Enregistré sous {0}|Salvo como {0}
+Saved filters|Filtros guardados|Gespeicherte Filter|Filtres enregistrés|Filtros salvos
+Saved moments|Momentos guardados|Gespeicherte Momente|Moments enregistrés|Momentos salvos
+Saves when you close a game and continues from there. Works with RetroArch from Marquee's store.|Guarda al cerrar un juego y sigue desde ahí. Funciona con RetroArch de la tienda de Marquee.|Speichert beim Schließen und macht dort weiter. Geht mit RetroArch aus Marquees Store.|Sauvegarde à la fermeture du jeu et reprend de là. Marche avec RetroArch de la boutique de Marquee.|Salva ao fechar o jogo e continua dali. Funciona com o RetroArch da loja do Marquee.
+Screen|Pantalla|Bildschirm|Écran|Tela
+Scripts|Scripts|Skripte|Scripts|Scripts
+Scripts for|Scripts para|Skripte für|Scripts pour|Scripts para
+Scripts for one emulator|Scripts para un emulador|Skripte für einen Emulator|Scripts pour un émulateur|Scripts para um emulador
+Search|Buscar|Suchen|Rechercher|Buscar
+Search GitHub, or enter owner/project|Busca en GitHub o escribe autor/proyecto|GitHub durchsuchen oder autor/projekt eingeben|Cherchez sur GitHub, ou saisissez auteur/projet|Busque no GitHub ou digite autor/projeto
+Search games, systems and apps|Buscar juegos, sistemas y aplicaciones|Spiele, Systeme und Apps suchen|Chercher jeux, systèmes et applis|Buscar jogos, sistemas e apps
+Search the whole PC|Buscar en todo el PC|Ganzen PC durchsuchen|Chercher sur tout le PC|Procurar no PC inteiro
+Search the whole PC again|Volver a buscar en todo el PC|Ganzen PC erneut durchsuchen|Chercher à nouveau sur tout le PC|Procurar no PC inteiro de novo
+Search this PC|Buscar en este PC|Diesen PC durchsuchen|Chercher sur ce PC|Procurar neste PC
+Searching|Buscando|Suche läuft|Recherche|Procurando
+Searching, {0} folders|Buscando, {0} carpetas|Suche läuft, {0} Ordner|Recherche, {0} dossiers|Procurando, {0} pastas
+Searching. You can keep using Marquee.|Buscando. Puedes seguir usando Marquee.|Suche läuft. Du kannst Marquee weiter benutzen.|Recherche. Vous pouvez continuer à utiliser Marquee.|Procurando. Você pode continuar usando o Marquee.
+Select|Elegir|Auswählen|Choisir|Escolher
+Select several games|Elegir varios juegos|Mehrere Spiele auswählen|Choisir plusieurs jeux|Escolher vários jogos
+Series|Saga|Reihe|Série|Série
+Set controllers up|Configurar mandos|Controller einrichten|Configurer les manettes|Configurar controles
+Set controllers up in emulators|Configurar mandos en emuladores|Controller in Emulatoren einrichten|Configurer les manettes dans les émulateurs|Configurar controles nos emuladores
+Set it up|Configurarlo|Einrichten|Le configurer|Configurar
+Set status|Poner estado|Status setzen|Définir le statut|Definir status
+Set the order|Fijar el orden|Reihenfolge festlegen|Définir l'ordre|Definir a ordem
+Set up|Configurar|Einrichten|Configurer|Configurar
+Set up Steam Input|Configurar Steam Input|Steam Input einrichten|Configurer Steam Input|Configurar o Steam Input
+Setting up|Configurando|Wird eingerichtet|Configuration|Configurando
+Settings|Ajustes|Einstellungen|Réglages|Ajustes
+Settings for {0}|Ajustes de {0}|Einstellungen für {0}|Réglages de {0}|Ajustes de {0}
+Shelf|Estante|Regal|Étagère|Prateleira
+Shooter|Disparos|Shooter|Tir|Tiro
+Show again|Volver a mostrar|Wieder zeigen|Afficher à nouveau|Mostrar de novo
+Show as a row on Home|Mostrar como fila en Inicio|Als Reihe auf der Startseite zeigen|Afficher en rangée sur l'accueil|Mostrar como linha no Início
+Show games that aren't installed|Mostrar juegos no instalados|Nicht installierte Spiele zeigen|Afficher les jeux non installés|Mostrar jogos não instalados
+Show in Files|Mostrar en Archivos|In Dateien zeigen|Afficher dans Fichiers|Mostrar em Arquivos
+Show in library|Mostrar en la biblioteca|In Bibliothek zeigen|Afficher dans la bibliothèque|Mostrar na biblioteca
+Show it|Mostrarlo|Zeigen|L'afficher|Mostrar
+Show these {0}|Mostrar estos {0}|Diese {0} zeigen|Afficher ces {0}|Mostrar estes {0}
+Show {0} other programs found on this PC|Mostrar otros {0} programas encontrados en este PC|{0} weitere Programme auf diesem PC zeigen|Afficher {0} autres programmes trouvés sur ce PC|Mostrar outros {0} programas encontrados neste PC
+Showing {0}|Mostrando {0}|{0} wird gezeigt|Affichage de {0}|Mostrando {0}
+Shows only the ones you've hidden|Muestra solo los que has ocultado|Zeigt nur, was du ausgeblendet hast|N'affiche que ceux que vous avez masqués|Mostra só os que você ocultou
+Shut down|Apagar|Herunterfahren|Éteindre|Desligar
+Shut down this PC?|¿Apagar este PC?|Diesen PC herunterfahren?|Éteindre ce PC ?|Desligar este PC?
+Sign out|Cerrar sesión|Abmelden|Se déconnecter|Sair da conta
+Sign out of Windows?|¿Cerrar sesión en Windows?|Von Windows abmelden?|Se déconnecter de Windows ?|Sair da conta do Windows?
+Simulation|Simulación|Simulation|Simulation|Simulação
+Single-player|Un jugador|Einzelspieler|Solo|Um jogador
+Size on disk|Tamaño en disco|Größe auf der Festplatte|Taille sur le disque|Tamanho no disco
+Slate|Pizarra|Schiefer|Ardoise|Ardósia
+Sleep|Suspender|Energie sparen|Mettre en veille|Suspender
+Small programs by other people that add themes, stores, game details or new menu entries.|Pequeños programas de otras personas que añaden temas, tiendas, detalles de juegos u opciones de menú.|Kleine Programme von anderen, die Themes, Stores, Spieldetails oder Menüeinträge hinzufügen.|De petits programmes d'autres personnes qui ajoutent thèmes, boutiques, détails de jeux ou entrées de menu.|Pequenos programas de outras pessoas que adicionam temas, lojas, detalhes de jogos ou itens de menu.
+Something went wrong on the way.|Algo salió mal por el camino.|Unterwegs ist etwas schiefgegangen.|Quelque chose s'est mal passé en route.|Algo deu errado no caminho.
+Sort|Ordenar|Sortieren|Trier|Ordenar
+Sort as|Ordenar como|Sortieren als|Trier comme|Ordenar como
+Sort by|Ordenar por|Sortieren nach|Trier par|Ordenar por
+Sorted by {0}|Orden: {0}|Sortiert: {0}|Tri : {0}|Ordem: {0}
+name|nombre|Name|nom|nome
+last played|última partida|zuletzt gespielt|dernière partie|última vez jogado
+most played|más jugados|meistgespielt|les plus joués|mais jogados
+recently added|añadidos hace poco|kürzlich hinzugefügt|ajoutés récemment|adicionados há pouco
+release date|fecha de lanzamiento|Erscheinungsdatum|date de sortie|data de lançamento
+critic score|nota de la crítica|Kritikerwertung|note de la presse|nota da crítica
+your score|tu puntuación|deine Wertung|votre score|sua pontuação
+player reviews|opiniones de jugadores|Spielerbewertungen|avis des joueurs|avaliações dos jogadores
+size on disk|tamaño en disco|Größe|taille sur le disque|tamanho no disco
+Sorting what was found|Ordenando lo encontrado|Gefundenes wird sortiert|Tri de ce qui a été trouvé|Organizando o que foi encontrado
+Sound|Sonido|Ton|Son|Som
+Sound on|Sonido activado|Ton an|Son activé|Som ligado
+Sports|Deportes|Sport|Sport|Esportes
+Start Marquee when Windows starts|Iniciar Marquee con Windows|Marquee mit Windows starten|Lancer Marquee au démarrage de Windows|Iniciar o Marquee com o Windows
+Start games through Steam|Iniciar juegos mediante Steam|Spiele über Steam starten|Lancer les jeux via Steam|Iniciar jogos pelo Steam
+Start it normally|Iniciarlo normalmente|Normal starten|Le lancer normalement|Iniciar normalmente
+Started|Iniciado|Gestartet|Lancé|Iniciado
+Starting|Iniciando|Startet|Lancement|Iniciando
+Starting games|Iniciar juegos|Spiele starten|Lancement des jeux|Iniciar jogos
+Starts it|Lo inicia|Startet es|Le lance|Inicia
+Starts it with Marquee|Se inicia con Marquee|Startet es mit Marquee|Le lance avec Marquee|Inicia com o Marquee
+Statistics|Estadísticas|Statistik|Statistiques|Estatísticas
+Status|Estado|Status|Statut|Status
+Statuses|Estados|Status|Statuts|Status
+Steam Input is ready for every game|Steam Input está listo para todos los juegos|Steam Input ist für jedes Spiel bereit|Steam Input est prêt pour tous les jeux|O Steam Input está pronto para todos os jogos
+Steam didn't close. A game may still be running.|Steam no se cerró. Puede que haya un juego abierto.|Steam hat sich nicht geschlossen. Vielleicht läuft noch ein Spiel.|Steam ne s'est pas fermé. Un jeu tourne peut-être encore.|O Steam não fechou. Talvez um jogo ainda esteja rodando.
+Steam games already have it. This adds one hidden shortcut to Steam so ROMs and other games get it too.|Los juegos de Steam ya lo tienen. Esto añade un acceso directo oculto a Steam para que las ROM y otros juegos también.|Steam-Spiele haben es schon. Dies fügt Steam eine versteckte Verknüpfung hinzu, damit auch ROMs und andere Spiele es bekommen.|Les jeux Steam l'ont déjà. Ceci ajoute un raccourci masqué à Steam pour que les ROM et autres jeux l'aient aussi.|Jogos do Steam já têm. Isto adiciona um atalho oculto ao Steam para ROMs e outros jogos também terem.
+Steam list|Lista de Steam|Steam-Liste|Liste Steam|Lista do Steam
+Steam not found|No se encontró Steam|Steam nicht gefunden|Steam introuvable|Steam não encontrado
+Steam only keeps part of your library on this PC. Sign in once to fetch the rest.|Steam solo guarda parte de tu biblioteca en este PC. Inicia sesión una vez para traer el resto.|Steam speichert nur einen Teil deiner Bibliothek auf diesem PC. Melde dich einmal an, um den Rest zu holen.|Steam ne garde qu'une partie de votre bibliothèque sur ce PC. Connectez-vous une fois pour récupérer le reste.|O Steam guarda só parte da sua biblioteca neste PC. Entre uma vez para buscar o resto.
+Still up?|¿Aún despierto?|Noch wach?|Encore debout ?|Ainda de pé?
+Stop|Parar|Stoppen|Arrêter|Parar
+Store|Tienda|Store|Boutique|Loja
+Strategy|Estrategia|Strategie|Stratégie|Estratégia
+Stretch to full screen|Estirar a pantalla completa|Auf Vollbild strecken|Étirer en plein écran|Esticar para tela cheia
+Survival|Supervivencia|Survival|Survie|Sobrevivência
+Swap A and B|Intercambiar A y B|A und B tauschen|Inverser A et B|Trocar A e B
+Switches Windows to HDR for this game and back afterwards|Pone Windows en HDR para este juego y luego lo quita|Schaltet Windows für dieses Spiel auf HDR und danach zurück|Passe Windows en HDR pour ce jeu puis le remet|Põe o Windows em HDR para este jogo e depois volta
+System|Sistema|System|Système|Sistema
+Systems|Sistemas|Systeme|Systèmes|Sistemas
+Tags|Etiquetas|Tags|Étiquettes|Tags
+Take out of {0}|Sacar de {0}|Aus {0} nehmen|Sortir de {0}|Tirar de {0}
+Take something out of the filter to see more.|Quita algo del filtro para ver más.|Nimm etwas aus dem Filter, um mehr zu sehen.|Retirez un critère du filtre pour en voir plus.|Tire algo do filtro para ver mais.
+Tell me about new versions|Avisarme de versiones nuevas|Über neue Versionen informieren|M'avertir des nouvelles versions|Avisar sobre versões novas
+Tell me more|Más información|Mehr erfahren|En savoir plus|Saber mais
+Text and button size|Tamaño de texto y botones|Text- und Tastengröße|Taille du texte et des boutons|Tamanho de texto e botões
+That isn't a web address|Eso no es una dirección web|Das ist keine Webadresse|Ce n'est pas une adresse web|Isso não é um endereço web
+That's me|Soy yo|Das bin ich|C'est moi|Sou eu
+The game has to restart. Anything you haven't saved is lost.|El juego tiene que reiniciarse. Se perderá lo que no hayas guardado.|Das Spiel muss neu starten. Nicht Gespeichertes geht verloren.|Le jeu doit redémarrer. Ce qui n'est pas enregistré sera perdu.|O jogo precisa reiniciar. O que não foi salvo será perdido.
+The games stay|Los juegos se quedan|Die Spiele bleiben|Les jeux restent|Os jogos ficam
+The latest release has no Windows download.|La última versión no tiene descarga para Windows.|Die neueste Version hat keinen Windows-Download.|La dernière version n'a pas de téléchargement Windows.|A última versão não tem download para Windows.
+The ones in Settings for all games and emulators|Los de Ajustes para todos los juegos y emuladores|Die aus den Einstellungen für alle Spiele und Emulatoren|Ceux des Réglages pour tous les jeux et émulateurs|Os de Ajustes para todos os jogos e emuladores
+The picture in lists|La imagen en las listas|Das Bild in Listen|L'image dans les listes|A imagem nas listas
+The report is on your desktop|El informe está en tu escritorio|Der Bericht liegt auf deinem Desktop|Le rapport est sur votre bureau|O relatório está na área de trabalho
+Theme|Tema|Theme|Thème|Tema
+There's no {0} emulator in the store. If you have one on this PC, search every drive and it'll be picked up.|No hay emulador de {0} en la tienda. Si tienes uno en este PC, busca en todas las unidades y se detectará.|Im Store gibt es keinen Emulator für {0}. Hast du einen auf diesem PC, durchsuche alle Laufwerke.|Il n'y a pas d'émulateur {0} dans la boutique. Si vous en avez un sur ce PC, cherchez sur tous les disques.|Não há emulador de {0} na loja. Se você tiver um neste PC, procure em todas as unidades.
+They get saving from the quick menu, saved moments and automatic setup. Saves in your other emulators stay with those.|Permiten guardar desde el menú rápido, momentos guardados y configuración automática. Las partidas de tus otros emuladores se quedan en ellos.|Sie können aus dem Schnellmenü speichern, Momente sichern und richten sich selbst ein. Spielstände deiner anderen Emulatoren bleiben dort.|Ils ont la sauvegarde depuis le menu rapide, les moments enregistrés et la configuration automatique. Les sauvegardes de vos autres émulateurs y restent.|Eles permitem salvar pelo menu rápido, momentos salvos e configuração automática. Os saves dos seus outros emuladores ficam neles.
+They keep their own order|Mantienen su propio orden|Sie behalten ihre eigene Reihenfolge|Ils gardent leur propre ordre|Eles mantêm a própria ordem
+They leave your library and scans won't bring them back. Nothing is deleted from the disk. Undo it in Settings, under Library.|Salen de tu biblioteca y las búsquedas no los traerán de vuelta. No se borra nada del disco. Se deshace en Ajustes, en Biblioteca.|Sie verlassen deine Bibliothek und Suchläufe holen sie nicht zurück. Von der Festplatte wird nichts gelöscht. Rückgängig in Einstellungen unter Bibliothek.|Ils quittent votre bibliothèque et les recherches ne les ramèneront pas. Rien n'est supprimé du disque. Annulable dans Réglages, sous Bibliothèque.|Eles saem da biblioteca e as buscas não os trazem de volta. Nada é apagado do disco. Desfaça em Ajustes, em Biblioteca.
+They'll appear here as they're found. Big or slow drives take a few minutes.|Aparecerán aquí según se encuentren. Las unidades grandes o lentas tardan unos minutos.|Sie erscheinen hier, sobald sie gefunden werden. Große oder langsame Laufwerke brauchen ein paar Minuten.|Ils apparaîtront ici au fur et à mesure. Les disques gros ou lents prennent quelques minutes.|Eles aparecem aqui conforme são achados. Unidades grandes ou lentas levam alguns minutos.
+This PC|Este PC|Dieser PC|Ce PC|Este PC
+This folder|Esta carpeta|Dieser Ordner|Ce dossier|Esta pasta
+This folder is empty.|Esta carpeta está vacía.|Dieser Ordner ist leer.|Ce dossier est vide.|Esta pasta está vazia.
+This month|Este mes|Diesen Monat|Ce mois-ci|Este mês
+This project hasn't published any releases.|Este proyecto no ha publicado ninguna versión.|Dieses Projekt hat keine Version veröffentlicht.|Ce projet n'a publié aucune version.|Este projeto não publicou nenhuma versão.
+This project isn't in Marquee's reviewed list. It's published by {0} on GitHub and will be able to do anything a normal Windows program can. Only continue if you trust it.|Este proyecto no está en la lista revisada de Marquee. Lo publica {0} en GitHub y podrá hacer todo lo que puede un programa normal de Windows. Sigue solo si te fías.|Dieses Projekt steht nicht auf Marquees geprüfter Liste. Es stammt von {0} auf GitHub und kann alles, was ein normales Windows-Programm kann. Mach nur weiter, wenn du ihm vertraust.|Ce projet n'est pas dans la liste vérifiée de Marquee. Il est publié par {0} sur GitHub et pourra faire tout ce que fait un programme Windows normal. Ne continuez que si vous lui faites confiance.|Este projeto não está na lista revisada do Marquee. É publicado por {0} no GitHub e poderá fazer tudo que um programa comum do Windows faz. Só continue se confiar nele.
+This week|Esta semana|Diese Woche|Cette semaine|Esta semana
+This year|Este año|Dieses Jahr|Cette année|Este ano
+Time played|Tiempo jugado|Gespielte Zeit|Temps joué|Tempo jogado
+Time played each week|Tiempo jugado cada semana|Spielzeit pro Woche|Temps joué par semaine|Tempo jogado por semana
+Times started|Veces iniciado|Anzahl Starts|Nombre de lancements|Vezes iniciado
+To change them all at once|Para cambiarlos todos a la vez|Um alle auf einmal zu ändern|Pour les modifier tous d'un coup|Para mudar todos de uma vez
+To find out whether one is causing trouble|Para saber si alguno da problemas|Um herauszufinden, ob eins Ärger macht|Pour savoir si l'un d'eux pose problème|Para descobrir se algum está dando problema
+Took {0} out of {1}|{0} sacado de {1}|{0} aus {1} genommen|{0} sorti de {1}|{0} tirado de {1}
+Try again|Reintentar|Erneut versuchen|Réessayer|Tentar de novo
+Turn off|Desactivar|Ausschalten|Désactiver|Desligar
+Turn off if the game looks wrong or won't start|Desactívalo si el juego se ve mal o no arranca|Ausschalten, wenn das Spiel falsch aussieht oder nicht startet|Désactivez si le jeu s'affiche mal ou ne démarre pas|Desligue se o jogo ficar estranho ou não iniciar
+Turn on HDR|Activar HDR|HDR einschalten|Activer le HDR|Ligar HDR
+Turn one on and it'll appear here|Enciende uno y aparecerá aquí|Schalte einen ein und er erscheint hier|Allumez-en une et elle apparaîtra ici|Ligue um e ele aparece aqui
+Type a folder|Escribir una carpeta|Ordner eingeben|Saisir un dossier|Digitar uma pasta
+Type an address|Escribir una dirección|Adresse eingeben|Saisir une adresse|Digitar um endereço
+Under an hour|Menos de una hora|Unter einer Stunde|Moins d'une heure|Menos de uma hora
+Undo all my changes|Deshacer todos mis cambios|Alle meine Änderungen rückgängig machen|Annuler toutes mes modifications|Desfazer todas as minhas mudanças
+Uninstall|Desinstalar|Deinstallieren|Désinstaller|Desinstalar
+Uninstall {0}?|¿Desinstalar {0}?|{0} deinstallieren?|Désinstaller {0} ?|Desinstalar {0}?
+Unpacking|Descomprimiendo|Wird entpackt|Décompression|Descompactando
+Up|Subir|Hoch|Monter|Subir
+Up a folder|Subir una carpeta|Einen Ordner hoch|Dossier parent|Subir uma pasta
+Update to Marquee {0}|Actualizar a Marquee {0}|Auf Marquee {0} aktualisieren|Passer à Marquee {0}|Atualizar para o Marquee {0}
+Update to {0}|Actualizar a {0}|Auf {0} aktualisieren|Mettre à jour vers {0}|Atualizar para {0}
+Updates|Actualizaciones|Updates|Mises à jour|Atualizações
+Updates ready|Actualizaciones listas|Updates bereit|Mises à jour prêtes|Atualizações prontas
+Use Steam Input for every game|Usar Steam Input en todos los juegos|Steam Input für jedes Spiel verwenden|Utiliser Steam Input pour tous les jeux|Usar Steam Input em todos os jogos
+Use a picture from this PC|Usar una imagen de este PC|Bild von diesem PC verwenden|Utiliser une image de ce PC|Usar uma imagem deste PC
+Use a pointer|Usar un puntero|Zeiger verwenden|Utiliser un pointeur|Usar um ponteiro
+Use its theme|Usar su tema|Sein Theme verwenden|Utiliser son thème|Usar o tema dele
+Use these controllers now?|¿Usar estos mandos ahora?|Diese Controller jetzt verwenden?|Utiliser ces manettes maintenant ?|Usar estes controles agora?
+Use these now|Usar estos ahora|Diese jetzt verwenden|Les utiliser maintenant|Usar estes agora
+Use this folder|Usar esta carpeta|Diesen Ordner verwenden|Utiliser ce dossier|Usar esta pasta
+Use {0} instead|Usar {0} en su lugar|Stattdessen {0} verwenden|Utiliser {0} à la place|Usar {0} em vez disso
+Version|Versión|Version|Version|Versão
+Version {0}|Versión {0}|Version {0}|Version {0}|Versão {0}
+Waiting|En espera|Wartet|En attente|Esperando
+Want to play|Quiero jugarlo|Will ich spielen|Envie d'y jouer|Quero jogar
+Way to start|Forma de iniciar|Startart|Façon de lancer|Forma de iniciar
+Ways to start|Formas de iniciar|Startarten|Façons de lancer|Formas de iniciar
+Web address|Dirección web|Webadresse|Adresse web|Endereço web
+Web address or a file on this PC|Dirección web o archivo de este PC|Webadresse oder Datei auf diesem PC|Adresse web ou fichier de ce PC|Endereço web ou arquivo deste PC
+What counts as playing|Qué cuenta como jugar|Was als Spielen zählt|Ce qui compte comme jouer|O que conta como jogar
+What's it called?|¿Cómo se llama?|Wie heißt es?|Comment s'appelle-t-il ?|Como se chama?
+What's new in {0}|Novedades de {0}|Neu in {0}|Nouveautés de {0}|Novidades da {0}
+When I press play|Al pulsar Jugar|Wenn ich Spielen drücke|Quand j'appuie sur Jouer|Quando aperto Jogar
+When Marquee closes|Al cerrar Marquee|Wenn Marquee schließt|À la fermeture de Marquee|Ao fechar o Marquee
+When Marquee starts|Al iniciar Marquee|Wenn Marquee startet|Au démarrage de Marquee|Ao iniciar o Marquee
+When something's wrong|Si algo va mal|Wenn etwas nicht stimmt|En cas de problème|Quando algo dá errado
+Where Marquee appears. Games open where Windows puts them.|Dónde aparece Marquee. Los juegos se abren donde los ponga Windows.|Wo Marquee erscheint. Spiele öffnen sich, wo Windows sie hinlegt.|Où Marquee s'affiche. Les jeux s'ouvrent là où Windows les place.|Onde o Marquee aparece. Os jogos abrem onde o Windows colocar.
+Where it goes in lists sorted by name.|Su lugar en las listas por nombre.|Wo es in nach Namen sortierten Listen steht.|Sa place dans les listes triées par nom.|Onde fica nas listas por nome.
+Where it's from|De dónde viene|Woher es kommt|D'où il vient|De onde vem
+Where the game runs from|Desde dónde se ejecuta el juego|Von wo das Spiel läuft|D'où le jeu est lancé|De onde o jogo roda
+Where you left off|Donde lo dejaste|Wo du aufgehört hast|Où vous en étiez|De onde você parou
+Which emulator?|¿Qué emulador?|Welcher Emulator?|Quel émulateur ?|Qual emulador?
+Which one is it?|¿Cuál es?|Welcher ist es?|Laquelle est-ce ?|Qual é?
+Whoever starts the game is player 1|Quien inicia el juego es el jugador 1|Wer das Spiel startet, ist Spieler 1|Qui lance le jeu est le joueur 1|Quem inicia o jogo é o jogador 1
+Wi-Fi and network|Wi-Fi y red|WLAN und Netzwerk|Wi-Fi et réseau|Wi-Fi e rede
+Windows goes back to how they were. Anything open stays open.|Las ventanas vuelven a como estaban. Lo que esté abierto sigue abierto.|Fenster werden wie vorher. Offenes bleibt offen.|Les fenêtres redeviennent comme avant. Ce qui est ouvert le reste.|As janelas voltam a como estavam. O que está aberto continua aberto.
+Windows settings|Ajustes de Windows|Windows-Einstellungen|Paramètres Windows|Configurações do Windows
+Windows' main screen|Pantalla principal de Windows|Hauptbildschirm von Windows|Écran principal de Windows|Tela principal do Windows
+Wine|Vino|Wein|Bordeaux|Vinho
+With more than one, Marquee asks when you press play.|Si hay más de una, Marquee pregunta al pulsar Jugar.|Bei mehreren fragt Marquee, wenn du Spielen drückst.|S'il y en a plusieurs, Marquee demande quand vous appuyez sur Jouer.|Com mais de uma, o Marquee pergunta ao apertar Jogar.
+Work it out|Averiguarlo|Selbst herausfinden|Trouver tout seul|Descobrir sozinho
+Working on it. Big files take a while.|En ello. Los archivos grandes tardan.|Läuft. Große Dateien dauern etwas.|En cours. Les gros fichiers prennent du temps.|Trabalhando nisso. Arquivos grandes demoram.
+Write it like 1998 or 1998-11-21|Escríbelo como 1998 o 1998-11-21|Schreib es wie 1998 oder 1998-11-21|Écrivez 1998 ou 1998-11-21|Escreva como 1998 ou 1998-11-21
+Xbox button opens Game Bar|El botón Xbox abre Game Bar|Xbox-Taste öffnet die Game Bar|Le bouton Xbox ouvre la Game Bar|O botão Xbox abre a Game Bar
+Year|Año|Jahr|Année|Ano
+You can get it back from the Recycle Bin until that's emptied.|Puedes recuperarlo de la Papelera hasta que se vacíe.|Du kannst es aus dem Papierkorb holen, bis er geleert wird.|Vous pouvez le récupérer dans la Corbeille tant qu'elle n'est pas vidée.|Dá para recuperar da Lixeira até ela ser esvaziada.
+You have Marquee {0}|Tienes Marquee {0}|Du hast Marquee {0}|Vous avez Marquee {0}|Você tem o Marquee {0}
+You have the newest version|Tienes la última versión|Du hast die neueste Version|Vous avez la dernière version|Você tem a versão mais nova
+You'll also need: {0}.|También necesitarás: {0}.|Du brauchst außerdem: {0}.|Il vous faudra aussi : {0}.|Você também vai precisar de: {0}.
+You'll need|Necesitarás|Du brauchst|Il vous faudra|Você vai precisar de
+Your full Steam list|Tu lista completa de Steam|Deine vollständige Steam-Liste|Votre liste Steam complète|Sua lista completa do Steam
+Your library|Tu biblioteca|Deine Bibliothek|Votre bibliothèque|Sua biblioteca
+Your library and settings return to how they were on {0}. Marquee restarts.|Tu biblioteca y ajustes vuelven a como estaban el {0}. Marquee se reinicia.|Bibliothek und Einstellungen werden wie am {0}. Marquee startet neu.|Votre bibliothèque et vos réglages redeviennent ceux du {0}. Marquee redémarre.|Sua biblioteca e ajustes voltam a como estavam em {0}. O Marquee reinicia.
+Your lists|Tus listas|Deine Listen|Vos listes|Suas listas
+Your notes|Tus notas|Deine Notizen|Vos notes|Suas notas
+Your own emulators|Tus propios emuladores|Deine eigenen Emulatoren|Vos propres émulateurs|Seus próprios emuladores
+Your save|Tu partida|Dein Spielstand|Votre sauvegarde|Seu save
+Your score|Tu puntuación|Deine Wertung|Votre score|Sua pontuação
+Z to A|De la Z a la A|Z bis A|De Z à A|De Z a A
+critics|crítica|Kritiker|presse|crítica
+games|juegos|Spiele|jeux|jogos
+of players like it|de los jugadores lo recomienda|der Spieler gefällt es|des joueurs l'aiment|dos jogadores gostam
+on average per played game|de media por juego jugado|im Schnitt pro gespieltem Spiel|en moyenne par jeu joué|em média por jogo jogado
+on disk|en disco|auf der Festplatte|sur le disque|no disco
+played at least once|jugados al menos una vez|mindestens einmal gespielt|joués au moins une fois|jogados ao menos uma vez
+played in total|jugadas en total|insgesamt gespielt|joués au total|jogadas no total
+{0} can be picked on each system's page|{0} se pueden elegir en la página de cada sistema|{0} sind auf der Seite jedes Systems wählbar|{0} au choix sur la page de chaque système|{0} podem ser escolhidos na página de cada sistema
+{0} didn't install|{0} no se instaló|{0} wurde nicht installiert|{0} ne s'est pas installé|{0} não foi instalado
+{0} didn't open. Try it again, or check it still starts from the desktop.|{0} no se abrió. Inténtalo otra vez o comprueba que arranca desde el escritorio.|{0} hat sich nicht geöffnet. Versuch es noch mal oder prüfe, ob es vom Desktop startet.|{0} ne s'est pas ouvert. Réessayez, ou vérifiez qu'il démarre depuis le bureau.|{0} não abriu. Tente de novo ou veja se ainda inicia pela área de trabalho.
+{0} folders checked|{0} carpetas revisadas|{0} Ordner geprüft|{0} dossiers vérifiés|{0} pastas verificadas
+{0} free of {1}|{0} libres de {1}|{0} frei von {1}|{0} libres sur {1}|{0} livres de {1}
+{0} games|{0} juegos|{0} Spiele|{0} jeux|{0} jogos
+{0} games need it. {1} starts as soon as it's here.|{0} juegos lo necesitan. {1} empieza en cuanto llegue.|{0} Spiele brauchen ihn. {1} startet, sobald er da ist.|{0} jeux en ont besoin. {1} démarre dès qu'il est là.|{0} jogos precisam dele. {1} começa assim que chegar.
+{0} hours|{0} horas|{0} Stunden|{0} heures|{0} horas
+{0} hours played|{0} horas jugadas|{0} Stunden gespielt|{0} heures jouées|{0} horas jogadas
+{0} is in Apps|{0} está en Aplicaciones|{0} ist in Apps|{0} est dans Applis|{0} está em Apps
+{0} is in Games|{0} está en Juegos|{0} ist in Spiele|{0} est dans Jeux|{0} está em Jogos
+{0} is ready|{0} está listo|{0} ist bereit|{0} est prêt|{0} está pronto
+{0} min played|{0} min jugados|{0} Min. gespielt|{0} min jouées|{0} min jogados
+{0} opens and takes it from there. It joins your installed games by itself when it's done.|Se abre {0} y sigue desde ahí. Al terminar pasará solo a tus juegos instalados.|{0} öffnet sich und übernimmt. Danach erscheint es von selbst bei deinen installierten Spielen.|{0} s'ouvre et prend le relais. Il rejoindra tout seul vos jeux installés.|{0} abre e assume daí. Quando terminar, entra sozinho nos seus jogos instalados.
+{0} selected|{0} elegidos|{0} ausgewählt|{0} choisis|{0} escolhidos
+{0} to {1}|De {0} a {1}|{0} bis {1}|De {0} à {1}|De {0} a {1}
+{0} was made by someone else and nobody has checked it. Add-ons can do anything on this PC that you can. Only install ones you trust.|{0} es de otra persona y nadie lo ha revisado. Los complementos pueden hacer en este PC lo mismo que tú. Instala solo los que te den confianza.|{0} stammt von jemand anderem und wurde nicht geprüft. Add-ons können auf diesem PC alles, was du kannst. Installiere nur, wem du vertraust.|{0} vient de quelqu'un d'autre et personne ne l'a vérifié. Les modules peuvent faire sur ce PC tout ce que vous pouvez faire. N'installez que ceux en qui vous avez confiance.|{0} foi feito por outra pessoa e ninguém verificou. Complementos podem fazer neste PC tudo que você pode. Instale só os que você confia.
+{0} was moved to the Recycle Bin|{0} se movió a la Papelera|{0} wurde in den Papierkorb verschoben|{0} a été mis à la Corbeille|{0} foi movido para a Lixeira
+{0}. Marquee doesn't provide it.|{0}. Marquee no lo proporciona.|{0}. Marquee stellt es nicht bereit.|{0}. Marquee ne le fournit pas.|{0}. O Marquee não fornece isso.
+When an app needs a mouse, a pointer appears. Left stick moves it,|Cuando una aplicación necesita ratón, aparece un puntero. El stick izquierdo lo mueve,|Braucht eine App eine Maus, erscheint ein Zeiger. Der linke Stick bewegt ihn,|Quand une appli a besoin d'une souris, un pointeur apparaît. Le stick gauche le déplace,|Quando um app precisa de mouse, aparece um ponteiro. O analógico esquerdo move,
+clicks,|hace clic,|klickt,|clique,|clica,
+opens a keyboard.|abre un teclado.|öffnet eine Tastatur.|ouvre un clavier.|abre um teclado.
+goes back, or try the store.|vuelve atrás, o prueba la tienda.|geht zurück, oder versuch den Store.|revient, ou essayez la boutique.|volta, ou tente a loja.
+goes up a folder.|sube una carpeta.|geht einen Ordner hoch.|remonte d'un dossier.|sobe uma pasta.
+marks,|marca,|markiert,|marque,|marca,
+changes them,|los cambia,|ändert sie,|les modifie,|altera,
+stops|termina|beendet|arrête|para
+Marquee will|Marquee va a|Marquee wird|Marquee va|O Marquee vai
+close Steam,|cerrar Steam,|Steam schließen,|fermer Steam,|fechar o Steam,
+back up your shortcut list and add one hidden entry called "Marquee Game". You can remove it from Steam at any time.|guardar una copia de tus accesos directos y añadir una entrada oculta llamada «Marquee Game». Puedes quitarla de Steam cuando quieras.|deine Verknüpfungsliste sichern und einen versteckten Eintrag namens „Marquee Game“ hinzufügen. Du kannst ihn jederzeit aus Steam entfernen.|sauvegarder votre liste de raccourcis et ajouter une entrée masquée nommée « Marquee Game ». Vous pouvez la retirer de Steam à tout moment.|fazer backup da sua lista de atalhos e adicionar uma entrada oculta chamada "Marquee Game". Você pode removê-la do Steam quando quiser.
+A program, a script file, or a line of PowerShell. The game's details are in|Un programa, un archivo de script o una línea de PowerShell. Los detalles del juego están en|Ein Programm, eine Skriptdatei oder eine Zeile PowerShell. Die Spieldetails stehen in|Un programme, un fichier de script ou une ligne de PowerShell. Les détails du jeu sont dans|Um programa, um arquivo de script ou uma linha de PowerShell. Os detalhes do jogo ficam em
+{ImagePath} is the game's file. {ImageNameNoExt} and {ImageDir} work too.|{ImagePath} es el archivo del juego. También valen {ImageNameNoExt} y {ImageDir}.|{ImagePath} ist die Datei des Spiels. {ImageNameNoExt} und {ImageDir} gehen auch.|{ImagePath} est le fichier du jeu. {ImageNameNoExt} et {ImageDir} marchent aussi.|{ImagePath} é o arquivo do jogo. {ImageNameNoExt} e {ImageDir} também funcionam.
+Change tab|Cambiar pestaña|Tab wechseln|Changer d’onglet|Trocar aba
+While you play|Mientras juegas|Beim Spielen|Pendant le jeu|Enquanto você joga
+♡ Favorite|♡ Favorito|♡ Favorit|♡ Favori|♡ Favorito
+♥ Favorite|♥ Favorito|♥ Favorit|♥ Favori|♥ Favorito
+1 time|1 vez|1 Mal|1 fois|1 vez
+{0} times|{0} veces|{0} Mal|{0} fois|{0} vezes
+Mark|Marcar|Markieren|Marquer|Marcar
+Change them|Cambiarlos|Ändern|Les modifier|Alterar

@@ -53,11 +53,42 @@ internal static class SystemControl
     public static void SetAudioOutput(string id) { var p = (IPolicyConfig)new PolicyConfigClient(); for (var r = 0; r < 3; r++) p.SetDefaultEndpoint(id, r); }
 
     [DllImport("powrprof")] static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
+    [DllImport("user32")] static extern bool LockWorkStation();
+    [DllImport("powrprof")] static extern bool IsPwrHibernateAllowed();
+    public static bool CanHibernate => IsPwrHibernateAllowed();
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct DISPLAYDEVICE { public int Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Text; public int Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key; }
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string? dev, uint i, ref DISPLAYDEVICE d, uint f);
+    public static List<object> Screens()
+    {
+        var l = new List<object>();
+        for (uint i = 0; ; i++)
+        {
+            var d = new DISPLAYDEVICE { Size = Marshal.SizeOf<DISPLAYDEVICE>() }; if (!EnumDisplayDevices(null, i, ref d, 0)) return l; if ((d.Flags & 1) == 0) continue;
+            var m = new DISPLAYDEVICE { Size = Marshal.SizeOf<DISPLAYDEVICE>() }; l.Add(new { id = d.Name, name = EnumDisplayDevices(d.Name, 0, ref m, 0) && m.Text.Length > 0 ? m.Text : d.Text, main = (d.Flags & 4) != 0 });
+        }
+    }
+
+    const string Links = @"Software\Classes\marquee";
+    /// <summary>Lets shortcuts, Stream Deck buttons and web pages open marquee:// links. A link can start or show a game, nothing else.</summary>
+    public static bool LinksOn
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(Links + @"\shell\open\command"); return k?.GetValue("") is string s && s.Contains(Environment.ProcessPath!, StringComparison.OrdinalIgnoreCase); }
+        set { if (!value) { Registry.CurrentUser.DeleteSubKeyTree(Links, false); return; } using var k = Registry.CurrentUser.CreateSubKey(Links); k.SetValue("", "URL:Marquee"); k.SetValue("URL Protocol", ""); using var c = k.CreateSubKey(@"shell\open\command"); c.SetValue("", $"\"{Environment.ProcessPath}\" {Core.Paths.DataArg}\"%1\""); }
+    }
+    public static void Shortcut(string id, string name)
+    {
+        dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!; var safe = string.Concat(name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim();
+        dynamic l = sh.CreateShortcut(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), safe + ".lnk")); l.TargetPath = Environment.ProcessPath; l.Arguments = Core.Paths.DataArg + "--start " + id; l.Description = "Play " + name + " with Marquee"; l.Save();
+    }
     public static void Power(string what)
     {
         switch (what)
         {
             case "sleep": Task.Run(async () => { await Task.Delay(400); SetSuspendState(false, false, false); }); break;
+            case "hibernate": Task.Run(async () => { await Task.Delay(400); SetSuspendState(true, false, false); }); break;
+            case "lock": LockWorkStation(); break;
+            case "signout": Process.Start(new ProcessStartInfo("shutdown", "/l") { CreateNoWindow = true, UseShellExecute = false }); break;
             case "restart": Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
             case "shutdown": Process.Start(new ProcessStartInfo("shutdown", "/s /hybrid /t 0") { CreateNoWindow = true, UseShellExecute = false }); break;
             default: throw new ArgumentException(what);

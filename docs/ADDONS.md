@@ -1,0 +1,95 @@
+# Add-ons
+
+An add-on can change the look, add games, look up details, react to games starting and stopping, or add entries to a game's Options. You can write one in anything that runs from a command line.
+
+**Add-ons run with your permissions.** Marquee doesn't check them. Only install ones you trust.
+
+## Install one
+
+Settings, Add-ons, Find add-ons lists GitHub projects with the topic `marquee-addon`. You can also type a project's address. A new add-on stays off until you turn it on. If one causes trouble, choose Restart without add-ons under Backups and updates, or start Marquee with `--safe`.
+
+## Make one
+
+Make a folder in `%LOCALAPPDATA%\Marquee\addons` with an `addon.json`:
+
+```json
+{
+  "name": "My add-on",
+  "about": "One line about it",
+  "author": "You",
+  "version": "1.0",
+  "theme": "theme.css",
+  "library": "games.ps1",
+  "details": "details.ps1",
+  "events": { "gameStarted": "lights.bat on", "gameStopped": "lights.bat off" },
+  "actions": [ { "title": "Open the wiki", "command": "wiki.ps1", "for": "game" } ]
+}
+```
+
+Leave out what you don't need. A command is a file in the add-on's folder with optional arguments, or a command line. `{dir}` becomes the add-on's folder. Scripts, batch files and programs all work. Text is UTF-8 both ways.
+
+To share it, put it on GitHub with the topic `marquee-addon`.
+
+### theme
+
+A style sheet loaded after Marquee's own. Most looks only need the variables:
+
+```css
+:root {
+  --ink: #0b0d17;      /* background */
+  --ink-2: #141829;    /* panels */
+  --ink-3: #1f2540;    /* buttons */
+  --glow: #2a3160;     /* light behind the page */
+  --text: #f6f1e7;
+  --dim: #b4b5c8;
+  --lamp: #ffb84d;     /* highlight */
+  --on-lamp: #241500;  /* text on the highlight */
+}
+```
+
+Fonts and pictures can come from the add-on's folder. Nothing loads from the internet. Class names may change between versions.
+
+### library
+
+Runs on each scan. Print a JSON list within 90 seconds:
+
+```json
+[ { "id": "42", "name": "My Game", "target": "D:\\Games\\my.exe", "args": "-w", "folder": "D:\\Games",
+    "installed": true, "install": "mystore://install/42", "uninstall": "mystore://remove/42",
+    "played": 3600, "details": { "genres": ["Puzzle"] } } ]
+```
+
+`id` and `name` are required and `id` must stay the same between runs. `target` is a program or a link. `played` is in seconds.
+
+### details
+
+Gets one game on standard input, `{"id", "name", "system", "source"}`, and prints what it knows within 30 seconds. Every field is optional:
+
+```json
+{ "about": "…", "genres": [], "tags": [], "features": [], "developers": [], "publishers": [], "series": [],
+  "regions": [], "age": "PEGI 12", "released": "1999-04-01", "critic": 85, "community": 90,
+  "links": [ { "name": "Wiki", "url": "https://…" } ], "cover": "https://…", "hero": "https://…" }
+```
+
+Print nothing if you don't know the game.
+
+### events and actions
+
+Events: `appStarted`, `appStopped`, `libraryUpdated`, `gameStarting`, `gameStarted`, `gameStopped`. Marquee doesn't wait for them. An action's `for` is `game` (in a game's Options) or `app` (in Settings, Add-ons).
+
+These environment variables describe the game. Scripts you attach to games in Marquee get the same ones, and PowerShell lines there also get `$Game`.
+
+| Variable | |
+| --- | --- |
+| `MARQUEE_EVENT` | What happened |
+| `MARQUEE_GAME_ID`, `MARQUEE_GAME_NAME` | |
+| `MARQUEE_GAME_SOURCE` | `steam`, `epic`, … |
+| `MARQUEE_GAME_SYSTEM` | For console games |
+| `MARQUEE_GAME_DIR`, `MARQUEE_GAME_ROM` | |
+| `MARQUEE_EMULATOR` | |
+| `MARQUEE_SECONDS` | Length of the session, once it's over |
+| `MARQUEE_DATA` | Marquee's data folder (add-ons only) |
+
+## Translations
+
+These are part of Marquee, not add-ons. Every phrase is one row in [`ui/src/words.txt`](../ui/src/words.txt): English, Spanish, German, French, Portuguese, separated by `|`. To add a language, add a column and its code in `ui/src/words.ts`. `node tools/words.mjs` in `ui` lists every phrase the interface uses. A phrase without a row stays in English. Corrections are very welcome: no native speaker has checked the current ones.

@@ -39,6 +39,37 @@ internal sealed class ArtService
         for (var i = 0; i < 5; i++) _ = Task.Run(Worker);
         _ = Task.Run(async () => { while (true) { await Task.Delay(5000); Flush(); } });
     }
+    public Func<string, Meta?>? Meta;
+    /// <summary>A picture the player chose. Finding artwork again never replaces it.</summary>
+    public async Task Use(string id, string what, string from)
+    {
+        var data = File.Exists(from) ? await File.ReadAllBytesAsync(from) : Uri.TryCreate(from, UriKind.Absolute, out var u) && u.Scheme == "https" ? await Get2(from) : null;
+        var rel = Store(id, $"{what}-own-{DateTime.Now:yyMMddHHmmss}", data, what == "hero" ? 1920 : 720) ?? throw new IOException("That picture couldn't be read.");
+        var a = index.GetValueOrDefault(id) ?? new(); var n = new Art { Cover = what == "cover" ? rel : a.Cover, Hero = what == "hero" ? rel : a.Hero, Icon = a.Icon }; index[id] = n; dirty = 1; Flush(); Ready?.Invoke(id, n);
+    }
+    public void Forget(string id) { index.TryRemove(id, out _); dirty = 1; Want([id]); }
+    /// <summary>Other pictures that might suit: from Steam, or libretro for ROMs.</summary>
+    public async Task<List<object>> Options(Entry e, string what)
+    {
+        var l = new List<object>(); void Add(string? u, string from) { if (u != null) l.Add(new { url = u, from }); }
+        if (e.Kind == Kind.Rom)
+        {
+            if (lib.Systems.FirstOrDefault(s => s.Id == e.System) is not { } sys) return l; var map = await Db(sys.Db); var key = Titles.Key(e.CustomName ?? e.Name);
+            foreach (var n in map.Where(k => k.Key == key || key.Length > 6 && (k.Key.StartsWith(key) || k.Key.EndsWith(key))).SelectMany(k => k.Value).Take(8)) foreach (var t in what == "cover" ? ["Named_Boxarts", "Named_Titles"] : new[] { "Named_Snaps", "Named_Titles" }) Add($"https://thumbnails.libretro.com/{Uri.EscapeDataString(sys.Db)}/{t}/{Uri.EscapeDataString(n)}.png", n);
+            return l;
+        }
+        if (Meta?.Invoke(e.Id) is { } m) { Add(what == "cover" ? m.Cover : m.Hero, m.From ?? "Store"); if (what == "hero") foreach (var s in m.Shots ?? []) Add(s, "Screenshot"); }
+        var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://store.steampowered.com/api/storesearch/?cc=us&l=en&term=" + Uri.EscapeDataString(e.CustomName ?? e.Name));
+        var ids = j.GetProperty("items").EnumerateArray().Take(6).Select(i => i.GetProperty("id").GetInt32().ToString()).ToList(); if (ids.Count == 0) return l;
+        foreach (var (id, it) in await SteamStore.Items(ids)) { var x = await SteamStore.Read(id, it); var n = it.GetProperty("name").GetString()!; Add(what == "cover" ? x.Cover : x.Hero, n); if (what == "hero") foreach (var s in (x.Shots ?? []).Take(3)) Add(s, n); }
+        return l;
+    }
+    /// <summary>Copies remote pictures into the cache so the interface never has to load anything from the internet itself.</summary>
+    public static async Task<List<string?>> Local(IEnumerable<string> urls, int side = 960) => [.. await Task.WhenAll(urls.Select(async u =>
+    {
+        var id = Util.Hash(u); var rel = $"web/{id[..2]}/{id}-{side}.jpg"; if (File.Exists(Path.Combine(Paths.Art, rel))) return rel;
+        try { return Store("web/" + id[..2] + "/" + id, side.ToString(), await Get2(u), side, rel); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return null; }
+    }))];
     public void Flush() { if (Interlocked.Exchange(ref dirty, 0) == 1) try { Json.Save(IndexPath, new Dictionary<string, Art>(index)); } catch (Exception e) { Log.Warn("art index: " + e.Message); } }
     public Art? Get(string id) => index.GetValueOrDefault(id);
 
@@ -79,6 +110,11 @@ internal sealed class ArtService
     {
         if (e.EffectiveKind is Kind.Launcher or Kind.Emulator or Kind.App or Kind.Tool && e.SteamAppId is null) return;
         if (e.Kind == Kind.Rom) { if (settings.ArtOnline) await Libretro(e, a); return; }
+        if (settings.ArtOnline && (Meta?.Invoke(e.Id) ?? Owned.Seeds.GetValueOrDefault(e.Id)) is { } m && (e.Source != "steam" || m.SteamId != null))
+        {
+            if (m.Cover != null) a.Cover = Store(e.Id, "cover", await Get2(m.Cover), 720); if (m.Hero != null) a.Hero = Store(e.Id, "hero", await Get2(m.Hero), 1920);
+            if (a.Cover != null && a.Hero != null) return;
+        }
         var app = e.SteamAppId;
         if (app is null && settings.ArtOnline) app = await SteamSearch(e.CustomName ?? e.Name);
         if (app is null) return;
@@ -109,7 +145,7 @@ internal sealed class ArtService
     }
 
     static readonly SemaphoreSlim steamGate = new(1);
-    static async Task<string?> SteamSearch(string name)
+    internal static async Task<string?> SteamSearch(string name)
     {
         await steamGate.WaitAsync();
         try
@@ -162,7 +198,7 @@ internal sealed class ArtService
     }
 
     // ---------- images ----------
-    static string? Store(string id, string what, byte[]? data, int maxSide)
+    static string? Store(string id, string what, byte[]? data, int maxSide, string? rel = null)
     {
         if (data is null || data.Length < 200) return null;
         try
@@ -173,13 +209,13 @@ internal sealed class ArtService
             BitmapSource src = k < 1 ? new TransformedBitmap(frame, new ScaleTransform(k, k)) : frame;
             if (src.Format != PixelFormats.Bgr24) src = new FormatConvertedBitmap(src, PixelFormats.Bgr24, null, 0);
             var enc = new JpegBitmapEncoder { QualityLevel = 88 }; enc.Frames.Add(BitmapFrame.Create(src));
-            return Write(id, what, "jpg", enc);
+            return Write(id, what, "jpg", enc, rel);
         }
         catch (Exception e) { Log.Warn($"image {id} {what}: {e.Message}"); return null; }
     }
-    static string Write(string id, string what, string ext, BitmapEncoder enc)
+    static string Write(string id, string what, string ext, BitmapEncoder enc, string? rel = null)
     {
-        var rel = $"{id[..2]}/{id}-{what}.{ext}"; var path = Path.Combine(Paths.Art, rel); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        rel ??= $"{id[..2]}/{id}-{what}.{ext}"; var path = Path.Combine(Paths.Art, rel); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using var o = File.Create(path); enc.Save(o); return rel;
     }
 

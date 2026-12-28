@@ -88,6 +88,14 @@ internal static partial class Win32
         finally { CloseHandle(h); }
     }
 
+    delegate bool MonitorProc(nint m, nint dc, nint r, nint d);
+    [DllImport("user32")] static extern bool EnumDisplayMonitors(nint dc, nint clip, MonitorProc f, nint d);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct MONITORINFOEX { public int Size; public RECT Monitor, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; }
+    [DllImport("user32", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")] static extern bool GetMonitorInfoEx(nint m, ref MONITORINFOEX i);
+    public static RECT? MonitorNamed(string name)
+    {
+        RECT? hit = null; EnumDisplayMonitors(0, 0, (m, _, _, _) => { var i = new MONITORINFOEX { Size = Marshal.SizeOf<MONITORINFOEX>() }; if (GetMonitorInfoEx(m, ref i) && i.Name == name) hit = i.Monitor; return true; }, 0); return hit;
+    }
     public static RECT MonitorRect(nint hwnd)
     {
         var mi = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };

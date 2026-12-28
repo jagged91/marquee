@@ -24,9 +24,11 @@ public partial class App : Application
         }
 
         if (int.TryParse(Arg("--wait-for"), out var prev)) try { using var old = System.Diagnostics.Process.GetProcessById(prev); await old.WaitForExitAsync(); } catch (ArgumentException) { }
+        if (Arg("--update-to") is { } target) { await Task.Run(() => Upkeep.FinishUpdate(System.IO.Path.GetFullPath(target))); Shutdown(); return; }
+        Library.AddOns.Safe = e.Args.Contains("--safe"); var command = Host.ParseCommand(e.Args); var mail = System.IO.Path.Combine(Paths.Data, "command.txt");
         single = new Mutex(true, "Marquee.Instance." + Util.Hash(Paths.Data), out var first);
         var wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Marquee.Wake." + Util.Hash(Paths.Data));
-        if (!first) { wake.Set(); Shutdown(); return; }
+        if (!first) { if (command != null) System.IO.File.WriteAllText(mail, command); wake.Set(); Shutdown(); return; }
 
         DispatcherUnhandledException += (_, x) => { Log.Error("ui thread", x.Exception); x.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, x) => { Log.Error("task", x.Exception); x.SetObserved(); };
@@ -34,9 +36,11 @@ public partial class App : Application
         SessionEnding += (_, _) => host?.RestoreDesktop();
         try
         {
+            Upkeep.RestoreIfPlanned();
             host = new Host(int.TryParse(Arg("--test-port"), out var p) ? p : 0);
             await host.Start();
-            ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => host.GoHome(), null, -1, false);
+            ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => { if (System.IO.File.Exists(mail)) { var c = System.IO.File.ReadAllText(mail); System.IO.File.Delete(mail); host.Do(c); } else host.GoHome(); }, null, -1, false);
+            if (command != null) { await Task.Delay(1500); host.Do(command); }
         }
         catch (Exception x) { Log.Error("startup", x); MessageBox.Show("Marquee couldn't start.\n\n" + x.Message, "Marquee"); Shutdown(1); }
     }

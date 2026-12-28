@@ -18,6 +18,12 @@ internal sealed class Session
     public HashSet<uint> Pids { get; } = [];
     public List<string> Dirs { get; } = [];
     public string? ExePath { get; set; }
+    /// <summary>A program name the player gave, for games that hide behind something else.</summary>
+    public string? Named { get; set; }
+    public bool HdrOn { get; set; }
+    public bool ClientWasOpen { get; set; }
+    public Dictionary<string, string>? Facts { get; set; }
+    public bool Shown { get; set; }
     /// <summary>Set when the game runs in an emulator Marquee configured, so the game menu can control it.</summary>
     public string? Backend { get; set; }
     /// <summary>Lines in the player's own emulator config were changed for this game and have to go back.</summary>
@@ -60,7 +66,10 @@ internal sealed class WindowManager : IDisposable
     public Func<string, Entry?> FindGameByExe = _ => null;
     public event Action? Changed;
     public event Action<Session>? SessionEnded;
+    /// <summary>The game is in front.</summary>
     public event Action<Session>? SessionWindow;
+    /// <summary>The game has a window, whether or not it took focus. Raised once.</summary>
+    public event Action<Session>? SessionShown;
     public event Action? NothingLeft;
     public event Action<Win>? ElevatedWindow;
 
@@ -128,6 +137,7 @@ internal sealed class WindowManager : IDisposable
             }
             foreach (var w in arrange) Arrange(w);
             FollowLaunch();
+            foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
             if (Active && fg != Home) CheckForeground(fg);
             var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}"));
@@ -384,6 +394,7 @@ internal sealed class WindowManager : IDisposable
                 if (Helpers.Any(h => p.Name.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
                 if (p.Pid == s.RootPid && s.RootPid != 0) { found.Add(p.Pid); continue; }
                 if (live.Any(o => o != s && o.RootPid == p.Pid)) continue; // the same emulator, running another game
+                if (s.Named != null && Path.GetFileNameWithoutExtension(p.Name).Equals(s.Named, StringComparison.OrdinalIgnoreCase)) { found.Add(p.Pid); continue; }
                 if (s.Dirs.Count == 0 && s.ExePath is null) continue;
                 if (ProcessTable.PathOf(p) is { } path && (s.Dirs.Any(d => Util.Under(path, d)) || (s.ExePath != null && path.Equals(s.ExePath, StringComparison.OrdinalIgnoreCase)))) found.Add(p.Pid);
             }

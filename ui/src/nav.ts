@@ -51,6 +51,9 @@ export function focusFirst(root: Element = layer(), prefer?: string) {
   return focus(pick, true);
 }
 
+/** After a layer closes. If another one took its place, that one keeps the focus it has. */
+export function restore(was: HTMLElement | null) { if (was?.isConnected && layer().contains(was)) focus(was, true); else if (!current()) focusFirst(); }
+
 export function move(dir: "up" | "down" | "left" | "right"): boolean {
   const from = current(); if (!from) return focusFirst();
   const row = from.closest<HTMLElement>("[data-row]"), a = from.getBoundingClientRect();

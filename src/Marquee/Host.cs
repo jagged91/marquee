@@ -16,7 +16,7 @@ using Marquee.Store;
 namespace Marquee;
 
 /// <summary>Wires the pieces together and answers calls from the UI.</summary>
-internal sealed class Host : IDisposable
+internal sealed partial class Host : IDisposable
 {
     readonly Settings settings = Settings.Load(); readonly int testPort;
     readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Backends backends;
@@ -26,6 +26,7 @@ internal sealed class Host : IDisposable
     public Host(int port)
     {
         testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players }; art = new(lib, settings); store = new(lib, launcher, settings);
+        addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Screen = () => settings.Screen;
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
     }
@@ -37,10 +38,12 @@ internal sealed class Host : IDisposable
         shell.Handler = Call; shell.Show(); wm.Home = shell.Handle; wm.FindGameByExe = lib.GameByExe; cursor.Configure(settings.CursorSize);
         await shell.Load(testPort);
 
+        shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
         lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon }); store.JobChanged += j => shell.Emit("job", j);
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
-        wm.SessionWindow += s => shell.Emit("started", new { id = s.Entry.Id });
+        wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); };
+        wm.SessionShown += s => _ = Task.Run(() => launcher.Began(s));
         wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need an answer first. The left stick moves the pointer and A clicks.", 6);
         backends.Working += t => shell.Emit("working", t);
         wm.NothingLeft += GoHome;
@@ -58,7 +61,8 @@ internal sealed class Host : IDisposable
         Taskbar.StartGuard(); wm.Start(); pads.Start(); shell.FocusView();
         if (testPort > 0) _ = TestPort();
         // First run does the whole PC; after that, just the places games are known to live.
-        _ = Task.Run(async () => { await Task.Delay(1200); if (settings.WelcomeDone || settings.LastFullScan != null) await lib.Scan(false); });
+        _ = Task.Run(async () => { await Task.Delay(1200); if ((settings.WelcomeDone || settings.LastFullScan != null) && settings.ScanWhen != "never" && !(settings.ScanWhen == "daily" && settings.LastScan > DateTime.Now.AddDays(-1))) await Scan(false); else _ = meta.Fill(); });
+        _ = Expect(); _ = Daily();
     }
 
     // ---------- moving around ----------
@@ -177,9 +181,14 @@ internal sealed class Host : IDisposable
     void Ended(Session s)
     {
         if (s.PadSetup) _ = Task.Run(async () => { await Task.Delay(700); if (launcher.Starting != s.ExePath && !wm.Sessions.Any(o => o != s && o.PadSetup && o.ExePath == s.ExePath)) new PadSetup().Restore(s.ExePath); }); // after the emulator has written its own settings, and not under a game that has already started again
-        if (!s.Seen) { shell.Emit("failed", new { id = s.Entry.Id }); return; }
+        if (!s.Seen) { _ = Task.Run(() => launcher.Over(s, 0)); shell.Emit("failed", new { id = s.Entry.Id }); return; }
         var secs = (long)(s.LastAlive - s.Started).TotalSeconds;
-        if (Kind.Playable(s.Entry.EffectiveKind)) lib.Update(s.Entry.Id, e => { e.PlaySeconds += secs; e.LastPlayed = DateTime.Now; });
+        if (Kind.Playable(s.Entry.EffectiveKind)) lib.Update(s.Entry.Id, e =>
+        {
+            e.PlaySeconds += secs; e.LastPlayed = DateTime.Now; e.PlayCount++; Around.Remember(new(e.Id, s.Started, secs));
+            if (e.Status == "Want to play" && settings.Statuses.Contains("Playing")) e.Status = "Playing";
+        });
+        _ = Task.Run(() => launcher.Over(s, secs));
         shell.Emit("ended", new { id = s.Entry.Id, seconds = secs });
         Log.Info($"session over: {s.Entry.Name} {secs}s");
         if (settings.ReturnHomeOnExit && s.IsGame && wm.Active && !wm.Sessions.Any(o => o != s && o.IsGame)) GoHome(); // unless the next game is already up
@@ -202,8 +211,8 @@ internal sealed class Host : IDisposable
     object Windows() => wm.List().Select(w => new { hwnd = w.Hwnd.ToString(), title = w.Title, exe = Path.GetFileNameWithoutExtension(w.Exe), entry = w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, shot = w.Shot is null ? null : "shots/" + w.Shot, game = w.Session?.IsGame ?? false }).ToList();
     object Shape(Entry e)
     {
-        var a = art.Get(e.Id);
-        return new { e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = e.Favorite, e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon };
+        var a = art.Get(e.Id); var d = meta.For(e);
+        return new { e.Installed, e.Status, e.Score, e.Lists, sort = e.SortName, e.Size, count = e.PlayCount, modified = e.Modified, ways = e.Actions?.Select(x => x.Name), e.Way, manual = e.Manual, none = e.Launch.Type == "none" && !(e.Actions?.Count > 0), only = e.Launch.Type == "none", facts = Facts(d), e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = e.Favorite, e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon };
     }
 
     async Task<object?> Call(string m, JsonElement p)
@@ -214,14 +223,15 @@ internal sealed class Host : IDisposable
         string[] L(string k) => [.. p.GetProperty(k).EnumerateArray().Select(x => x.GetString()!)];
         nint H() => nint.Parse(S("hwnd"));
         Entry E() => lib.Get(S("id")) ?? throw new IOException("That's no longer in the library.");
+        if (await More(m, p) is var more && more != Unknown) return more;
         switch (m)
         {
-            case "boot": return new { settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
+            case "boot": return new { notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
             case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
-            case "scan": _ = lib.Scan(F("full")); return true;
+            case "scan": _ = Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
             case "art": { var ids = L("ids"); await Task.Run(() => art.Want(ids)); return true; }
-            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : -1; if (F("away")) shell.Emit("leaving"); int? slot = p.TryGetProperty("slot", out var sl) && sl.ValueKind == JsonValueKind.Number ? sl.GetInt32() : null; var s = await Task.Run(() => launcher.Launch(e, v, slot)); return new { session = s.Id }; }
+            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : -1; if (F("away")) shell.Emit("leaving"); int? slot = p.TryGetProperty("slot", out var sl) && sl.ValueKind == JsonValueKind.Number ? sl.GetInt32() : null; var s = await Task.Run(() => launcher.Launch(e, v, slot, p.TryGetProperty("way", out var wy) && wy.ValueKind == JsonValueKind.Number ? wy.GetInt32() : null)); return new { session = s.Id }; }
             case "launch.leave": wm.StopWaiting(); return true;
             case "entry.details": { var e = E(); var all = e.Kind == Kind.Rom ? lib.EmulatorsFor(e.System!) : null; var use = e.Kind == Kind.Rom ? lib.Pick(e) : null;
                 return new
@@ -234,25 +244,7 @@ internal sealed class Host : IDisposable
             case "game.rejoin": return await Rejoin(S("id"));
             case "game.do": return await Command(S("id"), S("what"));
             case "entry.set":
-                lib.Update(S("id"), e =>
-                {
-                    foreach (var f in p.EnumerateObject())
-                        switch (f.Name)
-                        {
-                            case "fav": e.Favorite = f.Value.GetBoolean(); break;
-                            case "hidden": e.Hidden = f.Value.GetBoolean(); break;
-                            case "name": e.CustomName = f.Value.GetString() is { Length: > 0 } n && n != e.Name ? n : null; break;
-                            case "kind": e.CustomKind = f.Value.GetString() == e.Kind ? null : f.Value.GetString(); break;
-                            case "input": e.Input = f.Value.GetString()!; break;
-                            case "borderless": e.Borderless = f.Value.ValueKind == JsonValueKind.Null ? null : f.Value.GetBoolean(); break;
-                            case "emulator": e.Emulator = f.Value.GetString(); break;
-                            case "version": e.Version = f.Value.GetInt32() is >= 0 and var vi && vi < e.Files?.Count ? e.Files[vi].Path : null; break;
-                            case "resume": e.Resume = Maybe(f.Value); break;
-                            case "steamInput": e.SteamInput = Maybe(f.Value); break;
-                            case "setUpPads": e.SetUpPads = Maybe(f.Value); break;
-                            case "args": e.ExtraArgs = f.Value.GetString(); break;
-                        }
-                }); return true;
+                lib.Update(S("id"), e => SetFields(e, p, settings)); return true;
             case "entry.remove": lib.Remove(S("id")); return true;
             case "system.emulators": { var sys = S("system"); return lib.EmulatorsFor(sys).Select(Copy); }
             case "system.hunt": { var sys = S("system"); await Task.Run(() => lib.Hunt(sys)); return lib.EmulatorsFor(sys).Select(Copy); }
@@ -315,13 +307,15 @@ internal sealed class Host : IDisposable
     static object Copy(LibraryService.EmuChoice c) => new { c.Key, c.Name, c.Folder, c.Managed };
     static bool? Maybe(JsonElement v) => v.ValueKind == JsonValueKind.Null ? null : v.GetBoolean();
 
+    static readonly HashSet<string> Known = [.. typeof(Settings).GetProperties().Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..])];
     void SetSettings(JsonElement p)
     {
         var merged = JsonSerializer.SerializeToNode(settings, Json.Opt)!.AsObject();
-        foreach (var f in p.EnumerateObject()) if (merged.ContainsKey(f.Name) || f.Name is "lastFullScan") merged[f.Name] = JsonSerializer.SerializeToNode(f.Value);
+        foreach (var f in p.EnumerateObject()) if (Known.Contains(f.Name)) merged[f.Name] = JsonSerializer.SerializeToNode(f.Value);
         var next = merged.Deserialize<Settings>(Json.Opt)!;
         foreach (var pr in typeof(Settings).GetProperties()) if (pr.CanWrite) pr.SetValue(settings, pr.GetValue(next));
         settings.Save(); pads.SwapAB = settings.SwapAB; if (pads.SteamController != settings.SteamController) pads.SteamController = settings.SteamController; cursor.Configure(settings.CursorSize);
+        if (p.TryGetProperty("screen", out _)) Ui(shell.Cover); if (p.TryGetProperty("musicFolder", out _)) shell.Dispatcher.Invoke(() => shell.Music(settings.MusicFolder));
     }
 
     /// <summary>Automation hook for end-to-end tests: loopback only, and only when started with --test-port. Lines look like "a 80" or "stick 0.5 0 400".</summary>
@@ -342,5 +336,5 @@ internal sealed class Host : IDisposable
         }
     }
 
-    public void Dispose() { RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
+    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); } catch (Exception e) { Log.Error("exit script", e); } RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
 }

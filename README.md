@@ -4,7 +4,7 @@ Console mode for Windows PCs. Marquee finds every game, ROM, emulator and launch
 
 ![The store](docs/store.jpg)
 
-> **Early release (0.3).** It has been used on one PC, with simulated controllers. See [what hasn't been tested](#not-tested-yet).
+> **Early release (0.4).** It has been used on one PC, with simulated controllers. See [what hasn't been tested](#not-tested-yet).
 
 ## What it does
 
@@ -19,6 +19,8 @@ Console mode for Windows PCs. Marquee finds every game, ROM, emulator and launch
 - **Steam Input for every game.** Steam games already have it. One hidden Steam shortcut extends it to emulators and everything else (optional, in Settings).
 - **Emulators that set themselves up.** Install RetroArch or PCSX2 from the store and Marquee handles cores, BIOS placement, folders and controls. Save, load, fast forward or restart from the quick menu, and pick up where you left off next time. [How emulators work here](docs/EMULATORS.md).
 - **A store for open source.** Install recompiled console games, emulators and open source games straight from their GitHub releases, or search GitHub for more.
+- **A library you can shape.** Descriptions, scores, statuses, lists, notes, saved filters, statistics, and a random pick when you can't decide. Games you own but haven't installed show up too. [Compared with Playnite](docs/PLAYNITE.md).
+- **Yours to change.** Themes, text and cover size, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md). In English, Spanish, German, French and Brazilian Portuguese.
 - **A browser and a file manager**, both built for the couch.
 
 Marquee doesn't include or download games you need to own. Ports that need original game files say so.
@@ -54,7 +56,7 @@ Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off
 - **Other programs and the home button.** If holding it opens something in Windows as well, press Home and Menu together for the quick menu instead. If Steam is running, it may also react to the button. Turn off "Guide button focuses Steam" in Steam's controller settings.
 - **Steam Controllers** are read directly, so they work here while Steam is open. If buttons register twice, turn that off in Settings, or disable Steam's desktop layout for the controller.
 - **Store installs run with your permissions.** Items in the built-in list were chosen by hand; anything else shows a warning first. Downloads are checked against the checksum GitHub publishes, when there is one.
-- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Settings can turn both off. The store talks to GitHub. RetroArch and its cores come from libretro's server. There's no telemetry.
+- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam and Wikipedia, which see the names of your games. Settings can turn this off. Marquee asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub. RetroArch and its cores come from libretro's server. There's no telemetry.
 - **Nintendo Switch.** Marquee can start a Switch emulator you already have. If you have more than one, it asks which to use. It doesn't install, link to, configure or recommend one, and doesn't touch keys or firmware. [Why](docs/EMULATORS.md#nintendo-switch).
 
 ### Not tested yet
@@ -64,6 +66,8 @@ Hold **Home** and press LB/RB to switch windows, X to turn the pointer on or off
 - Controller setup together with Steam Input.
 - Built-in RetroArch on every system. NES, SNES, N64, GameCube, Game Boy Advance, DS and Genesis games have been started with it.
 - Multiple monitors, HDR switching, Windows 10.
+- Signing in for the full Steam list, and games from Amazon, itch.io, Humble and Rockstar. These were written against sample files, not real accounts.
+- Translations. No native speaker has checked them.
 
 ## Build
 
@@ -79,6 +83,7 @@ If the build complains about missing files, move the checkout to a shorter path.
 
 - `src/Marquee`: the Windows side in C#. Window manager, controller input, library scanner, launching, store, browser.
 - `ui`: the interface in TypeScript and Preact, shown in WebView2.
+- `ui/src/words.txt`: translations. [How to add one](docs/ADDONS.md#translations).
 - `data`: systems, emulators, known programs and the store catalog. To add a store item, edit `data/catalog.json` and run `python tools/check_catalog.py`.
 
 `Marquee.exe --scan-report report.json` writes what the scanner found, which helps in bug reports. Look it over before sharing: it contains file paths.

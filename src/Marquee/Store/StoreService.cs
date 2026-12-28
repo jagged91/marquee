@@ -80,7 +80,7 @@ internal sealed class StoreService
         var r = await Api("search/repositories?per_page=30&q=" + Uri.EscapeDataString(q + " in:name,description,topics archived:false"), TimeSpan.FromHours(1));
         return r.GetProperty("items").EnumerateArray().Where(Allowed).Select(Shape).ToList();
     }
-    static readonly Dictionary<string, string> Shelves = new() { ["recomp"] = "topic:recompilation stars:>40", ["decomp"] = "topic:decompilation topic:game stars:>60", ["emulators"] = "topic:emulator topic:windows stars:>200", ["opengames"] = "topic:open-source-game stars:>150", ["engines"] = "topic:game-engine-recreation stars:>50" };
+    static readonly Dictionary<string, string> Shelves = new() { ["addons"] = "topic:marquee-addon", ["recomp"] = "topic:recompilation stars:>40", ["decomp"] = "topic:decompilation topic:game stars:>60", ["emulators"] = "topic:emulator topic:windows stars:>200", ["opengames"] = "topic:open-source-game stars:>150", ["engines"] = "topic:game-engine-recreation stars:>50" };
     public async Task<object> Shelf(string id) => (await Api("search/repositories?sort=stars&per_page=30&q=" + Uri.EscapeDataString(Shelves[id] + " archived:false"), TimeSpan.FromHours(24))).GetProperty("items").EnumerateArray().Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Where(Allowed).Select(Shape).ToList();
     static string? About(JsonElement r) => r.TryGetProperty("description", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     static bool Allowed(JsonElement r) => !Policy.Blocks(r.GetProperty("full_name").GetString()!, About(r));
@@ -139,6 +139,30 @@ internal sealed class StoreService
         if (Policy.HandsOff(system) || lib.Systems.FirstOrDefault(s => s.Id == system) is not { } def) return null;
         var fits = Catalog.Where(c => c.Kind == "emulator" && (c.Systems?.Contains(system) == true || c.Id == "retroarch" && def.Cores.Count > 0)).ToList();
         return fits.OrderBy(c => Emulation.Backends.Supported.Contains(c.Id) && c.Systems?.Contains(system) == true ? 0 : 1).ThenBy(c => c.Id == "retroarch" ? 0 : 1).ThenBy(c => def.Emulators.IndexOf(c.Id) is >= 0 and var i ? i : 99).FirstOrDefault();
+    }
+
+    public const string Home = "jagged91/marquee";
+    /// <summary>A newer version of Marquee itself, if there is one.</summary>
+    public async Task<Release?> Newer() => await Latest(Home) is { } r && System.Version.TryParse(r.Tag.TrimStart('v'), out var v) && v > new System.Version(typeof(StoreService).Assembly.GetName().Version!.ToString(3)) ? r : null;
+    /// <summary>Downloads and unpacks the new version, ready to take this one's place. It has to match GitHub's checksum.</summary>
+    public async Task<string> FetchUpdate(Release r)
+    {
+        var a = Choose(r.Assets, @"win-x64\.zip$") ?? throw new IOException("That version has no Windows download."); if (a.Digest is null) throw new IOException("GitHub didn't publish a checksum for that version, so it wasn't downloaded.");
+        var job = new Job { Repo = Home, Name = "Marquee " + r.Tag, Stage = "downloading" }; jobs[Home] = job; var root = Path.Combine(Paths.Cache, "update"); var to = Path.Combine(root, "new"); if (Directory.Exists(to)) Directory.Delete(to, true); Directory.CreateDirectory(to);
+        try { var f = Path.Combine(root, "marquee.zip"); await Download(a, f, job, default); job.Stage = "unpacking"; JobChanged?.Invoke(job); await Task.Run(() => Extract(f, to, default)); File.Delete(f); }
+        finally { jobs.TryRemove(Home, out _); JobChanged?.Invoke(new Job { Repo = Home, Name = job.Name, Stage = "done", Error = "Cancelled" }); }
+        return File.Exists(Path.Combine(to, "Marquee.exe")) ? to : throw new IOException("The download doesn't look like Marquee.");
+    }
+    public async Task<AddOn> FetchAddOn(string text, AddOns addons)
+    {
+        var repo = ParseRepo(text) ?? throw new IOException("That isn't a GitHub project address."); Policy.Check(repo, null); var info = await Api("repos/" + repo, TimeSpan.FromHours(6)); Policy.Check(repo, About(info));
+        var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); var to = Path.Combine(tmp, "files"); Directory.CreateDirectory(to);
+        try
+        {
+            var rel = await Latest(repo); var a = rel?.Assets.FirstOrDefault(x => x.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ?? new Asset("source.zip", $"https://api.github.com/repos/{repo}/zipball" + (rel is null ? "" : "/" + Uri.EscapeDataString(rel.Tag)), 0, null);
+            var f = Path.Combine(tmp, "addon.zip"); await Download(a, f, new Job { Repo = repo, Name = repo }, default); Extract(f, to, default); return addons.Put(repo, to);
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
     }
 
     // ---------- installing ----------

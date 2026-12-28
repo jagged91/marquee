@@ -27,7 +27,15 @@ internal sealed class ShellWindow : Window
         SourceInitialized += (_, _) => { Handle = new WindowInteropHelper(this).Handle; Cover(); };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(Cover);
     }
-    void Cover() { var m = Win32.MonitorRect(Handle); Win32.SetWindowPos(Handle, 0, m.L, m.T, m.W, m.H, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE); }
+    /// <summary>For one-time use when the player asks to import their account. Never stored.</summary>
+    public async Task<string> Cookies(string url) => string.Join("; ", (await Dispatcher.InvokeAsync(() => view.CoreWebView2.CookieManager.GetCookiesAsync(url)).Task.Unwrap()).Select(c => c.Name + "=" + c.Value));
+    public Func<string?> Screen = () => null;
+    public void Cover()
+    {
+        var m = Win32.MonitorRect(Handle); if (Screen() is { Length: > 0 } want && Win32.MonitorNamed(want) is { } r) m = r; Win32.SetWindowPos(Handle, 0, m.L, m.T, m.W, m.H, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+    }
+    /// <summary>The player's music folder, readable by our page only.</summary>
+    public void Music(string? dir) { if (view.CoreWebView2 is not { } c) return; if (dir != null && Directory.Exists(dir)) c.SetVirtualHostNameToFolderMapping("music.marquee", dir, CoreWebView2HostResourceAccessKind.DenyCors); else c.ClearVirtualHostNameToFolderMapping("music.marquee"); }
 
     public async Task Load(int debugPort)
     {
@@ -37,6 +45,7 @@ internal sealed class ShellWindow : Window
         s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.IsZoomControlEnabled = s.AreBrowserAcceleratorKeysEnabled = s.IsSwipeNavigationEnabled = false; s.AreDevToolsEnabled = debugPort > 0; s.IsBuiltInErrorPageEnabled = false;
         Directory.CreateDirectory(Paths.Art);
         c.SetVirtualHostNameToFolderMapping("app.marquee", Path.Combine(Paths.App, "ui"), CoreWebView2HostResourceAccessKind.DenyCors);
+        Directory.CreateDirectory(Library.AddOns.Root); c.SetVirtualHostNameToFolderMapping("addons.marquee", Library.AddOns.Root, CoreWebView2HostResourceAccessKind.DenyCors);
         c.SetVirtualHostNameToFolderMapping("art.marquee", Paths.Art, CoreWebView2HostResourceAccessKind.DenyCors);
         // The bridge can launch programs, so nothing but our own page may ever load here or talk to it.
         c.NavigationStarting += (_, a) => { if (!a.Uri.StartsWith(Origin + "/", StringComparison.OrdinalIgnoreCase)) a.Cancel = true; };
