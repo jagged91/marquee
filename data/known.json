@@ -1,0 +1,20 @@
+{
+  "launchers": {
+    "^steam\\.exe$": "Steam", "^epicgameslauncher\\.exe$": "Epic Games Launcher", "^galaxyclient\\.exe$": "GOG Galaxy",
+    "^ea(desktop|launcher)\\.exe$": "EA app", "^origin\\.exe$": "Origin", "^(ubisoftconnect|upc|uplay)\\.exe$": "Ubisoft Connect",
+    "^battle\\.net( launcher)?\\.exe$": "Battle.net", "^playnite\\.(desktopapp|fullscreenapp)\\.exe$": "Playnite", "^launchbox\\.exe$": "LaunchBox",
+    "^heroic\\.exe$": "Heroic Games Launcher", "^itch\\.exe$": "itch.io", "^prismlauncher\\.exe$": "Prism Launcher", "^recomplauncher\\.exe$": "RecompLauncher",
+    "^americas ?launcher.*\\.exe$": "Americas Launcher", "^amazon games\\.exe$": "Amazon Games", "^rockstargameslauncher\\.exe$|^launcherpatcher\\.exe$": "Rockstar Games Launcher",
+    "^minecraft ?launcher\\.exe$": "Minecraft Launcher", "^curseforge.*\\.exe$": "CurseForge", "^steam rom manager\\.exe$": "Steam ROM Manager", "^emudeck\\.exe$": "EmuDeck",
+    "^es-de\\.exe$|^emulationstation\\.exe$": "EmulationStation DE", "^pegasus-fe\\.exe$": "Pegasus", "^riotclientservices\\.exe$": "Riot Client", "^sms-launcher.*\\.exe$": "SMS Launcher"
+  },
+  "ports": {
+    "^soh\\.exe$": "Ship of Harkinian", "^2ship\\.exe$": "2 Ship 2 Harkinian", "^starship\\.exe$": "Starship", "^(spaghettify|spaghettikart)\\.exe$": "SpaghettiKart",
+    "^ghostship\\.exe$": "Ghostship", "^sm64coopdx\\.exe$": "SM64 Coop Deluxe", "^sm64(\\.us\\.f3dex2e|plus.*|ex.*|\\.us)?\\.exe$": "Super Mario 64", "^zelda64recompiled\\.exe$": "Zelda 64: Recompiled",
+    "^unleashedrecomp\\.exe$": "Unleashed Recompiled", "^marathonrecomp\\.exe$": "Marathon Recompiled", "^(gk|jak-project|opengoal-launcher)\\.exe$": "OpenGOAL", "^pd(\\.x86_64)?\\.exe$": "Perfect Dark",
+    "^devilutionx\\.exe$": "DevilutionX", "^openrct2\\.exe$": "OpenRCT2", "^openttd\\.exe$": "OpenTTD", "^gzdoom\\.exe$": "GZDoom", "^uzdoom\\.exe$": "UZDoom", "^chocolate-doom\\.exe$": "Chocolate Doom",
+    "^dsda-doom\\.exe$": "DSDA-Doom", "^dkr-r\\.exe$": "Diddy Kong Racing: Recompiled", "^banjorecompiled\\.exe$": "Banjo: Recompiled", "^openmw\\.exe$": "OpenMW", "^rerevengeance\\.exe$": "Re:Revengeance",
+    "^openloco\\.exe$": "OpenLoco", "^ironwail\\.exe$": "Ironwail", "^yquake2\\.exe$": "Yamagi Quake II", "^dhewm3\\.exe$": "dhewm3", "^ioquake3(\\.x86_64)?\\.exe$": "ioquake3", "^(sonic2013|rsdkv[45]u?)\\.exe$": "RSDK Decompilation",
+    "^dusklight\\.exe$": "Dusklight", "^openjk.*\\.exe$": "OpenJK", "^reone\\.exe$": "reone", "^vcmi(_launcher)?\\.exe$": "VCMI", "^augustus\\.exe$": "Augustus", "^corsixth\\.exe$": "CorsixTH", "^openra.*\\.exe$": "OpenRA"
+  }
+}

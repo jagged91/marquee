@@ -1,0 +1,132 @@
+import type { ComponentChildren } from "preact";
+import { createPortal } from "preact/compat";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { focus, focusFirst, pushHandler, type Button } from "./nav";
+import { sfx } from "./sfx";
+import { art, family, hero, launch, letter, playable, sysById, want, type Entry } from "./state";
+
+const LABEL: Record<string, Record<string, string>> = {
+  xbox: { a: "A", b: "B", x: "X", y: "Y", lb: "LB", rb: "RB", lt: "LT", rt: "RT", menu: "☰", view: "⧉" },
+  playstation: { a: "✕", b: "○", x: "□", y: "△", lb: "L1", rb: "R1", lt: "L2", rt: "R2", menu: "☰", view: "Create" },
+  nintendo: { a: "B", b: "A", x: "Y", y: "X", lb: "L", rb: "R", lt: "ZL", rt: "ZR", menu: "+", view: "−" },
+};
+export const Glyph = ({ b }: { b: string }) => <span class={`glyph ${b.length > 1 ? "pill" : ""}`} data-pad={family.value} data-b={b}>{LABEL[family.value][b]}</span>;
+export type HintSpec = [string, string][];
+export const Hints = ({ items }: { items: HintSpec }) => <footer class="hints">{items.map(([b, t]) => <span key={b}>{b.split("+").map((x) => <Glyph key={x} b={x} />)}{t}</span>)}</footer>;
+
+export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: unknown[] = []) {
+  const ref = useRef(h); ref.current = h;
+  useEffect(() => pushHandler((b, r) => ref.current(b, r)), deps);
+}
+
+const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", battlenet: "Battle.net", xbox: "Xbox", github: "Store", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
+export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? "PC port" : SOURCE[e.source] ?? "PC");
+export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toFixed(1).replace(/\.0$/, "") : Math.round(m / 60)} hours played`; }
+export function ago(iso?: string) {
+  if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 86400000;
+  return d < 1 && new Date(iso).getDate() === new Date().getDate() ? "Played today" : d < 2 ? "Played yesterday" : d < 14 ? `Played ${Math.floor(d)} days ago` : `Last played ${new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: d > 300 ? "numeric" : undefined })}`;
+}
+
+function hue(s: string) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
+export function tint(e: Entry) { const c = e.system && sysById.value.get(e.system)?.color; return c ? c : `hsl(${hue(e.name)} 34% 34%)`; }
+
+/** Box art, or a printed-looking stand-in when there isn't any. */
+export function Cover({ e }: { e: Entry }) {
+  useEffect(() => want(e), [e.id]);
+  const [bad, setBad] = useState(false);
+  if (e.cover && !bad) return <img class={e.kind === "rom" ? "box" : ""} src={art(e.cover)} alt="" loading="lazy" onError={() => setBad(true)} />;
+  return (
+    <div class="stand-in" style={{ "--tint": tint(e) }}>
+      {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : e.system ? <span class="sys">{sysById.value.get(e.system)?.short}</span> : null}
+      <strong data-long={e.name.length > 22 ? "" : undefined}>{e.name}</strong>
+    </div>
+  );
+}
+
+export function Card({ e, onOptions, wide, auto, style, i, onPlay }: { e: Entry; onOptions?: (e: Entry) => void; wide?: boolean; auto?: boolean; style?: any; i?: number; onPlay?: (e: Entry) => void }) {
+  const tile = !playable(e);
+  return (
+    <button class={`card ${tile ? "tile" : ""} ${wide ? "wide" : ""}`} data-f data-id={e.id} data-i={i} data-auto={auto ? "" : undefined} style={style}
+      onFocus={() => { hero.value = e; }} onClick={() => (onPlay ?? launch)(e)} onContextMenu={(ev) => { ev.preventDefault(); onOptions?.(e); }} aria-label={e.name}>
+      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em>{e.name}</em></> : <Cover e={e} />}{e.fav && <i class="fav">♥</i>}</span>
+      <span class="name">{e.name}</span>
+    </button>
+  );
+}
+function AppFace({ e }: { e: Entry }) {
+  useEffect(() => want(e), [e.id]);
+  return e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : <span class="initial" style={{ "--tint": tint(e) }}>{e.name[0]}</span>;
+}
+
+export function Row({ title, children, note }: { title: string; children: ComponentChildren; note?: string }) {
+  return <section class="row" data-block><h2>{title}{note && <small>{note}</small>}</h2><div class="track" data-row data-scroll="x">{children}<span class="end" /></div></section>;
+}
+
+/** Windowed grid: thousands of games, only the visible rows in the DOM. */
+export function Grid({ items, onOptions, kind = "poster", onPlay }: { items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "tile"; onPlay?: (e: Entry) => void }) {
+  const box = useRef<HTMLDivElement>(null); const [m, setM] = useState({ cols: 6, w: 0, h: 0, top: 0, view: 0, gap: 0 }); const wantFocus = useRef(-1);
+  const scroller = () => box.current?.closest<HTMLElement>("[data-scroll=y]");
+  useLayoutEffect(() => {
+    const el = box.current!, sc = scroller()!;
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "square" ? 12.5 : 11.5);
+      const cols = Math.max(2, Math.floor((el.clientWidth + gap) / (ideal + gap))), w = (el.clientWidth - gap * (cols - 1)) / cols;
+      setM((o) => { const n = { cols, w, h: w * (kind === "poster" ? 1.5 : 1) + rem * 2.9 + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
+    };
+    measure(); sc.addEventListener("scroll", measure, { passive: true }); const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => { sc.removeEventListener("scroll", measure); ro.disconnect(); };
+  }, [kind]);
+  useLayoutEffect(() => { if (wantFocus.current >= 0) { const el = box.current?.querySelector<HTMLElement>(`[data-i="${wantFocus.current}"]`); if (el) { wantFocus.current = -1; focus(el, true); } } });
+
+  usePad((b) => {
+    if (b !== "lt" && b !== "rt") return false;
+    const at = Number((document.activeElement as HTMLElement)?.dataset?.i ?? 0); if (!items.length) return true;
+    const here = letter(items[at] ?? items[0]); let to = at;
+    if (b === "rt") { while (to < items.length - 1 && letter(items[to]) === here) to++; }
+    else { while (to > 0 && letter(items[to]) === here) to--; const l = letter(items[to]); while (to > 0 && letter(items[to - 1]) === l) to--; }
+    sfx.tab(); wantFocus.current = to; const sc = scroller()!; sc.scrollTo({ top: box.current!.offsetTop - sc.offsetTop + Math.floor(to / m.cols) * m.h - sc.clientHeight * 0.25, behavior: "instant" }); setM((o) => ({ ...o, top: o.top + 0.01 }));
+    return true;
+  }, [items, m.cols, m.h]);
+
+  const first = Math.max(0, Math.floor(m.top / m.h) - 2) * m.cols, last = m.h ? Math.min(items.length, (Math.ceil((m.top + m.view) / m.h) + 2) * m.cols) : 0;
+  return (
+    <div class={`grid ${kind}`} ref={box} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
+      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} auto={i === 0} style={{ position: "absolute", width: m.w + "px", height: m.h - m.gap * 0.6 + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
+    </div>
+  );
+}
+
+/** A layer that takes over the controller until closed. */
+export function Sheet({ children, onClose, side, label, hints }: { children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { if (back?.isConnected) focus(back, true); else focusFirst(); }, 0); }; }, []);
+  usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } return !["up", "down", "left", "right", "a"].includes(b); });
+  // Rendered outside the page so scrolling and page transitions never clip it.
+  return createPortal(<div class={`scrim ${side ? "side" : ""}`} data-layer ref={ref} onClick={(e) => e.target === ref.current && onClose()} role="dialog" aria-label={label}><div class="sheet"><div class="sheet-body" data-scroll="y">{children}</div><Hints items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
+}
+
+export function Item({ title, note, value, onClick, danger, auto, disabled }: { title: ComponentChildren; note?: ComponentChildren; value?: ComponentChildren; onClick: () => void; danger?: boolean; auto?: boolean; disabled?: boolean }) {
+  return <button class={`item ${danger ? "danger" : ""}`} data-f data-auto={auto ? "" : undefined} disabled={disabled} onClick={onClick}><span><b>{title}</b>{note && <small>{note}</small>}</span>{value !== undefined && <span class="value">{value}</span>}</button>;
+}
+export const Toggle = ({ title, note, on, set }: { title: string; note?: string; on: boolean; set: (v: boolean) => void }) => <Item title={title} note={note} value={<i class={`switch ${on ? "on" : ""}`}><span class="sr">{on ? "On" : "Off"}</span></i>} onClick={() => set(!on)} />;
+
+/** Left and right change the value without opening anything. */
+export function Stepper({ title, note, value, text, min, max, step, set }: { title: string; note?: string; value: number; text: string; min: number; max: number; step: number; set: (v: number) => void }) {
+  const ref = useRef<HTMLButtonElement>(null); const go = (d: number) => { const v = Math.min(max, Math.max(min, Math.round((value + d * step) * 100) / 100)); if (v !== value) { sfx.move(); set(v); } };
+  usePad((b) => { if (document.activeElement !== ref.current || (b !== "left" && b !== "right")) return false; go(b === "right" ? 1 : -1); return true; }, []);
+  return <button class="item" data-f ref={ref} onClick={() => go(value >= max ? -(max - min) / step : 1)}><span><b>{title}</b>{note && <small>{note}</small>}</span><span class="value stepper"><i class="meter"><u style={{ width: ((value - min) / (max - min)) * 100 + "%" }} /></i>{text}</span></button>;
+}
+export function Pick<T extends string>({ title, note, value, options, set }: { title: string; note?: string; value: T; options: [T, string][]; set: (v: T) => void }) {
+  const [open, setOpen] = useState(false);
+  return <><Item title={title} note={note} value={options.find((o) => o[0] === value)?.[1] ?? "Automatic"} onClick={() => setOpen(true)} />
+    {open && <Sheet label={title} onClose={() => setOpen(false)}><h1>{title}</h1>{options.map(([v, t]) => <Item key={v} title={t} auto={v === value} value={v === value ? "✓" : undefined} onClick={() => { set(v); setOpen(false); }} />)}</Sheet>}</>;
+}
+export function Field({ value, set, placeholder, onEnter, auto }: { value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
+  return <input class="field" type="text" data-f data-auto={auto ? "" : undefined} value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(e) => set(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }} />;
+}
+export function Ask({ title, body, yes, onYes, onClose, danger }: { title: string; body: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
+  return <Sheet label={title} onClose={onClose}><h1>{title}</h1><p class="lead">{body}</p><Item title="Keep things as they are" auto onClick={onClose} /><Item title={yes} danger={danger} onClick={() => { onClose(); onYes(); }} /></Sheet>;
+}
+export const Bulbs = () => <span class="bulbs" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: i * 0.12 + "s" }} />)}</span>;
+export const Empty = ({ title, body, children }: { title: string; body: string; children?: ComponentChildren }) => <div class="empty"><h1>{title}</h1><p>{body}</p>{children}</div>;
+export const size = (n: number) => (n > 1e12 ? (n / 1e12).toFixed(1) + " TB" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(n > 1e7 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");

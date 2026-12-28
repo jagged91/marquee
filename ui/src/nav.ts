@@ -1,0 +1,103 @@
+import { call, on } from "./bridge";
+import { sfx } from "./sfx";
+
+/**
+ * Focus engine. Everything selectable has data-f. The topmost [data-layer] owns input.
+ * Inside a [data-row], left/right stay in the row, and coming back to a row lands where you left it.
+ */
+export type Button = "up" | "down" | "left" | "right" | "a" | "b" | "x" | "y" | "lb" | "rb" | "lt" | "rt" | "view" | "menu" | "l3" | "r3";
+type Handler = (b: Button, repeat: boolean) => boolean | void;
+const handlers: Handler[] = [];
+const rowMemory = new WeakMap<Element, HTMLElement>();
+const layerMemory = new WeakMap<Element, HTMLElement>();
+
+export function pushHandler(h: Handler) { handlers.push(h); return () => { const i = handlers.indexOf(h); if (i >= 0) handlers.splice(i, 1); }; }
+
+export const layer = (): HTMLElement => { const l = document.querySelectorAll<HTMLElement>("[data-layer]"); return l[l.length - 1] ?? document.body; };
+const visible = (e: HTMLElement) => e.offsetParent !== null && !e.hasAttribute("disabled");
+const all = (root: Element) => [...root.querySelectorAll<HTMLElement>("[data-f]")].filter(visible);
+export const current = (): HTMLElement | null => { const a = document.activeElement as HTMLElement | null; return a?.hasAttribute?.("data-f") && layer().contains(a) ? a : null; };
+
+export function focus(el: HTMLElement | null | undefined, instant = false) {
+  if (!el) return false;
+  el.focus({ preventScroll: true });
+  const row = el.closest("[data-row]"); if (row) rowMemory.set(row, el);
+  const l = el.closest("[data-layer]"); if (l) layerMemory.set(l, el);
+  reveal(el, instant);
+  return true;
+}
+
+/** Keeps the focused item comfortably inside its scrollers instead of glued to the edge. */
+function reveal(el: HTMLElement, instant: boolean) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const axis = p.dataset.scroll; if (!axis) continue;
+    const c = p.getBoundingClientRect(), r = el.getBoundingClientRect(), behavior = instant ? "instant" : "smooth";
+    if (axis === "x") {
+      const pad = c.width * 0.18; let d = 0;
+      if (r.left < c.left + pad) d = r.left - c.left - pad; else if (r.right > c.right - pad) d = r.right - c.right + pad;
+      if (d) p.scrollTo({ left: p.scrollLeft + d, behavior });
+    } else {
+      const block = el.closest<HTMLElement>("[data-block]") ?? el, b = block.getBoundingClientRect(), pad = c.height * 0.2; let d = 0;
+      if (b.height > c.height - pad) d = r.top - c.top - pad;
+      else if (b.top < c.top + pad * 0.6) d = b.top - c.top - pad * 0.6; else if (b.bottom > c.bottom - pad * 0.7) d = b.bottom - c.bottom + pad * 0.7;
+      if (d) p.scrollTo({ top: p.scrollTop + d, behavior });
+    }
+  }
+}
+
+export function focusFirst(root: Element = layer(), prefer?: string) {
+  const mem = layerMemory.get(root);
+  const pick = (prefer && root.querySelector<HTMLElement>(prefer)) || (mem?.isConnected && visible(mem) ? mem : null) || root.querySelector<HTMLElement>("[data-f][data-auto]") || all(root)[0];
+  return focus(pick, true);
+}
+
+export function move(dir: "up" | "down" | "left" | "right"): boolean {
+  const from = current(); if (!from) return focusFirst();
+  const row = from.closest<HTMLElement>("[data-row]"), a = from.getBoundingClientRect();
+  const horizontal = dir === "left" || dir === "right";
+  const pool = all(horizontal && row ? row : layer()).filter((e) => e !== from && (horizontal || !row || !row.contains(e)));
+  let best: HTMLElement | null = null, score = Infinity;
+  for (const e of pool) {
+    const b = e.getBoundingClientRect(); let main: number, off: number;
+    if (horizontal) {
+      main = dir === "right" ? b.left + b.width / 2 - (a.left + a.width / 2) : a.left + a.width / 2 - (b.left + b.width / 2);
+      off = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
+      if (main < 4 || (off > 0 && !row)) continue;
+    } else {
+      main = dir === "down" ? b.top - a.bottom : a.top - b.bottom;
+      if (main < -Math.min(a.height, b.height) * 0.5) continue;
+      main = Math.max(0, main);
+      off = Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)) + Math.abs(b.left + b.width / 2 - a.left - a.width / 2) * 0.12;
+    }
+    const s = main + off * (horizontal ? 3 : 0.9);
+    if (s < score) { score = s; best = e; }
+  }
+  if (!best) return false;
+  if (!horizontal) { const r = best.closest<HTMLElement>("[data-row]"), m = r && r !== row ? rowMemory.get(r) : null; if (m?.isConnected && visible(m)) best = m; }
+  return focus(best);
+}
+
+const isText = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type === "text";
+
+export function press(b: Button, repeat = false) {
+  for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i](b, repeat)) return;
+  switch (b) {
+    case "up": case "down": case "left": case "right": move(b) ? sfx.move() : !repeat && sfx.edge(); break;
+    case "a": { const c = current(); if (!c) { focusFirst(); break; } if (isText(c)) call("keyboard", { open: true }); else { sfx.select(); c.click(); } break; }
+  }
+}
+
+on("pad", (d: { b: Button; rep: boolean }) => { document.body.classList.remove("mouse"); press(d.b, d.rep); });
+
+// A keyboard works too: same buttons, same handlers.
+const keys: Record<string, Button> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", Escape: "b", Backspace: "b", PageUp: "lb", PageDown: "rb", Home: "lt", End: "rt", F1: "menu", F2: "x", F3: "y" };
+window.addEventListener("keydown", (e) => {
+  const b = keys[e.key], text = isText(document.activeElement);
+  if (!b) return;
+  if (text && (e.key === "Backspace" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")) return;
+  if (text && e.key === "Enter") return; // the field's own submit
+  e.preventDefault(); document.body.classList.remove("mouse"); press(b, e.repeat);
+});
+window.addEventListener("mousemove", (e) => { if (e.movementX || e.movementY) document.body.classList.add("mouse"); });
+// Re-rendering can drop the focused element; put focus somewhere sensible rather than losing the player.
+new MutationObserver(() => { if (!current() && !document.body.classList.contains("mouse")) requestAnimationFrame(() => { if (!current()) focusFirst(); }); }).observe(document.body, { childList: true, subtree: true });

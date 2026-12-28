@@ -1,0 +1,115 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Marquee.Core;
+
+internal static class Json
+{
+    public static readonly JsonSerializerOptions Opt = new(JsonSerializerDefaults.Web)
+    { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+    static readonly JsonSerializerOptions Pretty = new(Opt) { WriteIndented = true };
+    public static string Write(object? o) => JsonSerializer.Serialize(o, Opt);
+    public static T? Read<T>(string s) => JsonSerializer.Deserialize<T>(s, Opt);
+    public static T? Load<T>(string path)
+    {
+        foreach (var p in new[] { path, path + ".bak" })
+            try { if (File.Exists(p)) return Read<T>(File.ReadAllText(p)); }
+            catch (Exception e) { Log.Warn($"Could not read {p}: {e.Message}"); }
+        return default;
+    }
+    /// <summary>Writes beside the target then swaps, keeping the previous file as .bak, so a crash can't leave half a library.</summary>
+    public static void Save(string path, object o, bool pretty = false)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(o, pretty ? Pretty : Opt));
+        if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path);
+    }
+}
+
+internal static class Paths
+{
+    public static string Data { get; private set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Marquee");
+    public static string App => AppContext.BaseDirectory;
+    public static string Art => Path.Combine(Data, "art");
+    public static string Cache => Path.Combine(Data, "cache");
+    public static string Bundled(string name) => Path.Combine(App, "data", name);
+    public static void Use(string dir) => Data = Path.GetFullPath(dir);
+}
+
+internal static class Log
+{
+    static readonly BlockingCollection<string> Q = [];
+    static Log()
+    {
+        new Thread(() =>
+        {
+            foreach (var l in Q.GetConsumingEnumerable())
+                try
+                {
+                    var f = Path.Combine(Paths.Data, "marquee.log");
+                    Directory.CreateDirectory(Paths.Data);
+                    if (new FileInfo(f) is { Exists: true, Length: > 2_000_000 }) File.Move(f, f + ".old", true);
+                    File.AppendAllText(f, l + "\n");
+                }
+                catch { }
+        })
+        { IsBackground = true, Name = "log" }.Start();
+    }
+    static void W(string lv, string m) => Q.Add($"{DateTime.Now:MM-dd HH:mm:ss.fff} {lv} {m}");
+    public static void Info(string m) => W("INFO", m);
+    public static void Warn(string m) => W("WARN", m);
+    public static void Error(string m, Exception? e = null) => W("FAIL", m + (e is null ? "" : " " + e));
+}
+
+internal static class Net
+{
+    public static readonly HttpClient Http = Make();
+    static HttpClient Make()
+    {
+        var h = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10), ConnectTimeout = TimeSpan.FromSeconds(15) }) { Timeout = TimeSpan.FromSeconds(100) };
+        h.DefaultRequestHeaders.UserAgent.ParseAdd("Marquee/0.1");
+        return h;
+    }
+}
+
+internal static class Util
+{
+    public static string Hash(string s) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(s.ToLowerInvariant())))[..16].ToLowerInvariant();
+    public static bool Under(string path, string dir) =>
+        dir.Length > 0 && path.StartsWith(dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && (path.Length == dir.TrimEnd('\\').Length || path[dir.TrimEnd('\\').Length] == '\\');
+    public static string Norm(string p) { try { return Path.GetFullPath(p.Replace('/', '\\').Trim().Trim('"')).TrimEnd('\\'); } catch { return p; } }
+}
+
+internal sealed class Settings
+{
+    public bool ArtOnline { get; set; } = true;
+    public bool Sounds { get; set; } = true;
+    public bool BorderlessGames { get; set; } = true;
+    public bool FullscreenApps { get; set; } = true;
+    public bool ReturnHomeOnExit { get; set; } = true;
+    public bool HoldMenuForHome { get; set; } = true;
+    public bool SwapAB { get; set; }
+    public bool StartInConsole { get; set; } = true;
+    public double CursorSpeed { get; set; } = 1.0;
+    public double CursorSize { get; set; } = 1.0;
+    public string Accent { get; set; } = "amber";
+    public string BrowserHome { get; set; } = "https://duckduckgo.com/";
+    public List<string> ExtraFolders { get; set; } = [];
+    public List<string> ExcludedFolders { get; set; } = [];
+    /// <summary>System id to "emulatorId" or "retroarch:core".</summary>
+    public Dictionary<string, string> SystemEmulator { get; set; } = [];
+    public bool SteamBridge { get; set; }
+    public DateTime? LastFullScan { get; set; }
+    public bool WelcomeDone { get; set; }
+
+    static string FilePath => Path.Combine(Paths.Data, "settings.json");
+    public static Settings Load() => Json.Load<Settings>(FilePath) ?? new();
+    public void Save() => Json.Save(FilePath, this, true);
+}

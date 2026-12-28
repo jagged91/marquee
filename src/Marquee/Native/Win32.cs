@@ -1,0 +1,134 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Marquee.Native;
+
+internal static partial class Win32
+{
+    public delegate bool EnumProc(nint hwnd, nint l);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; public readonly int W => R - L; public readonly int H => B - T; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+    [StructLayout(LayoutKind.Sequential)] public struct WINDOWPLACEMENT { public int Length, Flags, ShowCmd; public POINT Min, Max; public RECT Normal; }
+    [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int Dx, Dy; public int Data; public uint Flags, Time; public nint Extra; }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort Vk, Scan; public uint Flags, Time; public nint Extra; }
+    [StructLayout(LayoutKind.Explicit)] public struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT Mouse; [FieldOffset(0)] public KEYBDINPUT Key; }
+    [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint Type; public INPUTUNION U; }
+
+    public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
+    public const long WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MAXIMIZEBOX = 0x10000, WS_MINIMIZEBOX = 0x20000, WS_SYSMENU = 0x80000, WS_POPUP = 0x80000000, WS_CHILD = 0x40000000;
+    public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_TOPMOST = 8;
+    public const int SW_HIDE = 0, SW_MAXIMIZE = 3, SW_SHOWNOACTIVATE = 4, SW_MINIMIZE = 6, SW_RESTORE = 9;
+    public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20, SWP_NOOWNERZORDER = 0x200, SWP_ASYNC = 0x4000;
+    public const uint WM_CLOSE = 0x10;
+
+    [DllImport("user32")] public static extern bool PrintWindow(nint h, nint dc, uint flags);
+    [DllImport("user32")] public static extern bool IsHungAppWindow(nint h);
+    [DllImport("user32")] public static extern bool EnumWindows(EnumProc p, nint l);
+    [DllImport("user32")] public static extern bool IsWindow(nint h);
+    [DllImport("user32")] public static extern bool IsWindowVisible(nint h);
+    [DllImport("user32")] public static extern bool IsIconic(nint h);
+    [DllImport("user32")] public static extern bool IsZoomed(nint h);
+    
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(nint h, StringBuilder s, int n);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(nint h, StringBuilder s, int n);
+    [DllImport("user32", EntryPoint = "GetWindowLongPtrW")] public static extern nint GetWindowLongPtr(nint h, int i);
+    [DllImport("user32", EntryPoint = "SetWindowLongPtrW")] public static extern nint SetWindowLongPtr(nint h, int i, nint v);
+    [DllImport("user32")] public static extern nint GetWindow(nint h, uint cmd);
+    [DllImport("user32")] public static extern nint GetForegroundWindow();
+    [DllImport("user32")] public static extern bool SetForegroundWindow(nint h);
+    [DllImport("user32")] public static extern bool BringWindowToTop(nint h);
+    [DllImport("user32")] public static extern bool ShowWindowAsync(nint h, int cmd);
+    [DllImport("user32")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int hh, uint flags);
+    [DllImport("user32")] public static extern bool GetWindowRect(nint h, out RECT r);
+    [DllImport("user32")] public static extern bool GetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [DllImport("user32")] public static extern bool SetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    [DllImport("user32")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("kernel32")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32")] public static extern bool PostMessage(nint h, uint m, nint w, nint l);
+    [DllImport("user32")] public static extern nint MonitorFromWindow(nint h, uint f);
+    [DllImport("user32")] public static extern nint MonitorFromPoint(POINT p, uint f);
+    [DllImport("user32")] public static extern bool GetMonitorInfo(nint m, ref MONITORINFO i);
+    [DllImport("user32")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
+    [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(nint h, int a, out int v, int size);
+    [DllImport("dwmapi", EntryPoint = "DwmGetWindowAttribute")] public static extern int DwmGetWindowRect(nint h, int a, out RECT v, int size);
+
+    [DllImport("kernel32", SetLastError = true)] static extern nint OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32")] static extern bool CloseHandle(nint h);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(nint h, uint f, StringBuilder s, ref int n);
+    [DllImport("advapi32")] static extern bool OpenProcessToken(nint p, uint a, out nint t);
+    [DllImport("advapi32")] static extern bool GetTokenInformation(nint t, int c, out int v, int n, out int r);
+
+    public static string Title(nint h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+    public static string ClassName(nint h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+    public static uint Pid(nint h) { GetWindowThreadProcessId(h, out var p); return p; }
+    public static bool Cloaked(nint h) => DwmGetWindowAttribute(h, 14, out var v, 4) == 0 && v != 0;
+
+    public static string? ProcessPath(uint pid)
+    {
+        var h = OpenProcess(0x1000, false, pid);
+        if (h == 0) return null;
+        try { var s = new StringBuilder(1024); var n = s.Capacity; return QueryFullProcessImageName(h, 0, s, ref n) ? s.ToString() : null; }
+        finally { CloseHandle(h); }
+    }
+
+    /// <summary>True when Windows will drop our synthetic input for this process (it runs elevated and we don't).</summary>
+    public static bool IsElevated(uint pid)
+    {
+        var h = OpenProcess(0x1000, false, pid);
+        if (h == 0) return Marshal.GetLastWin32Error() == 5;
+        try
+        {
+            if (!OpenProcessToken(h, 8, out var t)) return Marshal.GetLastWin32Error() == 5;
+            try { return GetTokenInformation(t, 20, out var v, 4, out _) && v != 0; } finally { CloseHandle(t); }
+        }
+        finally { CloseHandle(h); }
+    }
+
+    public static RECT MonitorRect(nint hwnd)
+    {
+        var mi = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        GetMonitorInfo(MonitorFromWindow(hwnd, 1), ref mi);
+        return mi.Monitor;
+    }
+
+    // ---- input ----
+    static readonly int InputSize = Marshal.SizeOf<INPUT>();
+    public static void Mouse(uint flags, int data = 0, int dx = 0, int dy = 0) =>
+        SendInput(1, [new INPUT { Type = 0, U = new() { Mouse = new() { Flags = flags, Data = data, Dx = dx, Dy = dy } } }], InputSize);
+
+    static readonly HashSet<ushort> Extended = [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0xA6, 0xA7];
+    public static void Key(ushort vk, bool down) =>
+        SendInput(1, [new INPUT { Type = 1, U = new() { Key = new() { Vk = vk, Flags = (down ? 0u : 2u) | (Extended.Contains(vk) ? 1u : 0u) } } }], InputSize);
+    public static void Tap(params ushort[] vks)
+    {
+        foreach (var v in vks) Key(v, true);
+        foreach (var v in vks.Reverse()) Key(v, false);
+    }
+    public static void TypeText(string s)
+    {
+        foreach (var c in s)
+            SendInput(2, [new INPUT { Type = 1, U = new() { Key = new() { Scan = c, Flags = 4 } } }, new INPUT { Type = 1, U = new() { Key = new() { Scan = c, Flags = 6 } } }], InputSize);
+    }
+
+    /// <summary>
+    /// Controller presses don't count as user input to Windows, so the foreground lock would normally refuse us.
+    /// Injecting an empty mouse event makes this process the last one to receive input, which lifts the lock.
+    /// </summary>
+    public static bool ForceForeground(nint h)
+    {
+        if (IsIconic(h)) ShowWindowAsync(h, SW_RESTORE);
+        if (GetForegroundWindow() == h) return true;
+        Mouse(0);
+        SetForegroundWindow(h);
+        if (GetForegroundWindow() == h) return true;
+        uint me = GetCurrentThreadId(), fg = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        var attached = fg != 0 && fg != me && AttachThreadInput(me, fg, true);
+        BringWindowToTop(h); SetForegroundWindow(h);
+        if (attached) AttachThreadInput(me, fg, false);
+        return GetForegroundWindow() == h;
+    }
+}

@@ -1,0 +1,241 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Windows;
+using Marquee.Core;
+using Marquee.Files;
+using Marquee.Input;
+using Marquee.Library;
+using Marquee.Native;
+using Marquee.Shell;
+using Marquee.Store;
+
+namespace Marquee;
+
+/// <summary>Wires the pieces together and answers calls from the UI.</summary>
+internal sealed class Host : IDisposable
+{
+    readonly Settings settings = Settings.Load(); readonly int testPort;
+    readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store;
+    readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly KeyboardOverlay keyboard = new();
+    BrowserWindow? browser; bool restored;
+
+    public Host(int port)
+    {
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); launcher = new(lib, wm, settings); art = new(lib, settings); store = new(lib, launcher, settings);
+        // With Steam running it already owns Steam Controllers; reading them a second time would double every press.
+        pads = new(!SteamBridge.SteamRunning) { SwapAB = settings.SwapAB };
+        router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
+    }
+
+    void Ui(Action a) => shell.Dispatcher.BeginInvoke(a);
+
+    public async Task Start()
+    {
+        shell.Handler = Call; shell.Show(); wm.Home = shell.Handle; wm.FindGameByExe = lib.GameByExe; cursor.Configure(settings.CursorSize);
+        await shell.Load(testPort);
+
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon }); store.JobChanged += j => shell.Emit("job", j);
+        wm.Changed += () => shell.Emit("windows", Windows());
+        wm.SessionEnded += s => Ended(s);
+        wm.SessionWindow += s => shell.Emit("started", new { id = s.Entry.Id });
+        wm.NothingLeft += GoHome;
+        wm.ElevatedWindow += w => Say("This window is running as administrator", "Windows blocks controller input to it. Restart Marquee as administrator from Settings to control windows like this.", 7);
+
+        pads.Tick += (s, dt) => { if (s.Buttons != 0) SystemControl.StayAwake(); router.Tick(s, dt); };
+        pads.DevicesChanged += () => shell.Emit("pads", pads.Connected);
+        router.UiButton += (b, rep) => shell.Emit("pad", new { b, rep }); router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b));
+        router.Home += HomeButton; router.Chord += Chord; router.CursorMoved += cursor.Track; router.ToggleKeyboard += () => Ui(ToggleKeyboard);
+        router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else cursor.Hide(); });
+        router.AppButton += b => browser is { } w && Win32.GetForegroundWindow() == w.Handle && w.Dispatcher.Invoke(() => w.Pad(b));
+        keyboard.Closed_ += () => shell.Emit("keyboard", false); keyboard.Opened += () => shell.Emit("keyboard", true);
+        Taskbar.StartGuard(); wm.Start(); pads.Start(); shell.FocusView();
+        if (testPort > 0) _ = TestPort();
+        // First run does the whole PC; after that, just the places games are known to live.
+        _ = Task.Run(async () => { await Task.Delay(1200); if (settings.WelcomeDone || settings.LastFullScan != null) await lib.Scan(false); });
+    }
+
+    // ---------- moving around ----------
+    void HomeButton()
+    {
+        if (wm.Active && Win32.GetForegroundWindow() == shell.Handle)
+        {
+            if (wm.List().FirstOrDefault(w => w.LastActive != default) is { } last) Back(last.Hwnd); else shell.Emit("home");
+        }
+        else { wm.Snapshot(); GoHome(); }
+    }
+    public void GoHome()
+    {
+        Ui(() =>
+        {
+            wm.StopWaiting(); keyboard.Dismiss(); var fromDesktop = !wm.Active; wm.Active = true; restored = false; shell.SetBusy(false);
+            Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("home", new { fromDesktop });
+        });
+    }
+    void Back(nint h) { Ui(keyboard.Dismiss); shell.Emit("leaving"); wm.Activate(h); Ui(() => shell.SetBusy(true)); }
+    void Chord(Btn b)
+    {
+        if (!wm.Active) return;
+        switch (b)
+        {
+            case Btn.LB: wm.Snapshot(); wm.Cycle(-1); break;
+            case Btn.RB: wm.Snapshot(); wm.Cycle(1); break;
+            case Btn.X:
+                if (Win32.GetForegroundWindow() == shell.Handle) break;
+                if (wm.ToggleMouse() == Mode.Mouse) Say("Pointer on", "Left stick moves, A clicks, X right-clicks, right stick scrolls, Y opens the keyboard."); else Say("Pointer off", "The controller goes straight to the game.");
+                break;
+            case Btn.Y: Ui(ToggleKeyboard); break;
+            case Btn.B: if (Win32.GetForegroundWindow() is var h && h != shell.Handle) wm.Close(h); break;
+        }
+    }
+    void ToggleKeyboard() { if (keyboard.IsOpen) keyboard.Dismiss(); else keyboard.Open(); }
+    void Say(string t, string? b = null, double s = 3.2) => Ui(() => hud.Say(t, b, s));
+
+    void Ended(Session s)
+    {
+        if (!s.Seen) { shell.Emit("failed", new { id = s.Entry.Id }); return; }
+        var secs = (long)(s.LastAlive - s.Started).TotalSeconds;
+        if (Kind.Playable(s.Entry.EffectiveKind)) lib.Update(s.Entry.Id, e => { e.PlaySeconds += secs; e.LastPlayed = DateTime.Now; });
+        shell.Emit("ended", new { id = s.Entry.Id, seconds = secs });
+        Log.Info($"session over: {s.Entry.Name} {secs}s");
+        if (settings.ReturnHomeOnExit && s.IsGame && wm.Active) GoHome();
+    }
+
+    void ToDesktop() { wm.Active = false; RestoreDesktop(); Ui(() => { keyboard.Dismiss(); cursor.Hide(); Win32.ShowWindowAsync(shell.Handle, Win32.SW_MINIMIZE); }); Say("You're on the desktop", "Press the home button to come back."); }
+    public void RestoreDesktop() { if (restored) return; restored = true; try { wm.RestoreAll(); } catch (Exception e) { Log.Error("restore", e); } }
+
+    async Task OpenBrowser(string url)
+    {
+        if (browser is null)
+        {
+            browser = new BrowserWindow(shell.Env, settings, shell); browser.Closed += (_, _) => { browser = null; GoHome(); }; browser.AddressFocused += () => { if (router.CurrentMode() == Mode.Mouse && !keyboard.IsOpen && pads.Connected.Count > 0) keyboard.Open(); };
+            browser.Show(); wm.RegisterOwn(browser.Handle);
+        }
+        Win32.ForceForeground(browser.Handle); await browser.Open(url);
+    }
+
+    // ---------- answers for the UI ----------
+    object Windows() => wm.List().Select(w => new { hwnd = w.Hwnd.ToString(), title = w.Title, exe = Path.GetFileNameWithoutExtension(w.Exe), entry = w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, shot = w.Shot is null ? null : "shots/" + w.Shot, game = w.Session?.IsGame ?? false }).ToList();
+    object Shape(Entry e)
+    {
+        var a = art.Get(e.Id);
+        return new { e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = e.Favorite, e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon };
+    }
+
+    async Task<object?> Call(string m, JsonElement p)
+    {
+        string S(string k) => p.GetProperty(k).GetString()!;
+        string? O(string k) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool F(string k) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+        string[] L(string k) => [.. p.GetProperty(k).EnumerateArray().Select(x => x.GetString()!)];
+        nint H() => nint.Parse(S("hwnd"));
+        Entry E() => lib.Get(S("id")) ?? throw new IOException("That's no longer in the library.");
+        switch (m)
+        {
+            case "boot": return new { settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color }) };
+            case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
+            case "scan": _ = lib.Scan(F("full")); return true;
+            case "scan.stop": lib.CancelScan(); return true;
+            case "art": { var ids = L("ids"); await Task.Run(() => art.Want(ids)); return true; }
+            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : 0; if (F("away")) shell.Emit("leaving"); var s = await Task.Run(() => launcher.Launch(e, v)); return new { session = s.Id }; }
+            case "launch.leave": wm.StopWaiting(); return true;
+            case "entry.details": { var e = E(); return new { path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = e.Kind == Kind.Rom ? lib.EmulatorsFor(e.System!).Select(c => new { c.Key, c.Name }) : null, chosen = e.Kind == Kind.Rom ? lib.Pick(e)?.Key : null, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo }; }
+            case "entry.set":
+                lib.Update(S("id"), e =>
+                {
+                    foreach (var f in p.EnumerateObject())
+                        switch (f.Name)
+                        {
+                            case "fav": e.Favorite = f.Value.GetBoolean(); break;
+                            case "hidden": e.Hidden = f.Value.GetBoolean(); break;
+                            case "name": e.CustomName = f.Value.GetString() is { Length: > 0 } n && n != e.Name ? n : null; break;
+                            case "kind": e.CustomKind = f.Value.GetString() == e.Kind ? null : f.Value.GetString(); break;
+                            case "input": e.Input = f.Value.GetString()!; break;
+                            case "borderless": e.Borderless = f.Value.ValueKind == JsonValueKind.Null ? null : f.Value.GetBoolean(); break;
+                            case "emulator": e.Emulator = f.Value.GetString(); break;
+                            case "args": e.ExtraArgs = f.Value.GetString(); break;
+                        }
+                }); return true;
+            case "entry.remove": lib.Remove(S("id")); return true;
+            case "system.emulators": return lib.EmulatorsFor(S("system")).Select(c => new { c.Key, c.Name });
+            case "system.emulator.set": settings.SystemEmulator[S("system")] = S("key"); settings.Save(); return true;
+
+            case "windows": return Windows();
+            case "win.show": { var h = H(); await Task.Run(() => Back(h)); return true; }
+            case "win.close": wm.Close(H()); return true;
+            case "win.kill": wm.Kill(H()); return true;
+
+            case "status": return SystemControl.Status();
+            case "volume": SystemControl.SetVolume(p.GetProperty("level").GetInt32()); return SystemControl.Status();
+            case "mute": SystemControl.SetMute(F("on")); return SystemControl.Status();
+            case "audio": return SystemControl.AudioOutputs();
+            case "audio.set": SystemControl.SetAudioOutput(S("id")); return SystemControl.AudioOutputs();
+            case "power": SystemControl.Power(S("what")); return true;
+            case "desktop": ToDesktop(); return true;
+            case "quit": RestoreDesktop(); Application.Current.Shutdown(); return true;
+            case "elevate":
+                try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = "--wait-for " + Environment.ProcessId }); } catch (System.ComponentModel.Win32Exception) { throw new IOException("Windows didn't grant permission."); }
+                RestoreDesktop(); Application.Current.Shutdown(); return true;
+            case "winsettings": { var page = S("page"); if (!System.Text.RegularExpressions.Regex.IsMatch(page, "^[a-z-]+$")) throw new IOException("Unknown settings page."); Process.Start(new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true }); return true; }
+            case "keyboard": if (F("open")) { if (pads.Connected.Count > 0 || testPort > 0) keyboard.Open(); } else keyboard.Dismiss(); return true;
+            case "rumble": pads.Rumble(0x3000, 0x5000, 60); return true;
+            case "autostart": if (p.ValueKind == JsonValueKind.Object) SystemControl.Autostart = F("on"); return SystemControl.Autostart;
+            case "steam": return new { found = Stores.SteamDir != null, running = SteamBridge.SteamRunning, installed = SteamBridge.Installed };
+            case "steam.install": if (SteamBridge.Install() is { } err) throw new IOException(err); settings.SteamBridge = true; settings.Save(); return true;
+            case "steam.close": if (Stores.SteamDir is { } sd) Process.Start(new ProcessStartInfo(Path.Combine(sd, "steam.exe"), "-shutdown") { UseShellExecute = true }); for (var i = 0; i < 40 && SteamBridge.SteamRunning; i++) await Task.Delay(500); return !SteamBridge.SteamRunning;
+            case "settings.set": SetSettings(p); return settings;
+
+            case "browser": await OpenBrowser(O("url") ?? settings.BrowserHome); return true;
+            case "store.catalog": return new { items = store.Catalog, installed = store.InstalledList, jobs = store.Jobs };
+            case "store.search": return await store.Search(S("q"));
+            case "store.shelf": return await store.Shelf(S("id"));
+            case "store.details": return await store.Details(S("repo"));
+            case "store.install": store.Install(S("repo"), O("asset")); return true;
+            case "store.cancel": store.Cancel(S("repo")); return true;
+            case "store.uninstall": store.Uninstall(S("repo")); return true;
+            case "store.updates": return await store.Updates();
+
+            case "files.places": return await Task.Run(FileService.Places);
+            case "files.list": { var d = S("path"); return await Task.Run(() => FileService.List(d)); }
+            case "files.copy": { var f = L("from"); var t = S("to"); await Task.Run(() => FileService.Copy(f, t)); return true; }
+            case "files.move": { var f = L("from"); var t = S("to"); await Task.Run(() => FileService.Move(f, t)); return true; }
+            case "files.recycle": { var f = L("paths"); await Task.Run(() => FileService.Recycle(f)); return true; }
+            case "files.rename": return FileService.Rename(S("path"), S("name"));
+            case "files.mkdir": return FileService.NewFolder(S("parent"), S("name"));
+            case "files.open": Process.Start(new ProcessStartInfo(S("path")) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(S("path")) }); return true;
+            case "files.addgame": { var f = Util.Norm(S("path")); return Shape(lib.Add(new Entry { Id = Util.Hash("exe:" + f), Name = Titles.FromFolder(Path.GetFileNameWithoutExtension(f)), Kind = O("kind") ?? Kind.Game, Source = "pc", Manual = true, InstallDir = Path.GetDirectoryName(f), Launch = new() { Target = f, Cwd = Path.GetDirectoryName(f) } })); }
+            default: throw new IOException("Unknown call " + m);
+        }
+    }
+
+    void SetSettings(JsonElement p)
+    {
+        var merged = JsonSerializer.SerializeToNode(settings, Json.Opt)!.AsObject();
+        foreach (var f in p.EnumerateObject()) if (merged.ContainsKey(f.Name) || f.Name is "lastFullScan") merged[f.Name] = JsonSerializer.SerializeToNode(f.Value);
+        var next = merged.Deserialize<Settings>(Json.Opt)!;
+        foreach (var pr in typeof(Settings).GetProperties()) if (pr.CanWrite) pr.SetValue(settings, pr.GetValue(next));
+        settings.Save(); pads.SwapAB = settings.SwapAB; cursor.Configure(settings.CursorSize);
+    }
+
+    /// <summary>Automation hook for end-to-end tests: loopback only, and only when started with --test-port. Lines look like "a 80" or "stick 0.5 0 400".</summary>
+    async Task TestPort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, testPort + 1); l.Start();
+        while (true)
+        {
+            using var c = await l.AcceptTcpClientAsync(); using var r = new StreamReader(c.GetStream());
+            while (await r.ReadLineAsync() is { } line)
+                try
+                {
+                    var t = line.Split(' '); var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    if (t[0] is "stick" or "scroll") { float x = float.Parse(t[1], inv), y = float.Parse(t[2], inv); var ms = int.Parse(t[3]); pads.Inject(t[0] == "stick" ? new(0, x, y, 0, 0, 0, 0) : new(0, 0, 0, x, y, 0, 0), ms); await Task.Delay(ms + 40); }
+                    else { Btn b = 0; foreach (var n in t[0].Split('+')) b |= Enum.Parse<Btn>(n, true); var ms = t.Length > 1 ? int.Parse(t[1]) : 70; pads.Inject(new(b, 0, 0, 0, 0, 0, 0), ms); await Task.Delay(ms + 60); }
+                }
+                catch (Exception e) { Log.Warn("test port: " + e.Message); }
+        }
+    }
+
+    public void Dispose() { RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
+}

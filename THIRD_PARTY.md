@@ -1,0 +1,41 @@
+# Third-party work
+
+Marquee's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite), used under the MIT license:
+
+```
+MIT License
+
+Copyright (c) 2020 Josef Nemec
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Libraries and fonts:
+
+| Project | License |
+| --- | --- |
+| [SDL 3](https://libsdl.org) through [ppy.SDL3-CS](https://github.com/ppy/SDL3-CS) | zlib, MIT |
+| [SharpCompress](https://github.com/adamhathcock/sharpcompress) | MIT |
+| [Microsoft WebView2 SDK](https://developer.microsoft.com/microsoft-edge/webview2/) | BSD-style |
+| [Preact](https://preactjs.com) and Signals | MIT |
+| [Big Shoulders](https://github.com/xotypeco/big_shoulders), [Instrument Sans](https://github.com/Instrument/instrument-sans) | SIL OFL 1.1 |
+
+Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam. None is included here.
+
+Steam Big Picture, Playnite, GameConsoleMode, CouchMode, RecompLauncher and AmericasLauncher were looked at for ideas. No code from them is included.

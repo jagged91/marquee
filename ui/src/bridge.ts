@@ -1,0 +1,27 @@
+/** Calls into the native host. Everything the UI can do to the PC goes through here. */
+type Msg = { id?: number; r?: unknown; e?: string; system?: string; ev?: string; d?: any };
+const host = (window as any).chrome?.webview;
+let next = 1;
+const waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
+const subs = new Map<string, Set<(d: any) => void>>();
+
+export class HostError extends Error { constructor(m: string, public system?: string) { super(m); } }
+
+host?.addEventListener("message", (e: MessageEvent<Msg>) => {
+  const m = e.data;
+  if (m.ev) { subs.get(m.ev)?.forEach((f) => f(m.d)); return; }
+  const w = waiting.get(m.id!); if (!w) return;
+  waiting.delete(m.id!);
+  m.e !== undefined ? w.no(new HostError(m.e, m.system)) : w.ok(m.r);
+});
+
+export function call<T = any>(m: string, p?: object): Promise<T> {
+  if (!host) return Promise.reject(new HostError("Marquee's native side isn't running."));
+  const id = next++;
+  return new Promise<T>((ok, no) => { waiting.set(id, { ok, no }); host.postMessage({ id, m, p }); });
+}
+export function on(ev: string, f: (d: any) => void) {
+  if (!subs.has(ev)) subs.set(ev, new Set());
+  subs.get(ev)!.add(f);
+  return () => { subs.get(ev)!.delete(f); };
+}

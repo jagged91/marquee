@@ -1,0 +1,2255 @@
+[
+ {
+  "id": "nintendo_nes",
+  "short": "NES",
+  "name": "Nintendo Entertainment System",
+  "maker": "Nintendo",
+  "year": 1983,
+  "exts": [
+   "nes",
+   "unf",
+   "unif",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "nes",
+   "famicom",
+   "fc"
+  ],
+  "db": "Nintendo - Nintendo Entertainment System",
+  "emulators": [
+   "mesen",
+   "retroarch"
+  ],
+  "cores": [
+   "mesen",
+   "nestopia",
+   "fceumm"
+  ],
+  "color": "#c8322b"
+ },
+ {
+  "id": "nintendo_famicom_disk",
+  "short": "FDS",
+  "name": "Famicom Disk System",
+  "maker": "Nintendo",
+  "year": 1986,
+  "exts": [
+   "fds",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "fds",
+   "famicomdisk"
+  ],
+  "db": "Nintendo - Family Computer Disk System",
+  "emulators": [
+   "mesen",
+   "retroarch"
+  ],
+  "cores": [
+   "mesen",
+   "nestopia"
+  ],
+  "color": "#d8a93a"
+ },
+ {
+  "id": "nintendo_super_nes",
+  "short": "SNES",
+  "name": "Super Nintendo",
+  "maker": "Nintendo",
+  "year": 1990,
+  "exts": [
+   "sfc",
+   "smc",
+   "fig",
+   "swc",
+   "bs",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "snes",
+   "sfc",
+   "superfamicom",
+   "supernintendo",
+   "snesna",
+   "sneshd",
+   "satellaview"
+  ],
+  "db": "Nintendo - Super Nintendo Entertainment System",
+  "emulators": [
+   "snes9x",
+   "retroarch",
+   "bsnes",
+   "ares"
+  ],
+  "cores": [
+   "snes9x",
+   "bsnes"
+  ],
+  "color": "#7a63b8"
+ },
+ {
+  "id": "nintendo_64",
+  "short": "N64",
+  "name": "Nintendo 64",
+  "maker": "Nintendo",
+  "year": 1996,
+  "exts": [
+   "z64",
+   "n64",
+   "v64",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "n64",
+   "nintendo64"
+  ],
+  "db": "Nintendo - Nintendo 64",
+  "emulators": [
+   "rosaliesmupengui",
+   "retroarch",
+   "project64",
+   "ares"
+  ],
+  "cores": [
+   "mupen64plus_next",
+   "parallel_n64"
+  ],
+  "color": "#2f8f4e"
+ },
+ {
+  "id": "nintendo_gamecube",
+  "short": "GameCube",
+  "name": "Nintendo GameCube",
+  "maker": "Nintendo",
+  "year": 2001,
+  "exts": [
+   "rvz",
+   "iso",
+   "gcm",
+   "gcz",
+   "ciso",
+   "wia",
+   "nkit.iso",
+   "m3u"
+  ],
+  "folders": [
+   "gc",
+   "gamecube",
+   "ngc"
+  ],
+  "db": "Nintendo - GameCube",
+  "emulators": [
+   "dolphin",
+   "retroarch"
+  ],
+  "cores": [
+   "dolphin"
+  ],
+  "color": "#6a5acd"
+ },
+ {
+  "id": "nintendo_wii",
+  "short": "Wii",
+  "name": "Nintendo Wii",
+  "maker": "Nintendo",
+  "year": 2006,
+  "exts": [
+   "rvz",
+   "wbfs",
+   "iso",
+   "wad",
+   "gcz",
+   "wia",
+   "ciso"
+  ],
+  "folders": [
+   "wii",
+   "wiiware"
+  ],
+  "db": "Nintendo - Wii",
+  "emulators": [
+   "dolphin",
+   "retroarch"
+  ],
+  "cores": [
+   "dolphin"
+  ],
+  "color": "#38a9d6"
+ },
+ {
+  "id": "nintendo_wiiu",
+  "short": "Wii U",
+  "name": "Nintendo Wii U",
+  "maker": "Nintendo",
+  "year": 2012,
+  "exts": [
+   "wua",
+   "wud",
+   "wux",
+   "rpx"
+  ],
+  "folders": [
+   "wiiu"
+  ],
+  "db": "Nintendo - Wii U",
+  "emulators": [
+   "cemu"
+  ],
+  "cores": [],
+  "color": "#1c9dc4"
+ },
+ {
+  "id": "nintendo_switch",
+  "short": "Switch",
+  "name": "Nintendo Switch",
+  "maker": "Nintendo",
+  "year": 2017,
+  "exts": [
+   "nsp",
+   "xci",
+   "nsz",
+   "xcz"
+  ],
+  "folders": [
+   "switch"
+  ],
+  "db": "Nintendo - Nintendo Switch",
+  "emulators": [
+   "eden",
+   "citron",
+   "ryujinx",
+   "sudachi",
+   "suyu",
+   "yuzu"
+  ],
+  "cores": [],
+  "color": "#e4322e"
+ },
+ {
+  "id": "nintendo_gameboy",
+  "short": "Game Boy",
+  "name": "Nintendo Game Boy",
+  "maker": "Nintendo",
+  "year": 1989,
+  "exts": [
+   "gb",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "gb",
+   "gameboy"
+  ],
+  "db": "Nintendo - Game Boy",
+  "emulators": [
+   "mgba",
+   "retroarch",
+   "sameboy"
+  ],
+  "cores": [
+   "gambatte",
+   "mgba",
+   "sameboy"
+  ],
+  "color": "#8a9a3b"
+ },
+ {
+  "id": "nintendo_gameboycolor",
+  "short": "GBC",
+  "name": "Game Boy Color",
+  "maker": "Nintendo",
+  "year": 1998,
+  "exts": [
+   "gbc",
+   "gb",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "gbc",
+   "gameboycolor"
+  ],
+  "db": "Nintendo - Game Boy Color",
+  "emulators": [
+   "mgba",
+   "retroarch",
+   "sameboy"
+  ],
+  "cores": [
+   "gambatte",
+   "mgba",
+   "sameboy"
+  ],
+  "color": "#8b3fa8"
+ },
+ {
+  "id": "nintendo_gameboyadvance",
+  "short": "GBA",
+  "name": "Game Boy Advance",
+  "maker": "Nintendo",
+  "year": 2001,
+  "exts": [
+   "gba",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "gba",
+   "gameboyadvance"
+  ],
+  "db": "Nintendo - Game Boy Advance",
+  "emulators": [
+   "mgba",
+   "retroarch"
+  ],
+  "cores": [
+   "mgba",
+   "vbam"
+  ],
+  "color": "#4b4fc4"
+ },
+ {
+  "id": "nintendo_ds",
+  "short": "DS",
+  "name": "Nintendo DS",
+  "maker": "Nintendo",
+  "year": 2004,
+  "exts": [
+   "nds",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "nds",
+   "ds",
+   "nintendods"
+  ],
+  "db": "Nintendo - Nintendo DS",
+  "emulators": [
+   "melonds",
+   "retroarch",
+   "desmume"
+  ],
+  "cores": [
+   "melondsds",
+   "melonds",
+   "desmume"
+  ],
+  "color": "#8d97a5"
+ },
+ {
+  "id": "nintendo_3ds",
+  "short": "3DS",
+  "name": "Nintendo 3DS",
+  "maker": "Nintendo",
+  "year": 2011,
+  "exts": [
+   "3ds",
+   "cci",
+   "cxi",
+   "cia",
+   "3dsx",
+   "zcci",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "3ds",
+   "n3ds",
+   "nintendo3ds"
+  ],
+  "db": "Nintendo - Nintendo 3DS",
+  "emulators": [
+   "azahar",
+   "lime3ds",
+   "citra",
+   "retroarch"
+  ],
+  "cores": [
+   "citra"
+  ],
+  "color": "#cf2b3d"
+ },
+ {
+  "id": "nintendo_virtualboy",
+  "short": "Virtual Boy",
+  "name": "Virtual Boy",
+  "maker": "Nintendo",
+  "year": 1995,
+  "exts": [
+   "vb",
+   "vboy",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "virtualboy",
+   "vb"
+  ],
+  "db": "Nintendo - Virtual Boy",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_vb"
+  ],
+  "color": "#b3131b"
+ },
+ {
+  "id": "nintendo_gameandwatch",
+  "short": "Game & Watch",
+  "name": "Game & Watch",
+  "maker": "Nintendo",
+  "year": 1980,
+  "exts": [
+   "mgw"
+  ],
+  "folders": [
+   "gameandwatch",
+   "gw"
+  ],
+  "db": "Handheld Electronic Game",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "gw"
+  ],
+  "color": "#b9a86a"
+ },
+ {
+  "id": "pokemon_mini",
+  "short": "Pokemon Mini",
+  "name": "Pokemon Mini",
+  "maker": "Nintendo",
+  "year": 2001,
+  "exts": [
+   "min",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "pokemini",
+   "pokemonmini"
+  ],
+  "db": "Nintendo - Pokemon Mini",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "pokemini"
+  ],
+  "color": "#e2b93b"
+ },
+ {
+  "id": "sony_playstation",
+  "short": "PS1",
+  "name": "PlayStation",
+  "maker": "Sony",
+  "year": 1994,
+  "exts": [
+   "cue",
+   "chd",
+   "iso",
+   "bin",
+   "img",
+   "mdf",
+   "ccd",
+   "m3u",
+   "pbp",
+   "ecm",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "psx",
+   "ps1",
+   "playstation",
+   "psone"
+  ],
+  "db": "Sony - PlayStation",
+  "emulators": [
+   "duckstation",
+   "retroarch",
+   "epsxe"
+  ],
+  "cores": [
+   "swanstation",
+   "mednafen_psx_hw",
+   "mednafen_psx",
+   "pcsx_rearmed"
+  ],
+  "color": "#5b6f9e"
+ },
+ {
+  "id": "sony_playstation2",
+  "short": "PS2",
+  "name": "PlayStation 2",
+  "maker": "Sony",
+  "year": 2000,
+  "exts": [
+   "iso",
+   "chd",
+   "cso",
+   "bin",
+   "gz",
+   "mdf",
+   "nrg",
+   "img",
+   "m3u"
+  ],
+  "folders": [
+   "ps2",
+   "playstation2"
+  ],
+  "db": "Sony - PlayStation 2",
+  "emulators": [
+   "pcsx2",
+   "retroarch"
+  ],
+  "cores": [
+   "pcsx2"
+  ],
+  "color": "#2747b8"
+ },
+ {
+  "id": "sony_playstation3",
+  "short": "PS3",
+  "name": "PlayStation 3",
+  "maker": "Sony",
+  "year": 2006,
+  "exts": [
+   "iso"
+  ],
+  "folders": [
+   "ps3",
+   "playstation3"
+  ],
+  "db": "Sony - PlayStation 3",
+  "emulators": [
+   "rpcs3"
+  ],
+  "cores": [],
+  "color": "#30343d"
+ },
+ {
+  "id": "sony_playstation4",
+  "short": "PS4",
+  "name": "PlayStation 4",
+  "maker": "Sony",
+  "year": 2013,
+  "exts": [],
+  "folders": [
+   "ps4",
+   "playstation4"
+  ],
+  "db": "Sony - PlayStation 4",
+  "emulators": [
+   "shadps4"
+  ],
+  "cores": [],
+  "color": "#1f4fbf"
+ },
+ {
+  "id": "sony_psp",
+  "short": "PSP",
+  "name": "PlayStation Portable",
+  "maker": "Sony",
+  "year": 2004,
+  "exts": [
+   "iso",
+   "cso",
+   "chd",
+   "pbp",
+   "elf"
+  ],
+  "folders": [
+   "psp"
+  ],
+  "db": "Sony - PlayStation Portable",
+  "emulators": [
+   "ppsspp",
+   "retroarch"
+  ],
+  "cores": [
+   "ppsspp"
+  ],
+  "color": "#4a5563"
+ },
+ {
+  "id": "sony_vita",
+  "short": "PS Vita",
+  "name": "PlayStation Vita",
+  "maker": "Sony",
+  "year": 2011,
+  "exts": [
+   "vpk"
+  ],
+  "folders": [
+   "psvita",
+   "vita"
+  ],
+  "db": "Sony - PlayStation Vita",
+  "emulators": [
+   "vita3k"
+  ],
+  "cores": [],
+  "color": "#3370c9"
+ },
+ {
+  "id": "xbox",
+  "short": "Xbox",
+  "name": "Microsoft Xbox",
+  "maker": "Microsoft",
+  "year": 2001,
+  "exts": [
+   "iso",
+   "xiso"
+  ],
+  "folders": [
+   "xbox"
+  ],
+  "db": "Microsoft - Xbox",
+  "emulators": [
+   "xemu",
+   "cxbx-reloaded"
+  ],
+  "cores": [],
+  "color": "#5fa626"
+ },
+ {
+  "id": "xbox360",
+  "short": "Xbox 360",
+  "name": "Xbox 360",
+  "maker": "Microsoft",
+  "year": 2005,
+  "exts": [
+   "iso",
+   "xex",
+   "zar"
+  ],
+  "folders": [
+   "xbox360",
+   "x360"
+  ],
+  "db": "Microsoft - Xbox 360",
+  "emulators": [
+   "xenia",
+   "xenia_edge"
+  ],
+  "cores": [],
+  "color": "#86b52c"
+ },
+ {
+  "id": "sega_mastersystem",
+  "short": "Master System",
+  "name": "Sega Master System",
+  "maker": "Sega",
+  "year": 1985,
+  "exts": [
+   "sms",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "mastersystem",
+   "sms"
+  ],
+  "db": "Sega - Master System - Mark III",
+  "emulators": [
+   "retroarch",
+   "kegafusion"
+  ],
+  "cores": [
+   "genesis_plus_gx",
+   "picodrive"
+  ],
+  "color": "#c2343c"
+ },
+ {
+  "id": "sega_genesis",
+  "short": "Genesis",
+  "name": "Sega Genesis / Mega Drive",
+  "maker": "Sega",
+  "year": 1988,
+  "exts": [
+   "md",
+   "gen",
+   "smd",
+   "bin",
+   "68k",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "genesis",
+   "megadrive",
+   "md",
+   "gen",
+   "megadrivejp",
+   "genesiswide"
+  ],
+  "db": "Sega - Mega Drive - Genesis",
+  "emulators": [
+   "blastem",
+   "retroarch",
+   "ares",
+   "kegafusion"
+  ],
+  "cores": [
+   "genesis_plus_gx",
+   "picodrive",
+   "blastem"
+  ],
+  "color": "#22262f"
+ },
+ {
+  "id": "sega_cd",
+  "short": "Sega CD",
+  "name": "Sega CD / Mega CD",
+  "maker": "Sega",
+  "year": 1991,
+  "exts": [
+   "cue",
+   "chd",
+   "iso",
+   "bin",
+   "img",
+   "mdf",
+   "ccd",
+   "m3u"
+  ],
+  "folders": [
+   "segacd",
+   "megacd",
+   "megacdjp",
+   "scd"
+  ],
+  "db": "Sega - Mega-CD - Sega CD",
+  "emulators": [
+   "retroarch",
+   "ares",
+   "kegafusion"
+  ],
+  "cores": [
+   "genesis_plus_gx",
+   "picodrive"
+  ],
+  "color": "#3b4c75"
+ },
+ {
+  "id": "sega_32x",
+  "short": "32X",
+  "name": "Sega 32X",
+  "maker": "Sega",
+  "year": 1994,
+  "exts": [
+   "32x",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "32x",
+   "sega32x",
+   "sega32",
+   "sega32xjp",
+   "sega32xna"
+  ],
+  "db": "Sega - 32X",
+  "emulators": [
+   "retroarch",
+   "ares",
+   "kegafusion"
+  ],
+  "cores": [
+   "picodrive"
+  ],
+  "color": "#b98a25"
+ },
+ {
+  "id": "sega_saturn",
+  "short": "Saturn",
+  "name": "Sega Saturn",
+  "maker": "Sega",
+  "year": 1994,
+  "exts": [
+   "cue",
+   "chd",
+   "iso",
+   "bin",
+   "img",
+   "mdf",
+   "ccd",
+   "m3u",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "saturn",
+   "segasaturn",
+   "saturnjp"
+  ],
+  "db": "Sega - Saturn",
+  "emulators": [
+   "ymir",
+   "mednafen",
+   "retroarch",
+   "yabuse"
+  ],
+  "cores": [
+   "mednafen_saturn",
+   "kronos",
+   "yabasanshiro"
+  ],
+  "color": "#4d586b"
+ },
+ {
+  "id": "sega_dreamcast",
+  "short": "Dreamcast",
+  "name": "Sega Dreamcast",
+  "maker": "Sega",
+  "year": 1998,
+  "exts": [
+   "gdi",
+   "cdi",
+   "chd",
+   "cue",
+   "m3u"
+  ],
+  "folders": [
+   "dreamcast",
+   "dc"
+  ],
+  "db": "Sega - Dreamcast",
+  "emulators": [
+   "flycast",
+   "redream",
+   "retroarch"
+  ],
+  "cores": [
+   "flycast"
+  ],
+  "color": "#e8792b"
+ },
+ {
+  "id": "sega_gamegear",
+  "short": "Game Gear",
+  "name": "Sega Game Gear",
+  "maker": "Sega",
+  "year": 1990,
+  "exts": [
+   "gg",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "gamegear",
+   "gg"
+  ],
+  "db": "Sega - Game Gear",
+  "emulators": [
+   "retroarch",
+   "kegafusion"
+  ],
+  "cores": [
+   "genesis_plus_gx",
+   "gearsystem"
+  ],
+  "color": "#3a78b5"
+ },
+ {
+  "id": "sega_sg1000",
+  "short": "SG-1000",
+  "name": "Sega SG-1000",
+  "maker": "Sega",
+  "year": 1983,
+  "exts": [
+   "sg",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "sg1000",
+   "sg-1000"
+  ],
+  "db": "Sega - SG-1000",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "genesis_plus_gx",
+   "gearsystem"
+  ],
+  "color": "#8a4a3b"
+ },
+ {
+  "id": "sega_model2",
+  "short": "Model 2",
+  "name": "Sega Model 2",
+  "maker": "Sega",
+  "year": 1993,
+  "exts": [
+   "zip"
+  ],
+  "folders": [
+   "model2"
+  ],
+  "db": "MAME",
+  "emulators": [
+   "model2emulator"
+  ],
+  "cores": [],
+  "color": "#2b66c9"
+ },
+ {
+  "id": "sega_model3",
+  "short": "Model 3",
+  "name": "Sega Model 3",
+  "maker": "Sega",
+  "year": 1996,
+  "exts": [
+   "zip"
+  ],
+  "folders": [
+   "model3"
+  ],
+  "db": "MAME",
+  "emulators": [
+   "supermodel"
+  ],
+  "cores": [],
+  "color": "#7533c9"
+ },
+ {
+  "id": "sega_naomi",
+  "short": "Naomi",
+  "name": "Sega Naomi / Atomiswave",
+  "maker": "Sega",
+  "year": 1998,
+  "exts": [
+   "zip",
+   "chd",
+   "lst",
+   "dat"
+  ],
+  "folders": [
+   "naomi",
+   "naomi2",
+   "naomigd",
+   "atomiswave"
+  ],
+  "db": "MAME",
+  "emulators": [
+   "flycast",
+   "retroarch"
+  ],
+  "cores": [
+   "flycast"
+  ],
+  "color": "#d75a2f"
+ },
+ {
+  "id": "arcade",
+  "short": "Arcade",
+  "name": "Arcade",
+  "maker": "Various",
+  "year": 1978,
+  "exts": [
+   "zip",
+   "7z"
+  ],
+  "folders": [
+   "arcade",
+   "mame",
+   "mame-libretro",
+   "mame2003",
+   "mame2003plus",
+   "mame2010",
+   "fbneo",
+   "fba",
+   "finalburn",
+   "cps",
+   "cps1",
+   "cps2",
+   "cps3"
+  ],
+  "db": "MAME",
+  "emulators": [
+   "mame",
+   "fbneo",
+   "retroarch"
+  ],
+  "cores": [
+   "fbneo",
+   "mame",
+   "mame2003_plus"
+  ],
+  "color": "#d8336f"
+ },
+ {
+  "id": "snk_neogeo_aes",
+  "short": "Neo Geo",
+  "name": "SNK Neo Geo",
+  "maker": "SNK",
+  "year": 1990,
+  "exts": [
+   "zip",
+   "7z"
+  ],
+  "folders": [
+   "neogeo",
+   "aes",
+   "mvs"
+  ],
+  "db": "SNK - Neo Geo",
+  "emulators": [
+   "fbneo",
+   "retroarch",
+   "mame"
+  ],
+  "cores": [
+   "fbneo",
+   "geolith"
+  ],
+  "color": "#c49a2a"
+ },
+ {
+  "id": "snk_neogeo_cd",
+  "short": "Neo Geo CD",
+  "name": "SNK Neo Geo CD",
+  "maker": "SNK",
+  "year": 1994,
+  "exts": [
+   "cue",
+   "chd",
+   "ccd"
+  ],
+  "folders": [
+   "neogeocd",
+   "neogeocdjp"
+  ],
+  "db": "SNK - Neo Geo CD",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "neocd",
+   "fbneo"
+  ],
+  "color": "#a6812b"
+ },
+ {
+  "id": "snk_neogeopocket",
+  "short": "NGP",
+  "name": "Neo Geo Pocket",
+  "maker": "SNK",
+  "year": 1998,
+  "exts": [
+   "ngp",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "ngp"
+  ],
+  "db": "SNK - Neo Geo Pocket",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_ngp",
+   "race"
+  ],
+  "color": "#5d7f8c"
+ },
+ {
+  "id": "snk_neogeopocket_color",
+  "short": "NGPC",
+  "name": "Neo Geo Pocket Color",
+  "maker": "SNK",
+  "year": 1999,
+  "exts": [
+   "ngc",
+   "ngp",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "ngpc"
+  ],
+  "db": "SNK - Neo Geo Pocket Color",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_ngp",
+   "race"
+  ],
+  "color": "#3e95a8"
+ },
+ {
+  "id": "nec_turbografx_16",
+  "short": "TG-16",
+  "name": "TurboGrafx-16 / PC Engine",
+  "maker": "NEC",
+  "year": 1987,
+  "exts": [
+   "pce",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "tg16",
+   "pcengine",
+   "pce",
+   "turbografx16",
+   "turbografx-16"
+  ],
+  "db": "NEC - PC Engine - TurboGrafx 16",
+  "emulators": [
+   "retroarch",
+   "mednafen",
+   "ares"
+  ],
+  "cores": [
+   "mednafen_pce",
+   "mednafen_pce_fast"
+  ],
+  "color": "#d9682b"
+ },
+ {
+  "id": "nec_turbografx_cd",
+  "short": "TG-CD",
+  "name": "TurboGrafx-CD",
+  "maker": "NEC",
+  "year": 1988,
+  "exts": [
+   "cue",
+   "chd",
+   "ccd"
+  ],
+  "folders": [
+   "tg-cd",
+   "pcenginecd",
+   "tgcd",
+   "pcecd",
+   "turbografxcd"
+  ],
+  "db": "NEC - PC Engine CD - TurboGrafx-CD",
+  "emulators": [
+   "retroarch",
+   "mednafen",
+   "ares"
+  ],
+  "cores": [
+   "mednafen_pce",
+   "mednafen_pce_fast"
+  ],
+  "color": "#b8562a"
+ },
+ {
+  "id": "nec_supergrafx",
+  "short": "SuperGrafx",
+  "name": "PC Engine SuperGrafx",
+  "maker": "NEC",
+  "year": 1989,
+  "exts": [
+   "pce",
+   "sgx",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "supergrafx",
+   "sgfx"
+  ],
+  "db": "NEC - PC Engine SuperGrafx",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_supergrafx",
+   "mednafen_pce"
+  ],
+  "color": "#8f5230"
+ },
+ {
+  "id": "nec_pcfx",
+  "short": "PC-FX",
+  "name": "NEC PC-FX",
+  "maker": "NEC",
+  "year": 1994,
+  "exts": [
+   "cue",
+   "chd",
+   "ccd"
+  ],
+  "folders": [
+   "pcfx"
+  ],
+  "db": "NEC - PC-FX",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_pcfx"
+  ],
+  "color": "#6d7787"
+ },
+ {
+  "id": "nec_pc98",
+  "short": "PC-98",
+  "name": "NEC PC-98",
+  "maker": "NEC",
+  "year": 1982,
+  "exts": [
+   "d88",
+   "hdi",
+   "fdi",
+   "hdm",
+   "nfd",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "pc98"
+  ],
+  "db": "NEC - PC-98",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "np2kai"
+  ],
+  "color": "#7c8f6b"
+ },
+ {
+  "id": "nec_pc88",
+  "short": "PC-88",
+  "name": "NEC PC-88",
+  "maker": "NEC",
+  "year": 1981,
+  "exts": [
+   "d88",
+   "t88",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "pc88"
+  ],
+  "db": "NEC - PC-8001 - PC-8801",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "quasi88"
+  ],
+  "color": "#6b8f86"
+ },
+ {
+  "id": "atari_2600",
+  "short": "2600",
+  "name": "Atari 2600",
+  "maker": "Atari",
+  "year": 1977,
+  "exts": [
+   "a26",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atari2600",
+   "a2600"
+  ],
+  "db": "Atari - 2600",
+  "emulators": [
+   "stella",
+   "retroarch"
+  ],
+  "cores": [
+   "stella"
+  ],
+  "color": "#9b5a2c"
+ },
+ {
+  "id": "atari_5200",
+  "short": "5200",
+  "name": "Atari 5200",
+  "maker": "Atari",
+  "year": 1982,
+  "exts": [
+   "a52",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atari5200",
+   "a5200"
+  ],
+  "db": "Atari - 5200",
+  "emulators": [
+   "altirra",
+   "atari800",
+   "retroarch"
+  ],
+  "cores": [
+   "a5200",
+   "atari800"
+  ],
+  "color": "#4d73a8"
+ },
+ {
+  "id": "atari_7800",
+  "short": "7800",
+  "name": "Atari 7800",
+  "maker": "Atari",
+  "year": 1986,
+  "exts": [
+   "a78",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atari7800",
+   "a7800"
+  ],
+  "db": "Atari - 7800",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "prosystem"
+  ],
+  "color": "#a83b3b"
+ },
+ {
+  "id": "atari_8bit",
+  "short": "Atari 8-bit",
+  "name": "Atari 8-bit Computers",
+  "maker": "Atari",
+  "year": 1979,
+  "exts": [
+   "atr",
+   "xex",
+   "xfd",
+   "atx",
+   "cas",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atari800",
+   "atarixe",
+   "atari8bit"
+  ],
+  "db": "Atari - 8-bit",
+  "emulators": [
+   "altirra",
+   "atari800",
+   "retroarch"
+  ],
+  "cores": [
+   "atari800"
+  ],
+  "color": "#8f7a55"
+ },
+ {
+  "id": "atari_jaguar",
+  "short": "Jaguar",
+  "name": "Atari Jaguar",
+  "maker": "Atari",
+  "year": 1993,
+  "exts": [
+   "j64",
+   "jag",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atarijaguar",
+   "jaguar"
+  ],
+  "db": "Atari - Jaguar",
+  "emulators": [
+   "bigpemu",
+   "retroarch",
+   "virtualjaguar"
+  ],
+  "cores": [
+   "virtualjaguar"
+  ],
+  "color": "#b52424"
+ },
+ {
+  "id": "atari_lynx",
+  "short": "Lynx",
+  "name": "Atari Lynx",
+  "maker": "Atari",
+  "year": 1989,
+  "exts": [
+   "lnx",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atarilynx",
+   "lynx"
+  ],
+  "db": "Atari - Lynx",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "handy",
+   "mednafen_lynx"
+  ],
+  "color": "#d0922b"
+ },
+ {
+  "id": "atari_st",
+  "short": "Atari ST",
+  "name": "Atari ST",
+  "maker": "Atari",
+  "year": 1985,
+  "exts": [
+   "st",
+   "stx",
+   "msa",
+   "ipf",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "atarist"
+  ],
+  "db": "Atari - ST",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "hatari"
+  ],
+  "color": "#5b8f7c"
+ },
+ {
+  "id": "commodore_64",
+  "short": "C64",
+  "name": "Commodore 64",
+  "maker": "Commodore",
+  "year": 1982,
+  "exts": [
+   "d64",
+   "t64",
+   "crt",
+   "tap",
+   "prg",
+   "g64",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "c64"
+  ],
+  "db": "Commodore - 64",
+  "emulators": [
+   "winvice",
+   "retroarch"
+  ],
+  "cores": [
+   "vice_x64",
+   "vice_x64sc"
+  ],
+  "color": "#7566b0"
+ },
+ {
+  "id": "commodore_vci20",
+  "short": "VIC-20",
+  "name": "Commodore VIC-20",
+  "maker": "Commodore",
+  "year": 1980,
+  "exts": [
+   "20",
+   "a0",
+   "prg",
+   "crt",
+   "d64",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "vic20"
+  ],
+  "db": "Commodore - VIC-20",
+  "emulators": [
+   "winvice",
+   "retroarch"
+  ],
+  "cores": [
+   "vice_xvic"
+  ],
+  "color": "#b07c5a"
+ },
+ {
+  "id": "commodore_amiga",
+  "short": "Amiga",
+  "name": "Commodore Amiga",
+  "maker": "Commodore",
+  "year": 1985,
+  "exts": [
+   "adf",
+   "adz",
+   "dms",
+   "ipf",
+   "lha",
+   "hdf",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "amiga",
+   "amiga500",
+   "amiga1200",
+   "amiga600"
+  ],
+  "db": "Commodore - Amiga",
+  "emulators": [
+   "fs-uae",
+   "winuae",
+   "retroarch"
+  ],
+  "cores": [
+   "puae"
+  ],
+  "color": "#d5543b"
+ },
+ {
+  "id": "commodore_amiga_cd32",
+  "short": "CD32",
+  "name": "Amiga CD32",
+  "maker": "Commodore",
+  "year": 1993,
+  "exts": [
+   "cue",
+   "chd",
+   "iso",
+   "ccd"
+  ],
+  "folders": [
+   "amigacd32",
+   "cd32"
+  ],
+  "db": "Commodore - CD32",
+  "emulators": [
+   "fs-uae",
+   "winuae",
+   "retroarch"
+  ],
+  "cores": [
+   "puae"
+  ],
+  "color": "#9b4a5c"
+ },
+ {
+  "id": "bandai_wonderswan",
+  "short": "WonderSwan",
+  "name": "Bandai WonderSwan",
+  "maker": "Bandai",
+  "year": 1999,
+  "exts": [
+   "ws",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "wonderswan"
+  ],
+  "db": "Bandai - WonderSwan",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_wswan"
+  ],
+  "color": "#55808a"
+ },
+ {
+  "id": "bandai_wonderswan_color",
+  "short": "WS Color",
+  "name": "WonderSwan Color",
+  "maker": "Bandai",
+  "year": 2000,
+  "exts": [
+   "wsc",
+   "ws",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "wonderswancolor"
+  ],
+  "db": "Bandai - WonderSwan Color",
+  "emulators": [
+   "retroarch",
+   "mednafen"
+  ],
+  "cores": [
+   "mednafen_wswan"
+  ],
+  "color": "#4ba391"
+ },
+ {
+  "id": "coleco_vision",
+  "short": "ColecoVision",
+  "name": "ColecoVision",
+  "maker": "Coleco",
+  "year": 1982,
+  "exts": [
+   "col",
+   "rom",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "colecovision",
+   "coleco"
+  ],
+  "db": "Coleco - ColecoVision",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "gearcoleco",
+   "bluemsx"
+  ],
+  "color": "#3d5b8a"
+ },
+ {
+  "id": "mattel_intellivision",
+  "short": "Intellivision",
+  "name": "Intellivision",
+  "maker": "Mattel",
+  "year": 1979,
+  "exts": [
+   "int",
+   "bin",
+   "rom",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "intellivision"
+  ],
+  "db": "Mattel - Intellivision",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "freeintv"
+  ],
+  "color": "#a66f2e"
+ },
+ {
+  "id": "magnavox_odyssey_2",
+  "short": "Odyssey 2",
+  "name": "Magnavox Odyssey 2",
+  "maker": "Magnavox",
+  "year": 1978,
+  "exts": [
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "odyssey2",
+   "videopac"
+  ],
+  "db": "Magnavox - Odyssey2",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "o2em"
+  ],
+  "color": "#8d6d3b"
+ },
+ {
+  "id": "vectrex",
+  "short": "Vectrex",
+  "name": "Vectrex",
+  "maker": "GCE",
+  "year": 1982,
+  "exts": [
+   "vec",
+   "gam",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "vectrex"
+  ],
+  "db": "GCE - Vectrex",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "vecx"
+  ],
+  "color": "#4b78c4"
+ },
+ {
+  "id": "fairchild_channelf",
+  "short": "Channel F",
+  "name": "Fairchild Channel F",
+  "maker": "Fairchild",
+  "year": 1976,
+  "exts": [
+   "chf",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "channelf"
+  ],
+  "db": "Fairchild - Channel F",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "freechaf"
+  ],
+  "color": "#b58b41"
+ },
+ {
+  "id": "microsoft_msx",
+  "short": "MSX",
+  "name": "MSX",
+  "maker": "Microsoft",
+  "year": 1983,
+  "exts": [
+   "rom",
+   "mx1",
+   "dsk",
+   "cas",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "msx",
+   "msx1"
+  ],
+  "db": "Microsoft - MSX",
+  "emulators": [
+   "bluemsx",
+   "retroarch"
+  ],
+  "cores": [
+   "bluemsx",
+   "fmsx"
+  ],
+  "color": "#366fa8"
+ },
+ {
+  "id": "microsoft_msx2",
+  "short": "MSX2",
+  "name": "MSX2",
+  "maker": "Microsoft",
+  "year": 1985,
+  "exts": [
+   "rom",
+   "mx2",
+   "dsk",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "msx2"
+  ],
+  "db": "Microsoft - MSX2",
+  "emulators": [
+   "bluemsx",
+   "retroarch"
+  ],
+  "cores": [
+   "bluemsx",
+   "fmsx"
+  ],
+  "color": "#2f8aa8"
+ },
+ {
+  "id": "sinclair_zxspectrum",
+  "short": "ZX Spectrum",
+  "name": "ZX Spectrum",
+  "maker": "Sinclair",
+  "year": 1982,
+  "exts": [
+   "tzx",
+   "tap",
+   "z80",
+   "sna",
+   "szx",
+   "trd",
+   "scl",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "zxspectrum",
+   "spectrum"
+  ],
+  "db": "Sinclair - ZX Spectrum",
+  "emulators": [
+   "fuse",
+   "retroarch"
+  ],
+  "cores": [
+   "fuse"
+  ],
+  "color": "#c93f5b"
+ },
+ {
+  "id": "sinclair_zx81",
+  "short": "ZX81",
+  "name": "ZX81",
+  "maker": "Sinclair",
+  "year": 1981,
+  "exts": [
+   "p",
+   "tzx",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "zx81"
+  ],
+  "db": "Sinclair - ZX 81",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "81"
+  ],
+  "color": "#5a5f6b"
+ },
+ {
+  "id": "amstrad_cpc",
+  "short": "Amstrad CPC",
+  "name": "Amstrad CPC",
+  "maker": "Amstrad",
+  "year": 1984,
+  "exts": [
+   "dsk",
+   "cdt",
+   "voc",
+   "cpr",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "amstradcpc",
+   "cpc"
+  ],
+  "db": "Amstrad - CPC",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "cap32",
+   "crocods"
+  ],
+  "color": "#3c9c5e"
+ },
+ {
+  "id": "sharp_x68000",
+  "short": "X68000",
+  "name": "Sharp X68000",
+  "maker": "Sharp",
+  "year": 1987,
+  "exts": [
+   "dim",
+   "xdf",
+   "hdf",
+   "2hd",
+   "m3u",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "x68000"
+  ],
+  "db": "Sharp - X68000",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "px68k"
+  ],
+  "color": "#59606e"
+ },
+ {
+  "id": "sharp_x1",
+  "short": "Sharp X1",
+  "name": "Sharp X1",
+  "maker": "Sharp",
+  "year": 1982,
+  "exts": [
+   "2d",
+   "2hd",
+   "d88",
+   "dx1",
+   "tap",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "x1"
+  ],
+  "db": "Sharp - X1",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "x1"
+  ],
+  "color": "#8c4657"
+ },
+ {
+  "id": "3do",
+  "short": "3DO",
+  "name": "3DO Interactive Multiplayer",
+  "maker": "The 3DO Company",
+  "year": 1993,
+  "exts": [
+   "iso",
+   "chd",
+   "cue",
+   "bin"
+  ],
+  "folders": [
+   "3do"
+  ],
+  "db": "The 3DO Company - 3DO",
+  "emulators": [
+   "retroarch",
+   "4do"
+  ],
+  "cores": [
+   "opera",
+   "4do"
+  ],
+  "color": "#b0852d"
+ },
+ {
+  "id": "philips_cdi",
+  "short": "CD-i",
+  "name": "Philips CD-i",
+  "maker": "Philips",
+  "year": 1990,
+  "exts": [
+   "chd",
+   "cue",
+   "iso"
+  ],
+  "folders": [
+   "cdi",
+   "cdimono1",
+   "philipscdi"
+  ],
+  "db": "Philips - CD-i",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "same_cdi",
+   "cdi2015"
+  ],
+  "color": "#4a7cb5"
+ },
+ {
+  "id": "watara_supervision",
+  "short": "Supervision",
+  "name": "Watara Supervision",
+  "maker": "Watara",
+  "year": 1992,
+  "exts": [
+   "sv",
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "supervision"
+  ],
+  "db": "Watara - Supervision",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "potator"
+  ],
+  "color": "#6f8a3e"
+ },
+ {
+  "id": "megaduck",
+  "short": "Mega Duck",
+  "name": "Mega Duck",
+  "maker": "Welback",
+  "year": 1993,
+  "exts": [
+   "bin",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "megaduck"
+  ],
+  "db": "Mega Duck",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "sameduck"
+  ],
+  "color": "#8c9b34"
+ },
+ {
+  "id": "arduboy",
+  "short": "Arduboy",
+  "name": "Arduboy",
+  "maker": "Arduboy",
+  "year": 2015,
+  "exts": [
+   "hex",
+   "arduboy"
+  ],
+  "folders": [
+   "arduboy"
+  ],
+  "db": "Arduboy Inc - Arduboy",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "ardens",
+   "arduous"
+  ],
+  "color": "#4c4c57"
+ },
+ {
+  "id": "uzebox",
+  "short": "Uzebox",
+  "name": "Uzebox",
+  "maker": "Belogic",
+  "year": 2008,
+  "exts": [
+   "uze"
+  ],
+  "folders": [
+   "uzebox"
+  ],
+  "db": "Uzebox",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "uzem"
+  ],
+  "color": "#5a8f4a"
+ },
+ {
+  "id": "tic_80",
+  "short": "TIC-80",
+  "name": "TIC-80",
+  "maker": "Nesbox",
+  "year": 2017,
+  "exts": [
+   "tic"
+  ],
+  "folders": [
+   "tic80",
+   "tic-80"
+  ],
+  "db": "TIC-80",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "tic80"
+  ],
+  "color": "#3f6fb5"
+ },
+ {
+  "id": "wasm4",
+  "short": "WASM-4",
+  "name": "WASM-4",
+  "maker": "Aduros",
+  "year": 2021,
+  "exts": [
+   "wasm"
+  ],
+  "folders": [
+   "wasm4"
+  ],
+  "db": "WASM-4",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "wasm4"
+  ],
+  "color": "#6fa84a"
+ },
+ {
+  "id": "scummvm",
+  "short": "ScummVM",
+  "name": "ScummVM",
+  "maker": "ScummVM",
+  "year": 2001,
+  "exts": [
+   "scummvm",
+   "svm"
+  ],
+  "folders": [
+   "scummvm"
+  ],
+  "db": "ScummVM",
+  "emulators": [
+   "scummvm",
+   "retroarch"
+  ],
+  "cores": [
+   "scummvm"
+  ],
+  "color": "#3d9142"
+ },
+ {
+  "id": "pc_dos",
+  "short": "DOS",
+  "name": "MS-DOS",
+  "maker": "Microsoft",
+  "year": 1981,
+  "exts": [
+   "dosz",
+   "conf",
+   "zip"
+  ],
+  "folders": [
+   "dos",
+   "pcdos",
+   "msdos"
+  ],
+  "db": "DOS",
+  "emulators": [
+   "dosbox_staging",
+   "dosbox_x",
+   "dosbox",
+   "retroarch"
+  ],
+  "cores": [
+   "dosbox_pure",
+   "dosbox_core"
+  ],
+  "color": "#3b3f8f"
+ },
+ {
+  "id": "thomson_mo5",
+  "short": "Thomson MO/TO",
+  "name": "Thomson MO/TO",
+  "maker": "Thomson",
+  "year": 1984,
+  "exts": [
+   "fd",
+   "sap",
+   "k7",
+   "m5",
+   "m7",
+   "zip",
+   "7z",
+   "rar"
+  ],
+  "folders": [
+   "moto",
+   "thomson",
+   "to8"
+  ],
+  "db": "Thomson - MOTO",
+  "emulators": [
+   "retroarch"
+  ],
+  "cores": [
+   "theodore"
+  ],
+  "color": "#4a6da8"
+ }
+]

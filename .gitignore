@@ -1,0 +1,7 @@
+bin/
+obj/
+artifacts/
+node_modules/
+ui/dist/
+.vs/
+*.user

@@ -1,0 +1,98 @@
+import { computed, signal } from "@preact/signals";
+import { call, HostError, on } from "./bridge";
+import { sfx, sound } from "./sfx";
+
+export type Kind = "game" | "rom" | "port" | "emulator" | "launcher" | "app" | "tool";
+export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string; versions?: string[]; cover?: string; hero?: string; icon?: string }
+export interface Sys { id: string; short: string; name: string; maker: string; year: number; color: string }
+export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; game: boolean }
+export interface Pad { name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
+export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
+export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
+export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string }
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; cursorSpeed: number; cursorSize: number; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; lastFullScan?: string; welcomeDone: boolean }
+export type Screen = { name: "home" | "games" | "systems" | "apps" | "store" | "files" | "settings" } | { name: "system"; id: string };
+
+export const ready = signal(false);
+export const library = signal<Entry[]>([]);
+export const systems = signal<Sys[]>([]);
+export const windows = signal<Win[]>([]);
+export const pads = signal<Pad[]>([]);
+export const status = signal<Status>({ volume: 50, muted: false, charging: false, network: "ethernet" });
+export const scan = signal<Scan>({ running: false });
+export const jobs = signal<Record<string, Job>>({});
+export const settings = signal<Settings>(null!);
+export const about = signal({ version: "", admin: false });
+export const screen = signal<Screen>({ name: "home" });
+export const hero = signal<Entry | null>(null);
+export const starting = signal<Entry | null>(null);
+export const toasts = signal<{ id: number; text: string; bad?: boolean }[]>([]);
+export const asleep = signal(false);
+
+export const byId = computed(() => new Map(library.value.map((e) => [e.id, e])));
+export const shown = computed(() => library.value.filter((e) => !e.hidden));
+export const sysById = computed(() => new Map(systems.value.map((s) => [s.id, s])));
+export const playable = (e: Entry) => e.kind === "game" || e.kind === "rom" || e.kind === "port";
+export const family = computed(() => pads.value[0]?.family ?? "xbox");
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const strip = (s: string) => s.replace(/^(the|a|an) /i, "");
+export const byName = (a: Entry, b: Entry) => collator.compare(strip(a.name), strip(b.name));
+export const letter = (e: Entry) => { const c = strip(e.name).normalize("NFD")[0]?.toUpperCase() ?? "#"; return c >= "A" && c <= "Z" ? c : "#"; };
+export const art = (p?: string) => (p ? "https://art.marquee/" + p : undefined);
+
+let toastId = 0;
+export function toast(text: string, bad = false) {
+  const id = ++toastId; toasts.value = [...toasts.value.slice(-2), { id, text, bad }]; if (bad) sfx.bad();
+  setTimeout(() => { toasts.value = toasts.value.filter((t) => t.id !== id); }, bad ? 6500 : 3800);
+}
+export const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
+
+/** Set by the Store screen's module; avoids an import cycle. */
+export const noEmulator = signal<{ entry: Entry; system: string } | null>(null);
+
+export async function launch(e: Entry, version = 0) {
+  starting.value = e; sfx.launch(); call("rumble");
+  try { await call("launch", { id: e.id, version }); }
+  catch (x) { starting.value = null; if (x instanceof HostError && x.system) { sfx.bad(); noEmulator.value = { entry: e, system: x.system }; } else fail(x); return; }
+  setTimeout(() => { if (starting.value?.id === e.id) starting.value = null; }, 90_000);
+}
+export async function setEntry(id: string, patch: Partial<Entry> & { args?: string }) {
+  library.value = library.value.map((e) => (e.id === id ? { ...e, ...patch } : e));
+  await call("entry.set", { id, ...patch }).catch(fail);
+}
+export async function setSettings(p: Partial<Settings>) { settings.value = { ...settings.value, ...p }; apply(); await call("settings.set", p).catch(fail); }
+function apply() { sound.on = settings.value.sounds; document.documentElement.dataset.accent = settings.value.accent; }
+
+// Artwork is requested for what's on screen, in small batches.
+const wanted = new Set<string>(); let timer = 0;
+export function want(e: Entry) {
+  if (e.cover || (e.icon && !playable(e))) return;
+  wanted.add(e.id); clearTimeout(timer); timer = window.setTimeout(() => { call("art", { ids: [...wanted] }).catch(() => {}); wanted.clear(); }, 90);
+}
+const fresh = new Map<string, any>(); let flush = 0;
+on("art", (a) => {
+  fresh.set(a.id, a);
+  if (!flush) flush = window.setTimeout(() => { flush = 0; const f = new Map(fresh); fresh.clear(); library.value = library.value.map((e) => (f.has(e.id) ? { ...e, cover: f.get(e.id).cover, hero: f.get(e.id).hero, icon: f.get(e.id).icon } : e)); }, 160);
+});
+
+let loading = false, again = false;
+async function reload() {
+  if (loading) { again = true; return; }
+  loading = true;
+  try { library.value = await call<Entry[]>("library"); } finally { loading = false; if (again) { again = false; setTimeout(reload, 250); } }
+}
+
+export async function boot() {
+  const b = await call("boot");
+  settings.value = b.settings; systems.value = b.systems; pads.value = b.pads; status.value = b.status; windows.value = b.windows; scan.value = { running: b.scanning }; about.value = { version: b.version, admin: b.admin };
+  apply(); await reload(); ready.value = true;
+  on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
+  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
+  on("started", (d) => { if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });
+  on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
+  on("ended", () => { starting.value = null; });
+  on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
+  on("home", () => { asleep.value = false; starting.value = null; });
+  on("leaving", () => { asleep.value = true; });
+  setInterval(async () => { if (!asleep.value) status.value = await call("status"); }, 15_000);
+}

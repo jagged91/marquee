@@ -1,0 +1,269 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Marquee.Core;
+using Marquee.Library;
+using SharpCompress.Archives;
+using SharpCompress.Readers;
+
+namespace Marquee.Store;
+
+internal sealed class CatalogItem
+{
+    public string Id { get; set; } = ""; public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Kind { get; set; } = "game"; public string About { get; set; } = "";
+    public List<string>? Systems { get; set; } public string? Asset { get; set; } public string? Url { get; set; } public List<string>? Extra { get; set; } public string? Exe { get; set; }
+    public Dictionary<string, string>? Files { get; set; } public string? Needs { get; set; } public bool Prerelease { get; set; } public bool Featured { get; set; }
+}
+internal sealed record Asset(string Name, string Url, long Size, string? Digest);
+internal sealed record Release(string Tag, string Name, string Notes, DateTime Date, List<Asset> Assets, bool Prerelease);
+internal sealed class Installed { public string Repo { get; set; } = ""; public string Tag { get; set; } = ""; public string Dir { get; set; } = ""; public string? EntryId { get; set; } public string Name { get; set; } = ""; public DateTime ReleaseDate { get; set; } public string? Asset { get; set; } }
+internal sealed class Job { public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Stage { get; set; } = "queued"; public long Done { get; set; } public long Total { get; set; } public string? Error { get; set; } public string? EntryId { get; set; } }
+
+/// <summary>Installs software straight from its developers' GitHub releases: pick the Windows build, verify, unpack, configure, add to the library.</summary>
+internal sealed class StoreService
+{
+    readonly LibraryService lib; readonly Settings settings; readonly Launcher launcher;
+    readonly ConcurrentDictionary<string, Job> jobs = new(StringComparer.OrdinalIgnoreCase); readonly ConcurrentDictionary<string, CancellationTokenSource> cancels = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<Installed> installed; readonly SemaphoreSlim two = new(2);
+    static string DbPath => Path.Combine(Paths.Data, "installed.json");
+    public static string AppsDir => Path.Combine(Paths.Data, "apps");
+    public List<CatalogItem> Catalog { get; }
+    public event Action<Job>? JobChanged;
+    public IEnumerable<Job> Jobs => jobs.Values; public List<Installed> InstalledList { get { lock (installed) return [.. installed]; } }
+
+    public StoreService(LibraryService l, Launcher la, Settings s)
+    {
+        lib = l; launcher = la; settings = s;
+        Catalog = Json.Load<List<CatalogItem>>(Paths.Bundled("catalog.json")) ?? []; installed = Json.Load<List<Installed>>(DbPath) ?? [];
+    }
+
+    // ---------- GitHub ----------
+    sealed class Cached { public string? ETag { get; set; } public string Body { get; set; } = ""; public DateTime At { get; set; } }
+    /// <summary>GitHub allows 60 anonymous calls an hour. Fresh answers are reused, and conditional requests that return 304 are free.</summary>
+    static async Task<JsonElement> Api(string path, TimeSpan fresh)
+    {
+        var f = Path.Combine(Paths.Cache, "github", Util.Hash(path) + ".json"); var c = Json.Load<Cached>(f);
+        if (c != null && DateTime.UtcNow - c.At < fresh) return JsonDocument.Parse(c.Body).RootElement;
+        using var q = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/" + path);
+        q.Headers.Accept.ParseAdd("application/vnd.github+json"); if (c?.ETag is { } tag) q.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Parse(tag));
+        HttpResponseMessage r;
+        try { r = await Net.Http.SendAsync(q); } catch (HttpRequestException) when (c != null) { return JsonDocument.Parse(c.Body).RootElement; }
+        using (r)
+        {
+            if (r.StatusCode == HttpStatusCode.NotModified && c != null) { c.At = DateTime.UtcNow; Json.Save(f, c); return JsonDocument.Parse(c.Body).RootElement; }
+            if (r.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            {
+                if (c != null) return JsonDocument.Parse(c.Body).RootElement;
+                var at = r.Headers.TryGetValues("X-RateLimit-Reset", out var v) && long.TryParse(v.First(), out var u) ? DateTimeOffset.FromUnixTimeSeconds(u).LocalDateTime.ToShortTimeString() : "later";
+                throw new IOException($"GitHub's hourly limit for anonymous requests is used up. Try again after {at}.");
+            }
+            if (r.StatusCode == HttpStatusCode.NotFound) throw new IOException("GitHub has no public project with that name.");
+            r.EnsureSuccessStatusCode();
+            var body = await r.Content.ReadAsStringAsync(); Json.Save(f, new Cached { ETag = r.Headers.ETag?.ToString(), Body = body, At = DateTime.UtcNow });
+            return JsonDocument.Parse(body).RootElement;
+        }
+    }
+
+    static readonly Regex RepoRx = new(@"^(?:https?://(?:www\.)?github\.com/)?([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?(?:[#?].*|/(?:releases|tree|blob|issues).*)?$");
+    public static string? ParseRepo(string s) => RepoRx.Match(s.Trim()) is { Success: true } m && !m.Groups[1].Value.EndsWith("..") ? m.Groups[1].Value : null;
+
+    public async Task<object> Search(string q)
+    {
+        if (ParseRepo(q) is { } direct) { var one = await Api("repos/" + direct, TimeSpan.FromHours(6)); return new[] { Shape(one) }; }
+        var r = await Api("search/repositories?per_page=30&q=" + Uri.EscapeDataString(q + " in:name,description,topics archived:false"), TimeSpan.FromHours(1));
+        return r.GetProperty("items").EnumerateArray().Select(Shape).ToList();
+    }
+    static readonly Dictionary<string, string> Shelves = new() { ["recomp"] = "topic:recompilation stars:>40", ["decomp"] = "topic:decompilation topic:game stars:>60", ["emulators"] = "topic:emulator topic:windows stars:>200", ["opengames"] = "topic:open-source-game stars:>150", ["engines"] = "topic:game-engine-recreation stars:>50" };
+    public async Task<object> Shelf(string id) => (await Api("search/repositories?sort=stars&per_page=30&q=" + Uri.EscapeDataString(Shelves[id] + " archived:false"), TimeSpan.FromHours(24))).GetProperty("items").EnumerateArray().Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Select(Shape).ToList();
+    static object Shape(JsonElement r)
+    {
+        string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        return new { repo = S("full_name"), name = S("name"), about = S("description"), stars = r.GetProperty("stargazers_count").GetInt32(), avatar = r.GetProperty("owner").TryGetProperty("avatar_url", out var a) ? a.GetString() : null, license = r.TryGetProperty("license", out var l) && l.ValueKind == JsonValueKind.Object ? l.GetProperty("spdx_id").GetString() : null, pushed = S("pushed_at"), language = S("language") };
+    }
+
+    public async Task<Release?> Latest(string repo, bool prerelease = false)
+    {
+        var a = await Api($"repos/{repo}/releases?per_page=8", TimeSpan.FromHours(3));
+        var all = a.EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean()).Select(r => new Release(r.GetProperty("tag_name").GetString()!, r.GetProperty("name").GetString() ?? "", r.GetProperty("body").GetString() ?? "", (r.TryGetProperty("published_at", out var d) && d.ValueKind == JsonValueKind.String ? d.GetDateTime() : default),
+            [.. r.GetProperty("assets").EnumerateArray().Select(x => new Asset(x.GetProperty("name").GetString()!, x.GetProperty("browser_download_url").GetString()!, x.GetProperty("size").GetInt64(), x.TryGetProperty("digest", out var g) && g.ValueKind == JsonValueKind.String ? g.GetString() : null))], r.GetProperty("prerelease").GetBoolean())).ToList();
+        return prerelease ? all.FirstOrDefault() : all.FirstOrDefault(r => !r.Prerelease) ?? all.FirstOrDefault();
+    }
+
+    // ---------- choosing a download ----------
+    internal static readonly Regex Never = new(@"arm64|aarch64|-dbg-|debug|\.pdb|symbols|source", RegexOptions.IgnoreCase);
+    static readonly Regex OtherOs = new(@"linux|ubuntu|debian|fedora|macos|osx|darwin|apple|android|ios|switch|vita|wiiu|webos|freebsd|flatpak|appimage|\.dmg|\.deb|\.rpm|\.apk|\.tar\.|\.sha|\.sig|\.asc|\.txt|\.json|\.ya?ml|\.blockmap|\.zsync|\.jar|libretro", RegexOptions.IgnoreCase);
+    static readonly string[] Types = [".zip", ".7z", ".exe", ".msi", ".rar"];
+    internal static Asset? Choose(IEnumerable<Asset> assets, string? rx)
+    {
+        var ok = assets.Where(a => !Never.IsMatch(a.Name) && Types.Any(t => a.Name.EndsWith(t, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (rx != null) return ok.FirstOrDefault(a => Regex.IsMatch(a.Name, rx, RegexOptions.IgnoreCase));
+        return ok.Where(a => !OtherOs.IsMatch(a.Name)).Select(a =>
+        {
+            var n = a.Name.ToLowerInvariant(); var s = 0;
+            if (Regex.IsMatch(n, "win")) s += 30; if (Regex.IsMatch(n, "x64|x86_64|amd64|win64|64bit|64-bit")) s += 15; if (Regex.IsMatch(n, "win32|x86(?!_64)|32bit|i686") && !n.Contains("x64")) s -= 10;
+            if (n.Contains("portable")) s += 12; if (n.EndsWith(".zip") || n.EndsWith(".7z")) s += 8; if (n.EndsWith(".msi")) s -= 4; if (Regex.IsMatch(n, "setup|installer")) s -= 3; if (Regex.IsMatch(n, "server|sdk|devel|headers|tools|patch|update")) s -= 20;
+            return (a, s);
+        }).Where(x => x.s > 0 || x.a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.s).ThenByDescending(x => x.a.Size).Select(x => x.a).FirstOrDefault();
+    }
+
+    public async Task<object> Details(string repo)
+    {
+        var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); var info = Shape(await Api("repos/" + repo, TimeSpan.FromHours(12)));
+        var rel = await Latest(repo, item?.Prerelease == true); Asset? a = null;
+        if (rel != null) a = item?.Url != null ? new(Path.GetFileName(Fill(item.Url, rel.Tag)), Fill(item.Url, rel.Tag), 0, null) : Choose(rel.Assets, item?.Asset);
+        return new { info, item, release = rel is null ? null : new { rel.Tag, rel.Name, rel.Date, notes = rel.Notes.Length > 6000 ? rel.Notes[..6000] : rel.Notes }, asset = a, choices = rel?.Assets.Where(x => Types.Any(t => x.Name.EndsWith(t, StringComparison.OrdinalIgnoreCase)) && !Never.IsMatch(x.Name)).Take(20) };
+    }
+    static string Fill(string url, string tag) => url.Replace("{version}", tag.TrimStart('v')).Replace("{tag}", tag);
+
+    public async Task<List<object>> Updates()
+    {
+        var list = new List<object>();
+        foreach (var i in InstalledList)
+            try { var r = await Latest(i.Repo, Catalog.FirstOrDefault(c => c.Repo == i.Repo)?.Prerelease == true); if (r != null && (r.Tag != i.Tag || r.Date > i.ReleaseDate.AddMinutes(1))) list.Add(new { i.Repo, i.Name, from = i.Tag, to = r.Tag }); }
+            catch (Exception e) { Log.Warn($"update check {i.Repo}: {e.Message}"); }
+        return list;
+    }
+
+    // ---------- installing ----------
+    public void Cancel(string repo) { if (cancels.TryGetValue(repo, out var c)) c.Cancel(); }
+    public void Install(string repo, string? assetName)
+    {
+        repo = ParseRepo(repo) ?? throw new IOException("That isn't a GitHub project address.");
+        if (jobs.TryGetValue(repo, out var j) && j.Error is null && j.Stage != "done") return;
+        var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase));
+        var job = jobs[repo] = new Job { Repo = repo, Name = item?.Name ?? repo.Split('/')[1] }; var cts = cancels[repo] = new();
+        _ = Task.Run(async () =>
+        {
+            await two.WaitAsync();
+            try { await Do(job, item, assetName, cts.Token); }
+            catch (OperationCanceledException) { job.Error = "Cancelled"; }
+            catch (Exception e) { Log.Error("install " + repo, e); job.Error = e is IOException or LaunchException ? e.Message : "The download didn't finish. " + e.Message; }
+            finally { two.Release(); JobChanged?.Invoke(job); }
+        });
+        JobChanged?.Invoke(job);
+    }
+
+    async Task Do(Job job, CatalogItem? item, string? assetName, CancellationToken ct)
+    {
+        void Stage(string s) { job.Stage = s; JobChanged?.Invoke(job); }
+        Stage("finding");
+        var rel = await Latest(job.Repo, item?.Prerelease == true) ?? throw new IOException("This project hasn't published any releases.");
+        List<Asset> files;
+        if (item?.Url != null) files = [.. new[] { item.Url }.Concat(item.Extra ?? []).Select(u => Fill(u, rel.Tag)).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
+        else files = [(assetName != null ? rel.Assets.FirstOrDefault(a => a.Name == assetName) : Choose(rel.Assets, item?.Asset)) ?? throw new IOException("The latest release has no Windows download.")];
+
+        var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); var stage = Path.Combine(tmp, "files"); Directory.CreateDirectory(stage);
+        try
+        {
+            var dir = Path.Combine(AppsDir, job.Repo.Replace('/', '.')); string? installer = null;
+            foreach (var a in files)
+            {
+                Stage("downloading"); var f = Path.Combine(tmp, SafeName(a.Name)); await Download(a, f, job, ct);
+                Stage("unpacking");
+                var ext = Path.GetExtension(f).ToLowerInvariant();
+                if (ext is ".zip" or ".7z" or ".rar") Extract(f, stage, ct);
+                else if (ext == ".msi" || Regex.IsMatch(a.Name, "setup|install", RegexOptions.IgnoreCase) || LooksLikeInstaller(f)) installer = f;
+                else File.Copy(f, Path.Combine(stage, SafeName(a.Name)), true);
+            }
+            if (installer != null) { await RunInstaller(job, rel, installer, Stage, ct); return; }
+
+            Stage("installing");
+            var from = Flatten(stage); Directory.CreateDirectory(dir);
+            // Copy over the top on updates, so saves, settings and ROMs placed next to the program stay put.
+            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) { ct.ThrowIfCancellationRequested(); var to = Path.Combine(dir, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Move(f, to, true); }
+            foreach (var (name, text) in item?.Files ?? []) { var p = Path.GetFullPath(Path.Combine(dir, name)); if (Util.Under(p, dir) && !File.Exists(p)) { Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); } }
+
+            var entry = Identify(dir, item, job) ?? throw new IOException("It downloaded fine, but there's no program inside that Marquee can start.");
+            if (installed.FirstOrDefault(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase))?.EntryId is { } oldId && oldId != entry.Id && lib.Get(oldId) is { } old) { entry.KeepUserData(old); lib.Remove(oldId); }
+            lib.Add(entry); job.EntryId = entry.Id; Remember(job, rel, dir, entry.Id, files[0].Name); Stage("done");
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+
+    void Remember(Job job, Release rel, string dir, string? entry, string asset)
+    {
+        lock (installed) { installed.RemoveAll(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase)); installed.Add(new() { Repo = job.Repo, Name = job.Name, Tag = rel.Tag, ReleaseDate = rel.Date, Dir = dir, EntryId = entry, Asset = asset }); Json.Save(DbPath, installed, true); }
+    }
+
+    static string SafeName(string n) => string.Concat(Path.GetFileName(n).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+    async Task Download(Asset a, string to, Job job, CancellationToken ct)
+    {
+        using var r = await Net.Http.GetAsync(a.Url, HttpCompletionOption.ResponseHeadersRead, ct); r.EnsureSuccessStatusCode();
+        job.Total = r.Content.Headers.ContentLength ?? a.Size; job.Done = 0;
+        var drive = new DriveInfo(Path.GetPathRoot(Paths.Data)!); if (job.Total > 0 && drive.AvailableFreeSpace < job.Total * 4) throw new IOException($"Not enough free space on {drive.Name} for this download.");
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); var buf = new byte[1 << 17]; long told = 0;
+        await using (var o = File.Create(to)) await using (var i = await r.Content.ReadAsStreamAsync(ct))
+            for (int n; (n = await i.ReadAsync(buf, ct)) > 0;)
+            {
+                await o.WriteAsync(buf.AsMemory(0, n), ct); sha.AppendData(buf, 0, n); job.Done += n;
+                if (Environment.TickCount64 - told > 200) { told = Environment.TickCount64; JobChanged?.Invoke(job); }
+            }
+        if (job.Total > 0 && job.Done != job.Total) throw new IOException("The connection dropped before the download finished.");
+        var hash = Convert.ToHexString(sha.GetHashAndReset());
+        if (a.Digest is { } d && d.StartsWith("sha256:") && !d[7..].Equals(hash, StringComparison.OrdinalIgnoreCase)) throw new IOException("The file doesn't match the checksum GitHub published, so it was thrown away.");
+        Log.Info($"downloaded {a.Name} sha256={hash} verified={a.Digest != null}");
+    }
+
+    internal static void Extract(string archive, string dest, CancellationToken ct)
+    {
+        var root = Path.GetFullPath(dest) + "\\";
+        string Target(string key) { var p = Path.GetFullPath(Path.Combine(dest, key.Replace('/', '\\'))); return p.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? p : throw new IOException("The archive tries to write outside its folder, so it was rejected."); }
+        using var a = ArchiveFactory.Open(archive, new ReaderOptions());
+        void Write(SharpCompress.Common.IEntry e, Func<Stream> open) { if (e.IsDirectory || e.Key is null) return; var p = Target(e.Key); Directory.CreateDirectory(Path.GetDirectoryName(p)!); using var o = File.Create(p); using var i = open(); i.CopyTo(o); }
+        if (a.Type == SharpCompress.Common.ArchiveType.SevenZip || a.IsSolid) { using var rd = a.ExtractAllEntries(); while (rd.MoveToNextEntry()) { ct.ThrowIfCancellationRequested(); Write(rd.Entry, rd.OpenEntryStream); } }
+        else foreach (var e in a.Entries) { ct.ThrowIfCancellationRequested(); Write(e, e.OpenEntryStream); }
+    }
+    static string Flatten(string d) { while (Directory.GetFiles(d).Length == 0 && Directory.GetDirectories(d) is [var only]) d = only; return d; }
+
+    static bool LooksLikeInstaller(string exe)
+    {
+        try { var v = FileVersionInfo.GetVersionInfo(exe); var t = $"{v.FileDescription} {v.InternalName} {v.Comments} {v.OriginalFilename}"; if (Regex.IsMatch(t, @"setup|installer|inno|nullsoft|nsis", RegexOptions.IgnoreCase)) return true; } catch { }
+        using var f = File.OpenRead(exe); var b = new byte[Math.Min(f.Length, 1 << 20)]; f.ReadExactly(b);
+        return b.AsSpan().IndexOf("Inno Setup"u8) >= 0 || b.AsSpan().IndexOf("NullsoftInst"u8) >= 0;
+    }
+
+    async Task RunInstaller(Job job, Release rel, string file, Action<string> stage, CancellationToken ct)
+    {
+        // Some projects only ship a setup program. Run it on screen with the controller pointer, then pick up whatever it installed.
+        stage("setup"); var before = lib.All.Select(e => e.Id).ToHashSet();
+        var s = new ProcessStartInfo(file) { UseShellExecute = true }; if (file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) s = new("msiexec", $"/i \"{file}\"") { UseShellExecute = true };
+        Process p; try { p = Process.Start(s) ?? throw new IOException("The setup program didn't start."); } catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { throw new IOException("Setup needs permission from Windows, and the request was declined."); }
+        using (p) { await p.WaitForExitAsync(ct); if (p.ExitCode != 0) throw new IOException("Setup was closed before it finished."); }
+        stage("installing"); await Task.Delay(1500, ct); while (lib.Scanning) await Task.Delay(500, ct); await lib.Scan(false);
+        var key = Titles.Key(job.Name); var fresh = lib.All.Where(e => !before.Contains(e.Id)).ToList();
+        var hit = fresh.FirstOrDefault(e => Titles.Key(e.Name).Contains(key) || key.Contains(Titles.Key(e.Name))) ?? fresh.FirstOrDefault() ?? lib.All.FirstOrDefault(e => Titles.Key(e.Name) == key);
+        job.EntryId = hit?.Id; Remember(job, rel, "", hit?.Id, Path.GetFileName(file)); stage("done");
+    }
+
+    Entry? Identify(string dir, CatalogItem? item, Job job)
+    {
+        string? exe = null;
+        if (item?.Exe != null) exe = Directory.EnumerateFiles(dir, "*.exe", SearchOption.AllDirectories).Where(f => Regex.IsMatch(Path.GetFileName(f), item.Exe, RegexOptions.IgnoreCase)).OrderBy(f => f.Length).FirstOrDefault();
+        var sc = new DiskScanner(lib.Systems, lib.Emulators, lib.Known, settings);
+        Entry? e = null;
+        if (exe is null) { sc.WalkOnly(dir); e = sc.Programs([], []).OrderBy(x => x.Launch.Target.Length).FirstOrDefault(); if (e is null) return null; exe = e.Launch.Target; }
+        var emu = sc.EmulatorFor(Path.GetFileName(exe));
+        return new Entry
+        {
+            Id = Util.Hash("exe:" + exe), Name = item?.Name ?? e?.Name ?? job.Name, Source = "github", InstallDir = dir, EmulatorId = emu?.Id ?? (item?.Kind == Kind.Emulator ? item.Id : null),
+            Kind = item?.Kind ?? (emu != null ? Kind.Emulator : e?.Kind is null or Kind.Tool ? Kind.App : e.Kind), Launch = new() { Target = exe, Cwd = Path.GetDirectoryName(exe) },
+        };
+    }
+
+    public void Uninstall(string repo)
+    {
+        Installed? i; lock (installed) i = installed.FirstOrDefault(x => x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); if (i is null) return;
+        if (i.Dir.Length == 0) throw new IOException("This came with its own installer. Remove it from Windows Settings, Apps.");
+        if (Util.Under(i.Dir, AppsDir) && !i.Dir.TrimEnd('\\').Equals(AppsDir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(i.Dir)) Files.FileService.Recycle([i.Dir]);
+        if (i.EntryId != null) lib.Remove(i.EntryId);
+        lock (installed) { installed.Remove(i); Json.Save(DbPath, installed, true); }
+        jobs.TryRemove(repo, out _);
+    }
+}

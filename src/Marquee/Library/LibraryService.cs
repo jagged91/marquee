@@ -1,0 +1,236 @@
+using System.IO;
+using Marquee.Core;
+
+namespace Marquee.Library;
+
+internal sealed class LibraryService
+{
+    readonly Settings settings; readonly object gate = new();
+    readonly Dictionary<string, Entry> entries = [];
+    public IReadOnlyList<SystemDef> Systems { get; }
+    public IReadOnlyList<EmuDef> Emulators { get; }
+    public KnownPrograms Known { get; }
+    CancellationTokenSource? scan; Dictionary<string, Entry>? byExe; List<Entry>? byDir;
+    static string DbPath => Path.Combine(Paths.Data, "library.json");
+
+    public event Action? Changed;
+    public event Action<object>? Progress;
+    public bool Scanning => scan != null;
+
+    public LibraryService(Settings s)
+    {
+        settings = s;
+        Systems = Json.Load<List<SystemDef>>(Paths.Bundled("systems.json")) ?? [];
+        Emulators = Json.Load<List<EmuDef>>(Paths.Bundled("emulators.json")) ?? [];
+        Known = Json.Load<KnownPrograms>(Paths.Bundled("known.json")) ?? new();
+        foreach (var e in Json.Load<List<Entry>>(DbPath) ?? []) entries[e.Id] = e;
+        Log.Info($"library: {entries.Count} entries");
+    }
+
+    public List<Entry> All { get { lock (gate) return [.. entries.Values]; } }
+    public Entry? Get(string id) { lock (gate) return entries.GetValueOrDefault(id); }
+    public void Save() { List<Entry> l; lock (gate) l = [.. entries.Values]; lock (DbPath) Json.Save(DbPath, l); }
+    void Touched() { byExe = null; byDir = null; Save(); Changed?.Invoke(); }
+
+    public void Update(string id, Action<Entry> f) { lock (gate) { if (!entries.TryGetValue(id, out var e)) return; f(e); } Touched(); }
+    public void Remove(string id) { lock (gate) entries.Remove(id); Touched(); }
+    public Entry Add(Entry e)
+    {
+        lock (gate) { if (entries.TryGetValue(e.Id, out var old)) e.KeepUserData(old); if (e.Added == default) e.Added = DateTime.Now; entries[e.Id] = e; }
+        Touched(); return e;
+    }
+
+    /// <summary>Which library game does a running program belong to? Used for games started outside Marquee.</summary>
+    public Entry? GameByExe(string exe)
+    {
+        if (exe.Length == 0) return null;
+        var map = byExe; var dirs = byDir;
+        if (map is null || dirs is null)
+        {
+            var all = All; map = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in all) if (e.Launch.Type == "exe") map.TryAdd(e.Launch.Target, e);
+            dirs = [.. all.Where(e => e.InstallDir != null && Kind.Playable(e.EffectiveKind))]; byExe = map; byDir = dirs;
+        }
+        if (map.TryGetValue(exe, out var hit)) return Kind.Playable(hit.EffectiveKind) || hit.Input != "auto" ? hit : null;
+        return dirs.FirstOrDefault(e => Util.Under(exe, e.InstallDir!));
+    }
+
+    // ---------- scanning ----------
+    public void CancelScan() => scan?.Cancel();
+    public async Task Scan(bool full)
+    {
+        if (Interlocked.CompareExchange(ref scan, new CancellationTokenSource(), null) != null) return;
+        var ct = scan!.Token; var started = DateTime.Now;
+        try { await Task.Run(() => DoScan(full, ct)); }
+        catch (Exception e) { Log.Error("scan", e); }
+        finally { scan = null; Progress?.Invoke(new { running = false }); Changed?.Invoke(); Log.Info($"scan full={full} took {(DateTime.Now - started).TotalSeconds:0.0}s"); }
+    }
+
+    void DoScan(bool full, CancellationToken ct)
+    {
+        Progress?.Invoke(new { running = true, full, stage = "stores", games = 0, folders = 0 });
+        var store = Dedupe(Stores.All());
+        lock (gate) Merge(store, e => e.Source is "pc" or "rom" || e.Manual || e.Source == "github");
+        Touched();
+
+        var scanner = new DiskScanner(Systems, Emulators, Known, settings);
+        List<string> roots;
+        if (full) roots = [.. DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && Ready(d)).Select(d => d.RootDirectory.FullName), .. settings.ExtraFolders.Where(Directory.Exists)];
+        else roots = [.. settings.ExtraFolders.Concat(QuickRoots()).Select(Util.Norm).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists)];
+        // Drop roots that sit inside other roots so nothing is walked twice.
+        roots = [.. roots.Where(r => !roots.Any(o => !o.Equals(r, StringComparison.OrdinalIgnoreCase) && Util.Under(r, o)))];
+
+        var owned = store.Where(e => e.InstallDir != null && e.Source is not "startmenu").Select(e => e.InstallDir!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var lib in Stores.SteamLibraries()) owned.Add(Path.Combine(lib, "steamapps"));
+        using (new Timer(_ => Progress?.Invoke(new { running = true, full, stage = "disks", folders = scanner.Folders, roms = scanner.RomCount, exes = scanner.ExeCount, at = scanner.Current }), null, 400, 400))
+            scanner.Walk(roots, owned, ct);
+        if (ct.IsCancellationRequested) return;
+
+        Progress?.Invoke(new { running = true, full, stage = "sorting", folders = scanner.Folders, roms = scanner.RomCount, exes = scanner.ExeCount });
+        Classify(store, scanner);
+        var exes = store.Where(e => e.Launch.Type == "exe").Select(e => e.Launch.Target).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var programs = scanner.Programs(exes, owned);
+        // The same title from a store and from a folder is one game; the store copy launches more reliably.
+        var titles = store.Where(e => Rank(e.Source) < 4 && e.Kind == Kind.Game).Select(e => Titles.Key(e.Name)).ToHashSet();
+        store.RemoveAll(e => e.Source == "startmenu" && titles.Contains(Titles.Key(e.Name)));
+        var have = store.Where(e => e.Kind is Kind.Game or Kind.Launcher).Select(e => Titles.Key(e.Name)).ToHashSet();
+        programs = Dedupe([.. programs.Where(p => p.Kind is not (Kind.Game or Kind.Launcher) || !have.Contains(Titles.Key(p.Name)))]);
+        programs = [.. programs.GroupBy(p => p.Kind == Kind.Launcher ? "launcher:" + p.Name : p.Id).Select(g => g.OrderBy(p => p.Launch.Target.Length).First())];
+        Disambiguate([.. store, .. programs]);
+        var ports = programs.Where(p => p.Kind is Kind.Port or Kind.Game && p.InstallDir != null).Select(p => p.InstallDir!).ToList();
+        var roms = GroupRoms(scanner.Roms.Where(r => r.InSystemFolder || !ports.Any(d => Util.Under(r.Path, d)))); // a recomp's own data isn't a ROM collection
+        lock (gate)
+        {
+            Merge(store, e => e.Source is "pc" or "rom" or "github" || e.Manual);
+            bool Seen(Entry e) => roots.Any(r => Util.Under(Where(e), r));
+            Merge([.. programs, .. roms], e => e.Manual || e.Source is not ("pc" or "rom") || !Seen(e) && StillThere(e));
+        }
+        if (full) { settings.LastFullScan = DateTime.Now; settings.Save(); }
+        Log.Info($"scan: {scanner.Folders} folders, {scanner.ExeCount} exes -> {programs.Count} programs, {scanner.RomCount} rom files -> {roms.Count} games");
+        Touched();
+    }
+    static bool Ready(DriveInfo d) { try { return d.IsReady; } catch { return false; } }
+    static string Where(Entry e) => e.Files?[0].Path ?? e.Launch.Target;
+    static bool StillThere(Entry e) { var p = Where(e); var root = Path.GetPathRoot(p); return File.Exists(p) || (root is { Length: > 0 } && !Directory.Exists(root)); } // unplugged drive: keep it
+
+    IEnumerable<string> QuickRoots()
+    {
+        foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && Ready(d)))
+            foreach (var n in new[] { "Games", "Emulation", "ROMs", "Emulators", "Ports" }) yield return Path.Combine(d.RootDirectory.FullName, n);
+        foreach (var dir in All.Where(e => e.Kind == Kind.Rom && e.Files != null).Select(e => Path.GetDirectoryName(e.Files![0].Path)!).Distinct(StringComparer.OrdinalIgnoreCase)) yield return dir;
+    }
+
+    /// <summary>Replaces scanned entries while keeping favourites, playtime and everything else the player set.</summary>
+    void Merge(List<Entry> fresh, Func<Entry, bool> keep)
+    {
+        var next = new Dictionary<string, Entry>();
+        foreach (var e in entries.Values) if (keep(e)) next[e.Id] = e;
+        foreach (var e in fresh)
+        {
+            if (entries.TryGetValue(e.Id, out var old)) { if (old.Manual || old.Source == "github") { next[e.Id] = old; continue; } e.KeepUserData(old); }
+            if (e.Added == default) e.Added = DateTime.Now;
+            next[e.Id] = e;
+        }
+        entries.Clear(); foreach (var (k, v) in next) entries[k] = v;
+    }
+
+    /// <summary>Gives Start menu shortcuts a real category: many of them are launchers, emulators or games.</summary>
+    void Classify(List<Entry> store, DiskScanner scanner)
+    {
+        foreach (var e in store.Where(e => e.Source == "startmenu"))
+        {
+            var fn = Path.GetFileName(e.Launch.Target);
+            if (scanner.EmulatorFor(fn) is { } emu) { e.Kind = Kind.Emulator; e.EmulatorId = emu.Id; e.Name = emu.Name; }
+            else if (Known.Launcher(fn) is { } l) { e.Kind = Kind.Launcher; e.Name = l; }
+            else if (Known.Port(fn) != null) e.Kind = Kind.Port;
+            else if (scanner.LooksLikeGame(e.Launch.Target)) { e.Kind = Kind.Game; e.Name = scanner.BetterName(e.Name, e.Launch.Target); }
+        }
+    }
+
+    /// <summary>Two copies of Dolphin need telling apart: "Dolphin (PrimeHack)".</summary>
+    static void Disambiguate(List<Entry> all)
+    {
+        foreach (var g in all.Where(e => e.Kind is Kind.Emulator or Kind.Port).GroupBy(e => e.Kind + e.Name).Where(g => g.Count() > 1))
+            foreach (var e in g)
+            {
+                var folder = Path.GetFileName(Path.GetDirectoryName(e.Launch.Target)) ?? "";
+                for (var d = Path.GetDirectoryName(e.Launch.Target); d != null && folder.ToLowerInvariant() is "pack" or "bin" or "us_pc" or "build" or "x64" or "release"; d = Path.GetDirectoryName(d)) folder = Path.GetFileName(Path.GetDirectoryName(d)) ?? "";
+                if (folder.Length > 0 && Titles.Key(folder) != Titles.Key(e.Name)) e.Name += $" ({folder})";
+            }
+    }
+
+    static int Rank(string s) => s switch { "steam" => 0, "epic" => 1, "gog" => 1, "xbox" => 1, "ea" => 2, "ubisoft" => 2, "battlenet" => 2, "msstore" => 3, "startmenu" => 4, _ => 5 };
+    static List<Entry> Dedupe(List<Entry> l)
+    {
+        var kept = new List<Entry>(); var ids = new HashSet<string>(); var exes = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var dirs = new List<string>(); var emus = new HashSet<string>();
+        foreach (var e in l.OrderBy(e => Rank(e.Source)).ThenBy(e => e.Launch.Args?.Length ?? 0).ThenBy(e => e.Launch.Target.Length))
+        {
+            if (!ids.Add(e.Id)) continue;
+            if (e.Launch.Type == "exe" && !exes.Add(e.Launch.Target + (e.Launch.Args?.Contains("--app") == true ? e.Launch.Args : ""))) continue;
+            if (e.Source is "startmenu" or "ea" or "ubisoft" && dirs.Any(d => Util.Under(e.InstallDir ?? e.Launch.Target, d))) continue; // the store already listed it
+            if (e.Source is not ("startmenu" or "pc") && e.InstallDir is { Length: > 3 } dir) dirs.Add(dir);
+            kept.Add(e);
+        }
+        return kept;
+    }
+
+    List<Entry> GroupRoms(IEnumerable<DiskScanner.RomHit> hits)
+    {
+        var list = new List<Entry>();
+        foreach (var g in hits.GroupBy(h => (h.System, Key: Titles.Key(NameOf(h)))))
+        {
+            var ordered = g.DistinctBy(h => h.Path.ToLowerInvariant()).OrderByDescending(h => Titles.Preference(h.Stem)).ThenBy(h => Titles.DiscNumber(h.Stem) ?? 0).ThenBy(h => Rank2(h.Path)).ThenBy(h => h.Path.Length).ThenBy(h => h.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            var best = ordered[0];
+            list.Add(new Entry
+            {
+                Id = Util.Hash($"rom:{g.Key.System}:{g.Key.Key}"), Name = NameOf(best), Kind = Kind.Rom, Source = "rom", System = g.Key.System,
+                Files = [.. ordered.Select(h => new RomFile { Path = h.Path, Label = Titles.VersionLabel(h.Stem) })], Launch = new() { Type = "rom", Target = best.Path },
+            });
+        }
+        return list;
+        static int Rank2(string p) => Path.GetExtension(p).ToLowerInvariant() switch { ".m3u" => 0, ".cue" or ".gdi" => 1, ".chd" => 2, _ => 3 };
+        static string NameOf(DiskScanner.RomHit h)
+        {
+            if (h.Title != null) return h.Title;
+            var n = Titles.Clean(h.Stem);
+            return Titles.IsGeneric(n) ? Titles.Clean(Path.GetFileName(Path.GetDirectoryName(h.Path)) ?? n) : n;
+        }
+    }
+
+    // ---------- emulators ----------
+    public sealed record EmuChoice(string Key, string Name, string Exe, EmuProfile Profile, string? Core);
+
+    /// <summary>Every installed way to run a system, best first.</summary>
+    public List<EmuChoice> EmulatorsFor(string system)
+    {
+        var def = Systems.FirstOrDefault(s => s.Id == system); var list = new List<(int Rank, EmuChoice C)>();
+        foreach (var e in All.Where(e => e.EffectiveKind == Kind.Emulator && e.EmulatorId != null && File.Exists(e.Launch.Target)))
+        {
+            var emu = Emulators.FirstOrDefault(x => x.Id == e.EmulatorId); if (emu is null) continue;
+            var dir = Path.GetDirectoryName(e.Launch.Target)!; var pref = def?.Emulators.IndexOf(emu.Id) ?? -1; var rank = pref < 0 ? 50 : pref * 10;
+            if (emu.Id == "retroarch")
+            {
+                var i = 0;
+                foreach (var core in def?.Cores ?? [])
+                {
+                    i++; if (!File.Exists(Path.Combine(dir, "cores", core + "_libretro.dll"))) continue;
+                    var exts = emu.Profiles.FirstOrDefault(p => p.Core == core)?.Exts ?? [];
+                    list.Add((rank + i, new("retroarch:" + core, $"RetroArch ({core.Replace('_', ' ')})", e.Launch.Target, new(core, "", $"-f -L \".\\cores\\{core}_libretro.dll\" \"{{ImagePath}}\"", [system], exts, [], core), core)));
+                }
+                continue;
+            }
+            var fn = Path.GetFileName(e.Launch.Target);
+            var prof = emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase) && p.Files.All(f => File.Exists(Path.Combine(dir, f))))
+                    ?? emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            if (prof != null) list.Add((rank, new(emu.Id, emu.Name, e.Launch.Target, prof, null)));
+        }
+        return [.. list.OrderBy(x => x.Rank).ThenByDescending(x => x.C.Exe.Split('\\')[^2].Contains(x.C.Name, StringComparison.OrdinalIgnoreCase)).ThenByDescending(x => Stamp(x.C.Exe)).Select(x => x.C)];
+    }
+    static DateTime Stamp(string p) { try { return File.GetLastWriteTime(p); } catch { return default; } }
+
+    public EmuChoice? Pick(Entry e)
+    {
+        var all = EmulatorsFor(e.System ?? "");
+        return all.FirstOrDefault(c => c.Key == e.Emulator) ?? all.FirstOrDefault(c => settings.SystemEmulator.TryGetValue(e.System ?? "", out var k) && k == c.Key) ?? all.FirstOrDefault();
+    }
+}
