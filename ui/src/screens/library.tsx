@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
 import { ago, Ask, Bulbs, Card, Cover, Empty, Field, Glyph, Grid, Item, Pick, playedFor, Row, Sheet, sourceName, Toggle, usePad } from "../components";
-import { art, asleep, byId, byName, fail, gameMenu, hero, launch, playable, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type Win } from "../state";
+import { art, asleep, byId, byName, chooseEmulator, fail, hero, launch, playable, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { sfx } from "../sfx";
 
 export const options = signal<Entry | null>(null);
@@ -78,8 +78,8 @@ export function Systems() {
   return <><Title text="Systems" note={`${list.reduce((n, s) => n + s.count, 0).toLocaleString()} games`} />{makers.map((m) => <section class="shelf" key={m} data-block><h2>{m}</h2><div class="tiles">{list.filter((s) => sysById.value.get(s.id)!.maker === m).sort((a, b) => sysById.value.get(a.id)!.year - sysById.value.get(b.id)!.year).map((s) => <SysTile key={s.id} {...s} />)}</div></section>)}</>;
 }
 export function System({ id }: { id: string }) {
-  const s = sysById.value.get(id)!; const [emus, setEmus] = useState<{ key: string; name: string }[] | null>(null); const [fav, setFav] = useState(false); const [q, setQ] = useState("");
-  useEffect(() => { call("system.emulators", { system: id }).then(setEmus).catch(fail); }, [id]);
+  const s = sysById.value.get(id)!; const [emus, setEmus] = useState<Copy[] | null>(null); const [fav, setFav] = useState(false); const [q, setQ] = useState("");
+  useEffect(() => { call("system.emulators", { system: id }).then(setEmus).catch(fail); }, [id, shown.value]);
   const pool = useMemo(() => shown.value.filter((e) => e.kind === "rom" && e.system === id).sort(byName), [shown.value, id]);
   const items = pool.filter((e) => (!fav || e.fav) && (!q || e.name.toLowerCase().includes(q.toLowerCase())));
   const chosen = settings.value.systemEmulator[id] ?? emus?.[0]?.key;
@@ -87,9 +87,9 @@ export function System({ id }: { id: string }) {
     <div class="chips" data-row>{emus && (emus.length ? <EmuChip emus={emus} chosen={chosen} set={(k) => { setSettings({ systemEmulator: { ...settings.value.systemEmulator, [id]: k } }); }} /> : <button class="chip warn" data-f onClick={() => { screen.value = { name: "store" }; }}>No emulator installed. Get one from the store</button>)}{pool.some((e) => e.fav) && <button class={`chip ${fav ? "on" : ""}`} data-f onClick={() => setFav(!fav)}>Favorites</button>}<Field value={q} set={setQ} placeholder={`Filter ${s.short}`} /><button class="chip" data-f onClick={() => { if (items.length) launch(items[Math.floor(Math.random() * items.length)]); }}>Surprise me</button></div>
     <Grid items={items} onOptions={openOptions} kind={["nintendo_64", "nintendo_super_nes", "sony_playstation", "nintendo_gameboy", "nintendo_gameboycolor", "nintendo_gameboyadvance", "sega_dreamcast", "nintendo_ds", "nintendo_3ds"].includes(id) ? "square" : "poster"} /></>;
 }
-function EmuChip({ emus, chosen, set }: { emus: { key: string; name: string }[]; chosen?: string; set: (k: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return <><button class="chip" data-f onClick={() => setOpen(true)}>Plays with {emus.find((e) => e.key === chosen)?.name ?? emus[0].name}</button>{open && <Sheet label="Emulator" onClose={() => setOpen(false)}><h1>Play these games with</h1>{emus.map((e) => <Item key={e.key} title={e.name} auto={e.key === chosen} value={e.key === chosen ? "✓" : undefined} onClick={() => { set(e.key); setOpen(false); }} />)}</Sheet>}</>;
+function EmuChip({ emus, chosen, set }: { emus: Copy[]; chosen?: string; set: (k: string) => void }) {
+  const [open, setOpen] = useState(false); const now = emus.find((e) => e.key === chosen) ?? emus[0];
+  return <><button class="chip" data-f onClick={() => setOpen(true)}>Plays with {now.name}</button>{open && <Copies title="Play these games with" list={emus} chosen={now.key} onClose={() => setOpen(false)} set={(k) => { set(k!); setOpen(false); }} />}</>;
 }
 
 export function Apps() {
@@ -99,46 +99,57 @@ export function Apps() {
   return <><Title text="Apps" /><Shelf t="Launchers and stores" l={of("launcher")} first /><Shelf t="Apps" l={of("app")} /><Shelf t="Emulators" l={of("emulator")} />{extra.length > 0 && (tools ? <Shelf t="Everything else" l={extra} /> : <button class="big ghost" data-f onClick={() => setTools(true)}>Show {extra.length} other programs found on this PC</button>)}</>;
 }
 
-// ---------- the game that's running ----------
-interface GameInfo { hwnd?: string; can: string[]; states: { slot: number; at: string; shot?: string }[] }
 const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
-const DO: [string, string, string?][] = [["save", "Save here", "A snapshot of this exact moment"], ["load", "Load last save"], ["fast", "Fast forward", "Choose it again to go back to normal speed"], ["reset", "Restart the game", "Like pressing reset on the console"], ["menu", "Emulator settings"]];
-/** Home + Menu: everything you'd want mid-game, without knowing which emulator is running it. */
-export function GameMenu({ id }: { id: string }) {
-  const e = byId.value.get(id), [g, setG] = useState<GameInfo | null>(null), [sure, setSure] = useState(false); const close = () => { gameMenu.value = null; };
-  useEffect(() => { call<GameInfo>("game.menu", { id }).then(setG).catch(fail); }, [id]);
-  if (!e) return null;
-  const run = (what: string) => { close(); call("game.do", { id, what }).catch(fail); };
-  if (sure) return <Ask title={`Restart ${e.name}?`} body="Anything you haven't saved is lost." yes="Restart" danger onClose={() => setSure(false)} onYes={() => run("reset")} />;
-  return <Sheet label={e.name} side onClose={close}><div class="who"><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow">{sourceName(e)}</p><h1>{e.name}</h1></div></div>
-    {!g ? <Bulbs /> : <>{g.hwnd && <Item auto title="Keep playing" onClick={() => { close(); call("win.show", { hwnd: g.hwnd }).catch(fail); }} />}
-      {DO.filter(([k]) => g.can.includes(k)).map(([k, t, note]) => <Item key={k} title={t} note={note} onClick={() => (k === "reset" ? setSure(true) : run(k))} />)}
-      {g.hwnd && <Item title="Close the game" onClick={() => { close(); call("win.close", { hwnd: g.hwnd }).catch(fail); }} />}</>}
-  </Sheet>;
-}
+interface GameInfo { hwnd?: string; can: string[]; states: { slot: number; at: string; shot?: string }[] }
 
 // ---------- options for one entry ----------
-interface Details { path: string; dir?: string; args?: string; emulators?: { key: string; name: string }[]; chosen?: string; github?: string }
+export interface Copy { key: string; name: string; folder: string; managed: boolean }
+interface Details extends PerGame { path: string; dir?: string; emulators?: Copy[]; chosen?: string; uses?: string; command?: string; canResume: boolean; canPads: boolean; steam: boolean; github?: string }
+const tri = (v?: boolean | null) => (v === undefined || v === null ? "" : v ? "on" : "off");
+/** Follows the setting for all games, or overrides it for this one. */
+const Tri = ({ title, note, value, all, set }: { title: string; note?: string; value?: boolean | null; all: boolean; set: (v: boolean | null) => void }) => <Pick title={title} note={note} value={tri(value)} options={[["", `Same as other games (${all ? "on" : "off"})`], ["on", "On"], ["off", "Off"]]} set={(v) => set(v === "" ? null : v === "on")} />;
+
+/** Lists copies with their folder, because two installs of one emulator look the same otherwise. */
+export function Copies({ title, lead, list, chosen, none, set, onClose }: { title: string; lead?: string; list: Copy[]; chosen?: string | null; none?: string; set: (k: string | null) => void; onClose: () => void }) {
+  const twice = (c: Copy) => list.some((o) => o !== c && o.name === c.name);
+  return <Sheet label={title} onClose={onClose}><h1>{title}</h1>{lead && <p class="lead">{lead}</p>}{none && <Item title={none} auto={!chosen} value={!chosen ? "✓" : undefined} onClick={() => set(null)} />}{list.map((c) => <Item key={c.key} title={c.name} note={twice(c) || !c.managed ? c.folder : undefined} auto={c.key === chosen} value={c.key === chosen ? "✓" : undefined} onClick={() => set(c.key)} />)}</Sheet>;
+}
+export function ChooseEmulator() {
+  const c = chooseEmulator.value, [list, setList] = useState<Copy[] | null>(null); const close = () => { chooseEmulator.value = null; setList(null); };
+  useEffect(() => { if (c) call<Copy[]>("system.emulators", { system: c.system }).then(setList).catch(fail); }, [c]);
+  if (!c || !list) return null;
+  return <Copies title="Which emulator?" lead={`Found ${list.length} for ${sysById.value.get(c.system)!.name}. Your pick is used for all its games. You can change one game in its options.`} list={list} onClose={close} set={async (k) => { close(); await setSettings({ systemEmulator: { ...settings.value.systemEmulator, [c.system]: k! } }); launch(c.entry); }} />;
+}
+
 export function Options({ e: seed }: { e: Entry }) {
-  const e = byId.value.get(seed.id) ?? seed; const close = () => { options.value = null; }; const [d, setD] = useState<Details | null>(null); const [sub, setSub] = useState<"" | "versions" | "states" | "rename" | "args" | "uninstall">(""); const [game, setGame] = useState<GameInfo | null>(null); const [text, setText] = useState("");
-  useEffect(() => { call<Details>("entry.details", { id: e.id }).then(setD).catch(fail); }, [e.id]);
+  const e = byId.value.get(seed.id) ?? seed; const close = () => { options.value = null; }; const [d, setD] = useState<Details | null>(null); const [sub, setSub] = useState<"" | "states" | "rename" | "args" | "uninstall" | "emulator" | "settings">(""); const [game, setGame] = useState<GameInfo | null>(null); const [text, setText] = useState("");
+  const load = () => call<Details>("entry.details", { id: e.id }).then(setD).catch(fail);
+  useEffect(() => { load(); }, [e.id]);
   useEffect(() => { if (playable(e)) call<GameInfo>("game.menu", { id: e.id }).then(setGame).catch(() => {}); }, [e.id]);
-  if (sub === "states") return <Sheet label="Saved moments" side onClose={() => setSub("")}><h1>Saved moments</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, 0, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
-  if (sub === "versions") return <Sheet label="Versions" onClose={() => setSub("")}><h1>Which version?</h1>{e.versions!.map((v, i) => <Item key={i} title={v} onClick={() => { close(); launch(e, i); }} />)}</Sheet>;
-  if (sub === "rename" || sub === "args") { const save = () => { sub === "rename" ? setEntry(e.id, { name: text.trim() || e.name }) : setEntry(e.id, { args: text }); setSub(""); }; return <Sheet label="Edit" onClose={() => setSub("")}><h1>{sub === "rename" ? "Rename" : "Launch options"}</h1>{sub === "args" && <p class="lead">Extra text passed to the program when it starts.</p>}<Field auto value={text} set={setText} placeholder={sub === "rename" ? "Name" : "For example -windowed"} onEnter={save} /><Item title="Save" onClick={save} /></Sheet>; }
+  const change = (p: Partial<PerGame>) => setEntry(e.id, p).then(load);
+  if (sub === "states") return <Sheet key="states" label="Saved moments" side onClose={() => setSub("")}><h1>Saved moments</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, -1, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
+  if (sub === "rename" || sub === "args") { const save = () => { sub === "rename" ? setEntry(e.id, { name: text.trim() || e.name }) : change({ args: text }); setSub(sub === "args" ? "settings" : ""); }; return <Sheet key="edit" label="Edit" onClose={() => setSub(sub === "args" ? "settings" : "")}><h1>{sub === "rename" ? "Rename" : "Launch options"}</h1>{sub === "args" && <p class="lead">Added to the end when it starts.{d?.command && <> To replace the whole line instead, include {"{ImagePath}"}. Right now it is <code>{d.command}</code></>}</p>}<Field auto value={text} set={setText} placeholder={sub === "rename" ? "Name" : "For example -windowed"} onEnter={save} /><Item title="Save" onClick={save} />{sub === "args" && d?.args && <Item title="Clear" onClick={() => { change({ args: "" }); setSub("settings"); }} />}</Sheet>; }
   if (sub === "uninstall") return <Ask title={`Uninstall ${e.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setSub("")} onYes={() => { close(); call("store.uninstall", { repo: d!.github }).then(() => toast(`${e.name} was moved to the Recycle Bin`)).catch(fail); }} />;
-  return <Sheet label={e.name} side onClose={close}>
+  if (sub === "emulator") return <Copies key="emulator" title="Play this game with" list={d!.emulators!} chosen={d!.chosen} none={`Same as other ${sysById.value.get(e.system!)?.short ?? ""} games`} onClose={() => setSub("settings")} set={(k) => { change({ emulator: k }); setSub("settings"); }} />;
+  if (sub === "settings") return <Sheet key="settings" label="Game settings" side onClose={() => setSub("")}><h1>Settings for {e.name}</h1>
+    {d?.emulators && d.emulators.length > 0 && <Item auto title="Emulator" value={d.uses} note={d.chosen ? "Only for this game" : undefined} onClick={() => setSub("emulator")} />}
+    {e.versions && <Pick title="Version" value={String(Math.max(0, d?.version ?? 0))} options={e.versions.map((v, i) => [String(i), v] as [string, string])} set={(v) => change({ version: Number(v) })} />}
+    <Item title="Launch options" note={d?.args || "None"} onClick={() => { setText(d?.args ?? ""); setSub("args"); }} />
+    <Pick title="Controller does" value={e.input} options={[["auto", "Automatic"], ["pad", "Play the game directly"], ["mouse", "Move a pointer"]]} set={(input) => setEntry(e.id, { input })} />
+    {d?.canPads && <Tri title="Set controllers up" note="Matches players to controllers when it starts" value={d.setUpPads} all={settings.value.setUpPads} set={(setUpPads) => change({ setUpPads })} />}
+    {d?.steam && playable(e) && <Tri title="Steam Input" value={d.steamInput} all={settings.value.steamBridge} set={(steamInput) => change({ steamInput })} />}
+    {d?.canResume && <Tri title="Pick up where you left off" value={d.resume} all={settings.value.resumeGames} set={(resume) => change({ resume })} />}
+    {playable(e) && <Toggle title="Stretch to full screen" note="Turn off if the game looks wrong or won't start" on={e.borderless ?? settings.value.borderlessGames} set={(v) => setEntry(e.id, { borderless: v })} />}
+  </Sheet>;
+  return <Sheet key="main" label={e.name} side onClose={close}>
     <div class="who"><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow">{sourceName(e)}</p><h1>{e.name}</h1><p>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ")}</p></div></div>
     <Item auto title={playable(e) ? "Play" : "Open"} onClick={() => { close(); launch(e); }} />
-    {game?.hwnd && <Item title="Game menu" note="Also opens with Home and Menu together, any time" onClick={() => { close(); gameMenu.value = e.id; }} />}
+    {game?.hwnd && <Item title="Quick menu" note="Hold the home button to open it any time" onClick={() => { close(); quick.value = { hwnd: game.hwnd, id: e.id, from: false }; }} />}
     {game && !game.hwnd && game.states.length > 0 && <Item title="Saved moments" value={game.states.length} onClick={() => setSub("states")} />}
-    {e.versions && <Item title="Choose a version" value={e.versions.length} onClick={() => setSub("versions")} />}
+    <Item title={playable(e) ? "Game settings" : "Settings"} note={playable(e) ? [d?.uses, e.versions && `${e.versions.length} versions`, d?.args && "launch options"].filter(Boolean).join(", ") || undefined : undefined} onClick={() => setSub("settings")} />
     <Item title={e.fav ? "Remove from favorites" : "Add to favorites"} onClick={() => setEntry(e.id, { fav: !e.fav })} />
-    {d?.emulators && d.emulators.length > 0 && <Pick title="Emulator" value={d.chosen ?? ""} options={d.emulators.map((x) => [x.key, x.name] as [string, string])} set={(k) => { setD({ ...d, chosen: k }); setEntry(e.id, { emulator: k }); }} />}
-    <Pick title="Controller does" value={e.input} options={[["auto", "Automatic"], ["pad", "Play the game directly"], ["mouse", "Move a pointer"]]} set={(input) => setEntry(e.id, { input })} />
-    {playable(e) && <Toggle title="Stretch to full screen" note="Turn off if the game looks wrong or won't start" on={e.borderless ?? settings.value.borderlessGames} set={(v) => setEntry(e.id, { borderless: v })} />}
     <Pick title="Shelf" value={e.kind} options={[["game", "Games"], ["port", "PC ports"], ["launcher", "Launchers"], ["emulator", "Emulators"], ["app", "Apps"], ["tool", "Everything else"], ...(e.kind === "rom" ? [["rom", "ROMs"] as [Kind, string]] : [])]} set={(kind) => setEntry(e.id, { kind })} />
-    <Item title="Rename" onClick={() => { setText(e.name); setSub("rename"); }} /><Item title="Launch options" value={d?.args} onClick={() => { setText(d?.args ?? ""); setSub("args"); }} />
+    <Item title="Rename" onClick={() => { setText(e.name); setSub("rename"); }} />
     {d?.path && /^[a-z]:/i.test(d.path) && <Item title="Show in Files" note={d.path} onClick={() => { close(); jumpTo.value = d.path.replace(/\\[^\\]+$/, ""); screen.value = { name: "files" }; }} />}
     <Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); close(); }} />
     {d?.github && <Item danger title="Uninstall" onClick={() => setSub("uninstall")} />}

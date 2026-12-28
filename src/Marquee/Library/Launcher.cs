@@ -8,12 +8,30 @@ using SharpCompress.Archives;
 
 namespace Marquee.Library;
 
-internal sealed class LaunchException(string message, string? system = null) : Exception(message) { public string? System { get; } = system; }
+/// <summary>System is set when the game needs an emulator: one has to be installed, or Choose says the player has to pick a copy.</summary>
+internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; }
+
+/// <summary>What's needed to line up controllers right before an emulator starts. Players are controller paths, player 1 first.</summary>
+internal sealed record PadPlan(string Emulator, bool Own, List<string> Players)
+{
+    /// <summary>Returns the command line, with RetroArch's extra config file added if there is one.</summary>
+    public string Prepare(string exe, string args)
+    {
+        var pads = Emulation.PadSetup.Order(Input.PadProbe.Look(), Players); var cfg = new Emulation.PadSetup().Apply(Emulator, exe, Own, pads);
+        Emulation.PadSetup.Remember(pads);
+        Log.Info($"controllers for {Emulator}: {string.Join(", ", pads.Select((p, i) => $"{i + 1}={p.Name}#{p.Index}"))}");
+        return cfg.Length == 0 ? args : args.Contains("--appendconfig marquee.cfg") ? args.Replace("--appendconfig marquee.cfg", $"--appendconfig \"marquee.cfg|{Path.GetFileName(cfg)}\"") : $"--appendconfig \"{cfg}\" " + args;
+    }
+}
 
 /// <summary>Starts anything in the library and hands the window manager what it needs to follow it.</summary>
 internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings settings, Emulation.Backends backends)
 {
-    public Session Launch(Entry e, int variant = 0, int? slot = null)
+    /// <summary>Controller paths in player order.</summary>
+    public Func<List<string>> Players = () => [];
+    /// <summary>The emulator being set up right now, before the window manager knows about it.</summary>
+    public volatile string? Starting;
+    public Session Launch(Entry e, int variant = -1, int? slot = null)
     {
         // Already running? Go back to it instead of starting a second copy.
         if (wm.Sessions.FirstOrDefault(s => s.Entry.Id == e.Id && s.Seen) is { } running && wm.List().FirstOrDefault(w => w.Session == running) is { } win) { wm.Activate(win.Hwnd); return running; }
@@ -36,34 +54,44 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
                 break;
         }
         lib.Update(e.Id, x => x.LastPlayed = DateTime.Now);
-        wm.Track(s);
+        wm.Track(s); Starting = null;
         Log.Info($"launched {e.Kind} '{e.Name}' via {e.Launch.Type} pid={s.RootPid}");
         return s;
     }
 
-    void Run(Session s, string exe, string args, string? cwd)
+    void Run(Session s, string exe, string args, string? cwd, PadPlan? pads = null)
     {
         cwd = cwd != null && Directory.Exists(cwd) ? cwd : Path.GetDirectoryName(exe)!;
         s.ExePath = exe;
-        if (settings.SteamBridge && s.IsGame && SteamBridge.TryLaunch(exe, args, cwd)) return;
+        if ((s.Entry.SteamInput ?? settings.SteamBridge) && s.IsGame && SteamBridge.TryLaunch(exe, args, cwd, pads)) return;
+        if (pads != null)
+        {
+            args = pads.Prepare(exe, args); var start = new ProcessStartInfo(exe, args) { WorkingDirectory = cwd, UseShellExecute = false }; foreach (var (k, v) in Emulation.PadSetup.Pins) start.Environment[k] = v;
+            try { using var p = Process.Start(start); s.RootPid = (uint)(p?.Id ?? 0); return; }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 740) { } // set to run as administrator, which only the shell can ask for
+        }
         try { using var p = Process.Start(new ProcessStartInfo(exe, args) { WorkingDirectory = cwd, UseShellExecute = true }); s.RootPid = (uint)(p?.Id ?? 0); }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new LaunchException("Windows asked for permission and the request was declined."); }
     }
 
     void LaunchRom(Entry e, int variant, int? slot, Session s)
     {
-        var file = e.Files is { Count: > 0 } f ? f[Math.Clamp(variant, 0, f.Count - 1)].Path : e.Launch.Target;
+        var file = e.Files is not { Count: > 0 } f ? e.Launch.Target : variant >= 0 ? f[Math.Min(variant, f.Count - 1)].Path : f.FirstOrDefault(x => x.Path == e.Version)?.Path ?? f[0].Path;
         if (!File.Exists(file)) throw new LaunchException("That ROM file is gone. Rescan the library to refresh it.");
         var sys = lib.Systems.First(x => x.Id == e.System);
+        if (lib.Pick(e) is null) { backends.Say($"Looking for a {sys.Name} emulator"); lib.Hunt(sys.Id); }
+        if (lib.MustAsk(e)) throw new LaunchException($"There's more than one {sys.Name} emulator on this PC.", sys.Id, true);
         var emu = lib.Pick(e) ?? throw new LaunchException($"No emulator for {sys.Name} is installed yet.", sys.Id);
-        if (emu.Managed) { backends.Prepare(emu, slot); s.Backend = emu.EmulatorId; }
+        if (emu.Managed) { backends.Prepare(emu, slot, e.Resume); s.Backend = emu.EmulatorId; }
         file = Unpack(file, emu.Profile, sys);
         file = Playlist(e, file, emu.Profile);
         var args = Fill(emu.Profile.Args, file);
         if (emu.Managed && emu.EmulatorId == "retroarch" && slot is >= 0) args = $"-e {slot} " + args;
-        if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args += " " + e.ExtraArgs;
+        if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args = e.ExtraArgs.Contains("{Image") ? Fill(e.ExtraArgs, file) : args + " " + e.ExtraArgs; // naming the file means "this is the whole command line"
+        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players()) : null;
         Log.Info($"emulator {emu.Key}: {args}");
-        Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe));
+        s.PadSetup = pads is { Own: false }; s.HasPads = pads != null; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
+        try { Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe), pads); } catch { if (s.PadSetup) { Starting = null; new Emulation.PadSetup().Restore(emu.Exe); } throw; }
     }
 
     internal static string Fill(string template, string file)

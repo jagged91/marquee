@@ -15,7 +15,7 @@ internal sealed record SaveState(int Slot, DateTime At, string Path, string? Sho
 
 /// <summary>
 /// Emulators that Marquee runs itself: installed from the store into its own folder, configured before each launch,
-/// and driven from the game menu. An emulator the player installed is only ever started, never configured.
+/// and driven from the quick menu. An emulator the player installed keeps its own settings; PadSetup only lines up its controllers.
 ///
 /// Control goes through keyboard shortcuts. RetroArch's network commands would listen on every network interface,
 /// and its stdin commands don't work on Windows.
@@ -33,21 +33,22 @@ internal sealed class Backends(LibraryService lib, Settings settings)
     static string Bios => Path.Combine(Paths.Data, "bios");
 
     public event Action<string>? Working;
+    public void Say(string t) => Working?.Invoke(t);
 
     static readonly Command[] RetroArchKeys = [new("save", [0x71]), new("load", [0x73]), new("fast", [0x20]), new("reset", [0x48]), new("menu", [0x70])];
     static readonly Command[] Pcsx2Keys = [new("save", [0x70]), new("load", [0x72]), new("fast", [0x09]), new("menu", [0x1B])];
     public static Command[] Commands(string emulator) => emulator switch { "retroarch" => RetroArchKeys, "pcsx2" => Pcsx2Keys, _ => [] };
 
     /// <summary>Gets everything in place for one launch: core, BIOS, folders, controller, shortcuts.</summary>
-    public void Prepare(LibraryService.EmuChoice c, int? slot)
+    public void Prepare(LibraryService.EmuChoice c, int? slot, bool? resume = null)
     {
         var dir = Path.GetDirectoryName(c.Exe)!;
-        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot); else if (c.EmulatorId == "pcsx2") Pcsx2(dir);
+        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames); else if (c.EmulatorId == "pcsx2") Pcsx2(dir);
     }
 
     // ---------- RetroArch ----------
     const string Bot = "https://buildbot.libretro.com/";
-    void RetroArch(string dir, string core, int? slot)
+    void RetroArch(string dir, string core, int? slot, bool keep)
     {
         EnsureCore(dir, core);
         var info = CoreInfo.Load(Path.Combine(dir, "info", core + "_libretro.info"));
@@ -57,7 +58,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         QuietGuideButton(dir);
 
         string saves = Saves("retroarch"), states = States("retroarch"); Directory.CreateDirectory(saves); Directory.CreateDirectory(states); Directory.CreateDirectory(Bios);
-        File.WriteAllText(Path.Combine(dir, "marquee.cfg"), RetroArchConfig(saves, states, Bios, settings.ResumeGames, slot is null ? settings.ResumeGames : slot < 0), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "marquee.cfg"), RetroArchConfig(saves, states, Bios, keep, slot is null ? keep : slot < 0), new UTF8Encoding(false));
     }
 
     internal static string RetroArchConfig(string saves, string states, string bios, bool keep, bool resume)
@@ -194,7 +195,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         if (!ini.Has("Pad1", "Cross")) foreach (var (k, v) in Pad) ini.Set("Pad1", k, v); // only the first time, so remapping sticks
         Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, ini.ToString(), new UTF8Encoding(false));
     }
-    static readonly (string, string)[] Pad =
+    internal static readonly (string, string)[] Pad =
     [
         ("Type", "DualShock2"), ("Up", "SDL-0/DPadUp"), ("Right", "SDL-0/DPadRight"), ("Down", "SDL-0/DPadDown"), ("Left", "SDL-0/DPadLeft"),
         ("Triangle", "SDL-0/FaceNorth"), ("Circle", "SDL-0/FaceEast"), ("Cross", "SDL-0/FaceSouth"), ("Square", "SDL-0/FaceWest"), ("Select", "SDL-0/Back"), ("Start", "SDL-0/Start"),
@@ -252,23 +253,53 @@ internal sealed record CoreInfo(List<(string Path, bool Optional)> Firmware, Dic
     }
 }
 
-/// <summary>Edits an ini file without disturbing keys it doesn't know.</summary>
+/// <summary>Edits an ini file without disturbing keys it doesn't know. Section "" is the part before the first header.</summary>
 internal sealed class Ini(string text)
 {
     readonly List<string> lines = [.. text.Replace("\r", "").Split('\n')];
-    (int At, int End) Find(string section, string key)
+    public List<(string Section, string Key, string? Old, string? New)> Changes { get; } = [];
+
+    /// <summary>First line of the section's body, and the line after its last one. Start is -1 when it doesn't exist.</summary>
+    (int Start, int End) Body(string section)
     {
-        var s = lines.FindIndex(l => l.Trim().Equals($"[{section}]", StringComparison.OrdinalIgnoreCase)); if (s < 0) return (-1, -1);
-        var end = lines.FindIndex(s + 1, l => l.TrimStart().StartsWith('[')); if (end < 0) end = lines.Count;
-        for (var i = s + 1; i < end; i++) if (lines[i].Split('=', 2) is [var k, _] && k.Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) return (i, end);
-        while (end > s + 1 && lines[end - 1].Trim().Length == 0) end--;
-        return (-1, end);
+        var s = section.Length == 0 ? 0 : lines.FindIndex(l => l.Trim().Equals($"[{section}]", StringComparison.OrdinalIgnoreCase)) + 1;
+        if (s == 0 && section.Length > 0) return (-1, -1);
+        var end = lines.FindIndex(s, l => l.TrimStart().StartsWith('[')); if (end < 0) end = lines.Count;
+        while (end > s && lines[end - 1].Trim().Length == 0) end--;
+        return (s, end);
     }
-    public bool Has(string section, string key) => Find(section, key).At >= 0;
+    static (string Key, string Value)? Parse(string line) => line.TrimStart() is [not ('#' or ';'), ..] && line.Split('=', 2) is [var k, var v] ? (k.Trim(), v.Trim()) : null;
+    int Find(string section, string key) { var (s, e) = Body(section); for (var i = s; s >= 0 && i < e; i++) if (Parse(lines[i]) is { } p && p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) return i; return -1; }
+
+    public IEnumerable<(string Key, string Value)> Lines(string section) { var (s, e) = Body(section); for (var i = s; s >= 0 && i < e; i++) if (Parse(lines[i]) is { } p) yield return p; }
+    public string? Get(string section, string key) => Find(section, key) is >= 0 and var i ? Parse(lines[i])!.Value.Value : null;
+    public bool Has(string section, string key) => Find(section, key) >= 0;
     public void Set(string section, string key, string value)
     {
-        var (at, end) = Find(section, key); var line = $"{key} = {value}";
-        if (at >= 0) lines[at] = line; else if (end >= 0) lines.Insert(end, line); else { if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add(""); lines.Add($"[{section}]"); lines.Add(line); }
+        var at = Find(section, key); var line = $"{key} = {value}"; var old = at >= 0 ? Parse(lines[at])!.Value.Value : null; if (old == value) return;
+        Changes.Add((section, key, old, value));
+        if (at >= 0) { lines[at] = line; return; }
+        var (s, e) = Body(section);
+        if (s >= 0) lines.Insert(e, line); else { if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add(""); lines.Add($"[{section}]"); lines.Add(line); }
+    }
+    /// <summary>Rewrites values in place. Some emulators repeat a key to bind two things to it, so this goes line by line.</summary>
+    public void Map(string section, Func<string, string, string> f)
+    {
+        var (s, e) = Body(section);
+        for (var i = s; s >= 0 && i < e; i++) if (Parse(lines[i]) is { } p && f(p.Key, p.Value) is var v && v != p.Value) { Changes.Add((section, p.Key, p.Value, v)); lines[i] = $"{p.Key} = {v}"; }
+    }
+    /// <summary>Turns one exact line into another, or removes it. Does nothing if the line is no longer there.</summary>
+    public void Swap(string section, string key, string? from, string? to)
+    {
+        var (s, e) = Body(section);
+        for (var i = s; s >= 0 && i < e; i++)
+            if (Parse(lines[i]) is { } p && p.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && p.Value == from) { Changes.Add((section, key, from, to)); if (to is null) { lines.RemoveAt(i); Tidy(section); } else lines[i] = $"{p.Key} = {to}"; return; }
+    }
+    /// <summary>Takes away a header with nothing left under it, and the blank line that came with it.</summary>
+    void Tidy(string section)
+    {
+        var (s, e) = Body(section); if (s < 1 || section.Length == 0 || e > s) return;
+        lines.RemoveAt(s - 1); if (s >= 2 && lines[s - 2].Trim().Length == 0) lines.RemoveAt(s - 2);
     }
     public override string ToString() => string.Join("\n", lines).TrimStart('\n').TrimEnd('\n') + "\n";
 }

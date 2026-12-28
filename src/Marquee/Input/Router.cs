@@ -20,6 +20,9 @@ internal sealed class Router
     public event Action<string, bool>? UiButton;       // button, isRepeat
     public event Action<string, bool>? KeyboardButton;
     public event Action? Home;
+    public event Action? HomeHeld;
+    const double HoldTime = 0.55;
+    double guideHeld;
     public event Action<Btn>? Chord;
     public event Action<bool>? MouseActive;
     public event Action? ToggleKeyboard;
@@ -59,11 +62,12 @@ internal sealed class Router
 
     bool HandleGuide(Btn live, Btn down, Btn up, double dt)
     {
-        if (down.HasFlag(Btn.Guide)) chordUsed = false;
+        if (down.HasFlag(Btn.Guide)) { chordUsed = false; guideHeld = 0; }
         if (live.HasFlag(Btn.Guide))
         {
             var other = down & ~Btn.Guide & ~Dirs;
             if (other != 0) { chordUsed = true; swallow |= other; prev &= ~other; Chord?.Invoke(other); }
+            else if (!chordUsed && (guideHeld += dt) >= HoldTime) { chordUsed = true; HomeHeld?.Invoke(); }
             return true;
         }
         if (up.HasFlag(Btn.Guide)) { if (!chordUsed) Home?.Invoke(); return true; }

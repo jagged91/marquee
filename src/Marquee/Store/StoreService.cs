@@ -133,6 +133,14 @@ internal sealed class StoreService
         return list;
     }
 
+    /// <summary>What to install when a game has nothing to run on: RetroArch where it's good at the system, otherwise the first emulator in the system's own ranking.</summary>
+    public CatalogItem? Best(string system)
+    {
+        if (Policy.HandsOff(system) || lib.Systems.FirstOrDefault(s => s.Id == system) is not { } def) return null;
+        var fits = Catalog.Where(c => c.Kind == "emulator" && (c.Systems?.Contains(system) == true || c.Id == "retroarch" && def.Cores.Count > 0)).ToList();
+        return fits.OrderBy(c => Emulation.Backends.Supported.Contains(c.Id) && c.Systems?.Contains(system) == true ? 0 : 1).ThenBy(c => c.Id == "retroarch" ? 0 : 1).ThenBy(c => def.Emulators.IndexOf(c.Id) is >= 0 and var i ? i : 99).FirstOrDefault();
+    }
+
     // ---------- installing ----------
     public void Cancel(string repo) { if (cancels.TryGetValue(repo, out var c)) c.Cancel(); }
     public void Install(string repo, string? assetName)
@@ -177,10 +185,11 @@ internal sealed class StoreService
             if (installer != null) { await RunInstaller(job, rel, installer, Stage, ct); return; }
 
             Stage("installing");
-            var from = Flatten(stage); Directory.CreateDirectory(dir);
+            var from = Flatten(stage); var had = Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(); Directory.CreateDirectory(dir);
             // Copy over the top on updates, so saves, settings and ROMs placed next to the program stay put.
             foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) { ct.ThrowIfCancellationRequested(); var to = Path.Combine(dir, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Move(f, to, true); }
-            foreach (var (name, text) in item?.Files ?? []) { var p = Path.GetFullPath(Path.Combine(dir, name)); if (Util.Under(p, dir) && !File.Exists(p)) { Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); } }
+            // Only for a new copy: an update must not move where an existing one keeps its saves.
+            if (!had) foreach (var (name, text) in item?.Files ?? []) { var p = Path.GetFullPath(Path.Combine(dir, name)); if (Util.Under(p, dir) && !File.Exists(p)) { Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); } }
 
             var entry = Identify(dir, item, job) ?? throw new IOException("It downloaded fine, but there's no program inside that Marquee can start.");
             if (installed.FirstOrDefault(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase))?.EntryId is { } oldId && oldId != entry.Id && lib.Get(oldId) is { } old) { entry.KeepUserData(old); lib.Remove(oldId); }

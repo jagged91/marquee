@@ -3,14 +3,16 @@ import { call, HostError, on } from "./bridge";
 import { sfx, sound } from "./sfx";
 
 export type Kind = "game" | "rom" | "port" | "emulator" | "launcher" | "app" | "tool";
-export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string; versions?: string[]; cover?: string; hero?: string; icon?: string }
+export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string | null; versions?: string[]; cover?: string; hero?: string; icon?: string }
 export interface Sys { id: string; short: string; name: string; maker: string; year: number; color: string; classic?: boolean }
 export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; game: boolean }
-export interface Pad { name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
+export interface Pad { key: string; name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; lastFullScan?: string; welcomeDone: boolean }
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean }
+/** Null follows the setting for all games. */
+export interface PerGame { args: string; version: number; emulator: string | null; resume: boolean | null; steamInput: boolean | null; setUpPads: boolean | null }
 export type Screen = { name: "home" | "games" | "systems" | "apps" | "store" | "files" | "settings" } | { name: "system"; id: string };
 
 export const ready = signal(false);
@@ -50,16 +52,19 @@ export const fail = (e: unknown) => toast(e instanceof Error ? e.message : Strin
 /** Set by the Store screen's module; avoids an import cycle. */
 export const noEmulator = signal<{ entry: Entry; system: string } | null>(null);
 
-export const gameMenu = signal<string | null>(null);
+/** The quick menu: which window it's about, and whether closing it goes back there. */
+export const quick = signal<{ hwnd?: string; id?: string; title?: string; from: boolean; tab?: "pads" } | null>(null);
+/** More than one copy of an emulator Marquee doesn't choose between. */
+export const chooseEmulator = signal<{ entry: Entry; system: string } | null>(null);
 export const working = signal("");
-export async function launch(e: Entry, version = 0, slot?: number) {
+export async function launch(e: Entry, version = -1, slot?: number) {
   working.value = "";
   starting.value = e; sfx.launch(); call("rumble");
   try { await call("launch", { id: e.id, version, slot }); }
-  catch (x) { starting.value = null; if (x instanceof HostError && x.system) { sfx.bad(); noEmulator.value = { entry: e, system: x.system }; } else fail(x); return; }
+  catch (x) { starting.value = null; if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
   setTimeout(() => { if (starting.value?.id === e.id) starting.value = null; }, 90_000);
 }
-export async function setEntry(id: string, patch: Partial<Entry> & { args?: string }) {
+export async function setEntry(id: string, patch: Partial<Entry> & Partial<PerGame>) {
   library.value = library.value.map((e) => (e.id === id ? { ...e, ...patch } : e));
   await call("entry.set", { id, ...patch }).catch(fail);
 }
@@ -93,10 +98,10 @@ export async function boot() {
   on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
   on("started", (d) => { if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
-  on("ended", (d) => { starting.value = null; if (gameMenu.value === d.id) gameMenu.value = null; });
-  on("working", (t: string) => { working.value = t; }); on("gamemenu", (id: string) => { asleep.value = false; gameMenu.value = id; });
+  on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });
+  on("working", (t: string) => { working.value = t; }); on("quick", (d) => { asleep.value = false; if (quick.value) { quick.value = null; return; } sfx.select(); quick.value = d; });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
-  on("home", () => { asleep.value = false; starting.value = null; gameMenu.value = null; });
-  on("leaving", () => { asleep.value = true; gameMenu.value = null; });
+  on("home", () => { asleep.value = false; starting.value = null; quick.value = null; });
+  on("leaving", () => { asleep.value = true; quick.value = null; });
   setInterval(async () => { if (!asleep.value) status.value = await call("status"); }, 15_000);
 }

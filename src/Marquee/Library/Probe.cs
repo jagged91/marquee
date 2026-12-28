@@ -73,6 +73,11 @@ internal static class Probe
                 case "gb" or "gbc": return Bytes(path, 0x104, 4) is [0xCE, 0xED, 0x66, 0x66];
                 case "nds": return Bytes(path, 0xC0, 4) is [0x24, 0xFF, 0xAE, 0x51] || size > 0x100000;
                 case "3ds" or "cci": return Magic(path, 0x100, "NCSD");
+                case "cxi": return Magic(path, 0x100, "NCCH");
+                case "cia": return Bytes(path, 0, 4) is [0x20, 0x20, 0, 0];
+                case "3dsx": return Magic(path, 0, "3DSX");
+                case "wud": return Magic(path, 0, "WUP-");
+                case "wux": return Magic(path, 0, "WUX0");
                 case "nsp" or "nsz": return Magic(path, 0, "PFS0");
                 case "xci" or "xcz": return Magic(path, 0x100, "HEAD");
                 case "wbfs": return Magic(path, 0, "WBFS");

@@ -130,3 +130,4 @@ export function Ask({ title, body, yes, onYes, onClose, danger }: { title: strin
 export const Bulbs = () => <span class="bulbs" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: i * 0.12 + "s" }} />)}</span>;
 export const Empty = ({ title, body, children }: { title: string; body: string; children?: ComponentChildren }) => <div class="empty"><h1>{title}</h1><p>{body}</p>{children}</div>;
 export const size = (n: number) => (n > 1e12 ? (n / 1e12).toFixed(1) + " TB" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(n > 1e7 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
+export function Clock() { const [t, setT] = useState(new Date()); useEffect(() => { const i = setInterval(() => setT(new Date()), 5000); return () => clearInterval(i); }, []); return <time>{t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>; }

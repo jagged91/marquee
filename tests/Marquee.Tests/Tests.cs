@@ -190,3 +190,19 @@ public class BiosSearchTests
         finally { Directory.Delete(Path.GetDirectoryName(root)!, true); }
     }
 }
+
+public class ExcludedFolderTests
+{
+    [Fact]
+    public void A_folder_left_out_stays_out_even_when_the_search_starts_there()
+    {
+        var root = Directory.CreateTempSubdirectory("marquee-ex").FullName; var hidden = Directory.CreateDirectory(Path.Combine(root, "Hidden", "sub")).FullName; var shown = Directory.CreateDirectory(Path.Combine(root, "Hidden2")).FullName;
+        try
+        {
+            foreach (var d in new[] { hidden, shown }) File.WriteAllBytes(Path.Combine(d, "app.exe"), new byte[50_000]);
+            var scanner = new Marquee.Library.DiskScanner([], [], new(), new() { ExcludedFolders = [Path.Combine(root, "hidden")] });
+            scanner.Walk([Path.Combine(root, "Hidden"), hidden, shown], [], TestContext.Current.CancellationToken); Assert.Equal(1, scanner.Folders);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

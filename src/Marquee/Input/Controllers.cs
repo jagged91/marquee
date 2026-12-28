@@ -17,12 +17,15 @@ internal enum Btn
 /// <summary>Everything pressed right now, merged over all connected pads so whichever one you pick up works.</summary>
 internal readonly record struct PadState(Btn Buttons, float LX, float LY, float RX, float RY, float LT, float RT);
 
-internal sealed record PadInfo(string Name, string Family, int Battery, bool Wireless);
+/// <summary>Key identifies the controller across reconnects, Path the connection it has right now. The list they come in is the player order.</summary>
+internal sealed record PadInfo(string Key, string Path, string Name, string Family, int Battery, bool Wireless);
 
 /// <summary>Polls every controller through SDL3 on its own thread, including while other windows have focus.</summary>
 internal sealed unsafe class Controllers : IDisposable
 {
-    readonly Dictionary<SDL_JoystickID, nint> pads = [];
+    sealed class Pad { public nint G; public string Key = "", Path = ""; public Btn Mute; public bool WasA; }
+    readonly Dictionary<SDL_JoystickID, Pad> pads = [];
+    volatile bool reorder; volatile List<string>? asking; string? last;
     volatile bool stop;
     Thread? thread;
     PadState injected;
@@ -31,6 +34,13 @@ internal sealed unsafe class Controllers : IDisposable
     public event Action<PadState, double>? Tick;
     public event Action? DevicesChanged;
     public bool SwapAB { get; set; }
+    /// <summary>Every controller Marquee has met, player 1 first. One that's switched off keeps its place.</summary>
+    public List<string> Order { get; set { field = value; reorder = true; } } = [];
+    public event Action<List<string>>? OrderChanged;
+    /// <summary>Pressing A on each controller in turn sets the order. Raised with the keys so far, and whether that was the last one.</summary>
+    public event Action<List<string>, bool>? Asked;
+    /// <summary>The controller that was used most recently.</summary>
+    public string? LastUsed => last;
     /// <summary>
     /// Read Valve's controllers ourselves. Steam only shows them as gamepads to games it started, so without this a
     /// Steam Controller does nothing here while Steam is open. Both can read it at once. SDL applies changes live.
@@ -49,7 +59,7 @@ internal sealed unsafe class Controllers : IDisposable
     void Run()
     {
         timeBeginPeriod(1);
-        SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+        foreach (var (k, v) in Emulation.PadSetup.Pins) SDL_SetHint(k, v);
         SteamController = SteamController;
         SDL_SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return; }
@@ -69,6 +79,7 @@ internal sealed unsafe class Controllers : IDisposable
                     else if (e.Type == SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED) Remove(e.gdevice.which);
                 }
                 var now = clock.Elapsed.TotalSeconds;
+                if (reorder) { reorder = false; Refresh(); }
                 if (now > nextInfo) { nextInfo = now + 30; Refresh(); }
                 Tick?.Invoke(Read(), Math.Min(now - last, 0.05));
                 last = now;
@@ -84,7 +95,15 @@ internal sealed unsafe class Controllers : IDisposable
         if (pads.ContainsKey(id)) return;
         var g = SDL_OpenGamepad(id);
         if (g == null) { Log.Warn("open gamepad: " + SDL_GetError()); return; }
-        pads[id] = (nint)g;
+        var path = SDL_GetGamepadPath(g) ?? $"pad-{(uint)id}"; var serial = SDL_GetGamepadSerial(g); if (serial is null || serial.Trim('0', ' ', ':', '-').Length < 4) serial = null;
+        var key = serial ?? path; if (pads.Values.Any(p => p.Key == key)) key = path;
+        pads[id] = new Pad { G = (nint)g, Key = key, Path = path };
+        if (!Order.Contains(key))
+        {
+            List<string> next = [.. Order, key]; // a new one goes last, so nobody who is already playing moves
+            while (next.Count > 24 && next.FindIndex(k => pads.Values.All(p => p.Key != k)) is >= 0 and var gone) next.RemoveAt(gone);
+            Order = next; OrderChanged?.Invoke(next);
+        }
         Log.Info($"controller connected: {SDL_GetGamepadName(g)} ({SDL_GetGamepadType(g)})");
         Refresh(); DevicesChanged?.Invoke();
     }
@@ -92,7 +111,7 @@ internal sealed unsafe class Controllers : IDisposable
     void Remove(SDL_JoystickID id)
     {
         if (!pads.Remove(id, out var g)) return;
-        SDL_CloseGamepad((SDL_Gamepad*)g);
+        SDL_CloseGamepad((SDL_Gamepad*)g.G);
         Log.Info("controller disconnected");
         Refresh(); DevicesChanged?.Invoke();
     }
@@ -100,9 +119,11 @@ internal sealed unsafe class Controllers : IDisposable
     void Refresh()
     {
         var before = Connected;
-        Connected = [.. pads.Values.Select(p =>
+        var order = Order;
+        Connected = [.. pads.Values.OrderBy(p => order.IndexOf(p.Key) is >= 0 and var i ? i : 99).Select((p, player) =>
         {
-            var g = (SDL_Gamepad*)p; int pct = -1;
+            var g = (SDL_Gamepad*)p.G; if (SDL_GetGamepadPlayerIndex(g) != player) SDL_SetGamepadPlayerIndex(g, player); // lights the player number where there is one
+            int pct = -1;
             var st = SDL_GetGamepadPowerInfo(g, &pct);
             var family = SDL_GetGamepadType(g).ToString() switch
             {
@@ -110,7 +131,7 @@ internal sealed unsafe class Controllers : IDisposable
                 var t when t.Contains("NINTENDO") || t.Contains("JOYCON") || t.Contains("GAMECUBE") => "nintendo",
                 _ => "xbox",
             };
-            return new PadInfo(SDL_GetGamepadName(g) ?? "Controller", family, pct, st == SDL_PowerState.SDL_POWERSTATE_ON_BATTERY);
+            return new PadInfo(p.Key, p.Path, SDL_GetGamepadName(g) ?? "Controller", family, pct, st == SDL_PowerState.SDL_POWERSTATE_ON_BATTERY);
         })];
         if (!before.SequenceEqual(Connected)) DevicesChanged?.Invoke();
     }
@@ -121,8 +142,8 @@ internal sealed unsafe class Controllers : IDisposable
         static float Big(float a, float c) => Math.Abs(c) > Math.Abs(a) ? c : a;
         foreach (var p in pads.Values)
         {
-            var g = (SDL_Gamepad*)p;
-            void On(SDL_GamepadButton s, Btn m) { if (SDL_GetGamepadButton(g, s)) b |= m; }
+            var g = (SDL_Gamepad*)p.G; Btn mine = 0;
+            void On(SDL_GamepadButton s, Btn m) { if (SDL_GetGamepadButton(g, s)) mine |= m; }
             float Ax(SDL_GamepadAxis a) { var v = SDL_GetGamepadAxis(g, a) / 32767f; return Math.Abs(v) < 0.16f ? 0 : Math.Clamp((v - Math.Sign(v) * 0.16f) / 0.84f, -1, 1); }
             On(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH, SwapAB ? Btn.B : Btn.A);
             On(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST, SwapAB ? Btn.A : Btn.B);
@@ -139,6 +160,9 @@ internal sealed unsafe class Controllers : IDisposable
             On(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_DOWN, Btn.Down);
             On(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT, Btn.Left);
             On(SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Btn.Right);
+            if (mine != 0) last = p.Key;
+            if (asking is { } seen) Ask(p, mine, seen);
+            p.WasA = mine.HasFlag(Btn.A); p.Mute &= mine; b |= mine & ~p.Mute;
             lx = Big(lx, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX)); ly = Big(ly, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY));
             rx = Big(rx, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX)); ry = Big(ry, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY));
             lt = Big(lt, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)); rt = Big(rt, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
@@ -147,6 +171,29 @@ internal sealed unsafe class Controllers : IDisposable
         if (rt > 0.5) b |= Btn.RT;
         if (ly < -0.55) b |= Btn.SUp; if (ly > 0.55) b |= Btn.SDown; if (lx < -0.55) b |= Btn.SLeft; if (lx > 0.55) b |= Btn.SRight;
         return new(b, lx, ly, rx, ry, lt, rt);
+    }
+
+    // ---------- who is who ----------
+    public void Ask(bool on)
+    {
+        if (on) { asking = []; return; }
+        if (asking is { Count: > 0 } some) Place(some); // stopped early: those who pressed go first, in that order
+        asking = null;
+    }
+    void Ask(Pad p, Btn now, List<string> seen)
+    {
+        p.Mute |= Btn.A; // here A means "me", not "select"
+        if (!now.HasFlag(Btn.A) || p.WasA || seen.Contains(p.Key)) return;
+        seen.Add(p.Key); SDL_RumbleGamepad((SDL_Gamepad*)p.G, 0x5000, 0x7000, 180); var done = seen.Count == pads.Count;
+        if (done) { Place(seen); asking = null; }
+        Asked?.Invoke([.. seen], done);
+    }
+    void Place(List<string> first) { Order = [.. first, .. Order.Except(first)]; OrderChanged?.Invoke(Order); }
+    /// <summary>Swaps a controller into a player's seat, counting only the ones that are connected.</summary>
+    public void Seat(string key, int player)
+    {
+        var on = Connected.Select(c => c.Key).ToList(); if (!on.Remove(key)) return;
+        on.Insert(Math.Clamp(player, 0, on.Count), key); Place(on);
     }
 
     // ---------- test pad ----------
@@ -175,7 +222,8 @@ internal sealed unsafe class Controllers : IDisposable
     }
     public void Inject(PadState s, int ms) { injected = s; injectUntil = Environment.TickCount64 + ms; }
 
-    public void Rumble(ushort low, ushort high, uint ms) { foreach (var p in pads.Values) SDL_RumbleGamepad((SDL_Gamepad*)p, low, high, ms); }
+    /// <summary>One controller, or whichever was used last.</summary>
+    public void Rumble(ushort low, ushort high, uint ms, string? key = null) { key ??= last; foreach (var p in pads.Values.ToArray()) if (p.Key == key) SDL_RumbleGamepad((SDL_Gamepad*)p.G, low, high, ms); }
 
     public void Dispose() { stop = true; thread?.Join(1000); }
 }

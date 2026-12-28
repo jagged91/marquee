@@ -43,7 +43,7 @@ internal sealed class DiskScanner(IReadOnlyList<SystemDef> systems, IReadOnlyLis
     {
         ["nes"] = "nintendo_nes", ["sfc"] = "nintendo_super_nes", ["smc"] = "nintendo_super_nes", ["z64"] = "nintendo_64", ["n64"] = "nintendo_64", ["v64"] = "nintendo_64", ["gba"] = "nintendo_gameboyadvance",
         ["gbc"] = "nintendo_gameboycolor", ["gb"] = "nintendo_gameboy", ["nds"] = "nintendo_ds", ["3ds"] = "nintendo_3ds", ["cci"] = "nintendo_3ds", ["nsp"] = "nintendo_switch", ["nsz"] = "nintendo_switch",
-        ["xci"] = "nintendo_switch", ["xcz"] = "nintendo_switch", ["wbfs"] = "nintendo_wii", ["wua"] = "nintendo_wiiu", ["wux"] = "nintendo_wiiu", ["gdi"] = "sega_dreamcast", ["fds"] = "nintendo_famicom_disk",
+        ["xci"] = "nintendo_switch", ["xcz"] = "nintendo_switch", ["wbfs"] = "nintendo_wii", ["wua"] = "nintendo_wiiu", ["wux"] = "nintendo_wiiu", ["wud"] = "nintendo_wiiu", ["cxi"] = "nintendo_3ds", ["cia"] = "nintendo_3ds", ["3dsx"] = "nintendo_3ds", ["gdi"] = "sega_dreamcast", ["fds"] = "nintendo_famicom_disk",
         ["a26"] = "atari_2600", ["a78"] = "atari_7800", ["lnx"] = "atari_lynx", ["pce"] = "nec_turbografx_16", ["ngc"] = "snk_neogeopocket_color", ["wsc"] = "bandai_wonderswan_color", ["32x"] = "sega_32x", ["gg"] = "sega_gamegear", ["sms"] = "sega_mastersystem",
     };
     static readonly HashSet<string> DiscExts = new(StringComparer.OrdinalIgnoreCase) { "iso", "rvz", "gcm", "gcz", "ciso", "cue" };
@@ -60,6 +60,8 @@ internal sealed class DiskScanner(IReadOnlyList<SystemDef> systems, IReadOnlyLis
     {
         var skipFull = new HashSet<string>(ownedDirs, StringComparer.OrdinalIgnoreCase) { Paths.Data.TrimEnd('\\') };
         foreach (var e in settings.ExcludedFolders) skipFull.Add(Util.Norm(e));
+        // Leaving a folder out also counts when the search would have started there, or somewhere inside it.
+        roots = [.. roots.Where(r => !settings.ExcludedFolders.Any(e => Util.Under(Util.Norm(r), Util.Norm(e))))];
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         foreach (var s in new[] { "Packages", "Microsoft", "Temp", "NVIDIA", "Comms", "ConnectedDevicesPlatform" }) skipFull.Add(Path.Combine(local, s));
         skipFull.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft"));

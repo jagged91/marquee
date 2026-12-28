@@ -198,7 +198,12 @@ internal sealed class LibraryService
     }
 
     // ---------- emulators ----------
-    public sealed record EmuChoice(string Key, string Name, string Exe, EmuProfile Profile, string? Core, string EmulatorId = "", bool Managed = false);
+    public sealed record EmuChoice(string Key, string Name, string Exe, EmuProfile Profile, string? Core, string EmulatorId = "", bool Managed = false, string? OldKey = null)
+    {
+        /// <summary>Tells two copies of the same emulator apart.</summary>
+        public string Folder => Path.GetDirectoryName(Exe)!;
+    }
+    static string Copy(string id, string exe) => $"{id}@{Util.Hash(exe.ToLowerInvariant())[..8]}";
 
     /// <summary>Every installed way to run a system, best first.</summary>
     public List<EmuChoice> EmulatorsFor(string system)
@@ -216,14 +221,14 @@ internal sealed class LibraryService
                 {
                     i++; if (!managed && !File.Exists(Path.Combine(dir, "cores", core + "_libretro.dll"))) continue; // ours fetches cores when they're needed
                     var exts = emu.Profiles.FirstOrDefault(p => p.Core == core)?.Exts ?? [];
-                    list.Add((rank + i, new((managed ? "marquee:" : "") + "retroarch:" + core, $"{(managed ? "Marquee" : "RetroArch")} ({core.Replace('_', ' ')})", e.Launch.Target, new(core, "", $"-f {(managed ? "--appendconfig marquee.cfg " : "")}-L \".\\cores\\{core}_libretro.dll\" \"{{ImagePath}}\"", [system], exts, [], core), core, emu.Id, managed)));
+                    list.Add((rank + i, new((managed ? "marquee:retroarch" : Copy("retroarch", e.Launch.Target)) + ":" + core, $"RetroArch{(managed ? " by Marquee" : "")} ({core.Replace('_', ' ')})", e.Launch.Target, new(core, "", $"-f {(managed ? "--appendconfig marquee.cfg " : "")}-L \".\\cores\\{core}_libretro.dll\" \"{{ImagePath}}\"", [system], exts, [], core), core, emu.Id, managed, "retroarch:" + core)));
                 }
                 continue;
             }
             var fn = Path.GetFileName(e.Launch.Target);
             var prof = emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase) && p.Files.All(f => File.Exists(Path.Combine(dir, f))))
                     ?? emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-            if (prof != null) list.Add((rank, new((managed ? "marquee:" : "") + emu.Id, managed ? $"Marquee ({emu.Name})" : emu.Name, e.Launch.Target, managed && emu.Id == "pcsx2" ? prof with { Args = "-batch -nogui -fullscreen -fastboot -- \"{ImagePath}\"" } : prof, null, emu.Id, managed)));
+            if (prof != null) list.Add((rank, new(managed ? "marquee:" + emu.Id : Copy(emu.Id, e.Launch.Target), managed ? emu.Name + " by Marquee" : emu.Name, e.Launch.Target, managed && emu.Id == "pcsx2" ? prof with { Args = "-batch -nogui -fullscreen -fastboot -- \"{ImagePath}\"" } : prof, null, emu.Id, managed, emu.Id)));
         }
         return [.. list.OrderBy(x => x.Rank).ThenByDescending(x => x.C.Exe.Split('\\')[^2].Contains(x.C.Name, StringComparison.OrdinalIgnoreCase)).ThenByDescending(x => Stamp(x.C.Exe)).Select(x => x.C)];
     }
@@ -232,6 +237,27 @@ internal sealed class LibraryService
     public EmuChoice? Pick(Entry e)
     {
         var all = EmulatorsFor(e.System ?? "");
-        return all.FirstOrDefault(c => c.Key == e.Emulator) ?? all.FirstOrDefault(c => settings.SystemEmulator.TryGetValue(e.System ?? "", out var k) && k == c.Key) ?? all.FirstOrDefault();
+        return Find(all, e.Emulator) ?? Find(all, settings.SystemEmulator.GetValueOrDefault(e.System ?? "")) ?? all.FirstOrDefault();
+    }
+    /// <summary>Choices saved before 0.3 name the emulator but not which copy.</summary>
+    internal static EmuChoice? Find(List<EmuChoice> all, string? key) => key is null ? null : all.FirstOrDefault(c => c.Key == key) ?? all.FirstOrDefault(c => !c.Managed && c.OldKey == key);
+    /// <summary>Marquee ranks emulators it can vouch for. For the ones it stays out of, the player says which copy to use.</summary>
+    public bool MustAsk(Entry e) => Store.Policy.HandsOff(e.System) && EmulatorsFor(e.System!) is { Count: > 1 } all && Find(all, e.Emulator) is null && Find(all, settings.SystemEmulator.GetValueOrDefault(e.System!)) is null;
+
+    /// <summary>
+    /// Looks for an emulator in the places people put them, in case it arrived since the last scan. Much quicker than searching the whole PC.
+    /// </summary>
+    public bool Hunt(string system)
+    {
+        if (Systems.FirstOrDefault(s => s.Id == system) is null || scan != null) return false;
+        string F(Environment.SpecialFolder f) => Environment.GetFolderPath(f); var user = F(Environment.SpecialFolder.UserProfile);
+        var roots = QuickRoots().Where(r => r.Length > 3 && Path.GetDirectoryName(r)?.Length == 3).Concat([F(Environment.SpecialFolder.DesktopDirectory), Path.Combine(user, "Downloads"), F(Environment.SpecialFolder.MyDocuments), F(Environment.SpecialFolder.ProgramFiles), F(Environment.SpecialFolder.ApplicationData), Path.Combine(F(Environment.SpecialFolder.LocalApplicationData), "Programs"), .. settings.ExtraFolders])
+            .Where(r => r.Length > 0).Select(Util.Norm).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
+        roots = [.. roots.Where(r => !roots.Any(o => !o.Equals(r, StringComparison.OrdinalIgnoreCase) && Util.Under(r, o)))];
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20)); var scanner = new DiskScanner(Systems, Emulators, Known, settings); scanner.Walk(roots, [], limit.Token);
+        var wanted = Emulators.Where(x => x.Profiles.Any(p => p.Systems.Contains(system))).Select(x => x.Id).ToHashSet(); var have = All.Select(e => e.Launch.Target).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fresh = scanner.Programs([], []).Where(e => e.EmulatorId is { } id && wanted.Contains(id) && !have.Contains(e.Launch.Target)).ToList();
+        foreach (var e in fresh) Add(e);
+        Log.Info($"looked for {system} emulators: {fresh.Count} new"); return fresh.Count > 0;
     }
 }

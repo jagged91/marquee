@@ -25,8 +25,8 @@ internal sealed class Host : IDisposable
 
     public Host(int port)
     {
-        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends); art = new(lib, settings); store = new(lib, launcher, settings);
-        pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0 };
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players }; art = new(lib, settings); store = new(lib, launcher, settings);
+        pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
     }
 
@@ -47,12 +47,14 @@ internal sealed class Host : IDisposable
         wm.ElevatedWindow += w => Say("This window is running as administrator", "Windows blocks controller input to it. Restart Marquee as administrator from Settings to control windows like this.", 7);
 
         pads.Tick += (s, dt) => { if (s.Buttons != 0) SystemControl.StayAwake(); router.Tick(s, dt); };
-        pads.DevicesChanged += () => shell.Emit("pads", pads.Connected);
+        pads.OrderChanged += o => { settings.PadOrder = [.. o.Where(k => !k.StartsWith("pad-"))]; settings.Save(); }; pads.Asked += (keys, done) => shell.Emit("padask", new { keys, done });
+        pads.DevicesChanged += () => { shell.Emit("pads", pads.Connected); _ = PadsMoved(); };
         router.UiButton += (b, rep) => shell.Emit("pad", new { b, rep }); router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b));
-        router.Home += HomeButton; router.Chord += Chord; router.CursorMoved += cursor.Track; router.ToggleKeyboard += () => Ui(ToggleKeyboard);
+        router.Home += HomeButton; router.HomeHeld += QuickMenu; router.Chord += Chord; router.CursorMoved += cursor.Track; router.ToggleKeyboard += () => Ui(ToggleKeyboard);
         router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else cursor.Hide(); });
         router.AppButton += b => browser is { } w && Win32.GetForegroundWindow() == w.Handle && w.Dispatcher.Invoke(() => w.Pad(b));
         keyboard.Closed_ += () => shell.Emit("keyboard", false); keyboard.Opened += () => shell.Emit("keyboard", true);
+        _ = Task.Run(() => new PadSetup().Restore()); // in case the PC went down mid-game
         Taskbar.StartGuard(); wm.Start(); pads.Start(); shell.FocusView();
         if (testPort > 0) _ = TestPort();
         // First run does the whole PC; after that, just the places games are known to live.
@@ -89,17 +91,29 @@ internal sealed class Host : IDisposable
                 if (wm.ToggleMouse() == Mode.Mouse) Say("Pointer on", "Left stick moves, A clicks, X right-clicks, right stick scrolls, Y opens the keyboard."); else Say("Pointer off", "The controller goes straight to the game.");
                 break;
             case Btn.Y: Ui(ToggleKeyboard); break;
-            case Btn.Menu: GameMenu(); break;
+            case Btn.Menu: QuickMenu(); break;
             case Btn.B: if (Win32.GetForegroundWindow() is var h && h != shell.Handle) wm.Close(h); break;
         }
     }
-    /// <summary>Home + Menu: pause the game and show what can be done with it.</summary>
-    void GameMenu()
+    /// <summary>Holding home: the game steps back and everything you might want mid-game is one press away. From says whether closing the menu returns to it.</summary>
+    void QuickMenu()
     {
-        var fg = Win32.GetForegroundWindow(); var s = wm.Find(fg)?.Session ?? wm.List().Select(w => w.Session).FirstOrDefault(x => x?.IsGame == true);
-        if (s is null || !s.IsGame) return;
-        if (fg != shell.Handle) { wm.Snapshot(); GoHome(); }
-        shell.Emit("gamemenu", s.Entry.Id);
+        var fg = Win32.GetForegroundWindow(); var away = fg != shell.Handle; var list = wm.List();
+        var w = (away ? wm.Find(fg) : null) ?? list.Where(x => x.LastActive != default || x.Session?.IsGame == true).OrderByDescending(x => x.Session?.IsGame == true).ThenByDescending(x => x.LastActive).FirstOrDefault();
+        if (away) { if (wm.Active) wm.Snapshot(); GoHome(); }
+        Ui(hud.Hide); pads.Rumble(0x2000, 0x3000, 40);
+        shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : null });
+    }
+    List<string> Players()
+    {
+        var l = pads.Connected.ToList();
+        if (settings.StarterFirst && l.FindIndex(p => p.Key == pads.LastUsed) is > 0 and var i) { var p = l[i]; l.RemoveAt(i); l.Insert(0, p); }
+        return [.. l.Select(p => p.Path)];
+    }
+    async Task Pointer(nint h)
+    {
+        await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100);
+        if (Win32.GetForegroundWindow() == h) Chord(Btn.X);
     }
     (Session S, nint Hwnd)? Running(string id) => wm.Sessions.FirstOrDefault(x => x.Entry.Id == id) is { } s && wm.List().FirstOrDefault(w => w.Session == s) is { } w ? (s, w.Hwnd) : null;
     /// <summary>Goes back to the game and presses the emulator's own shortcut, once the game really has the keyboard.</summary>
@@ -116,17 +130,59 @@ internal sealed class Host : IDisposable
         for (var i = 0; i < 30; i++) { await Task.Delay(100); if (Backends.LastWrite(b) > before) { Say("Saved"); return true; } }
         Say("That didn't save", "The game may not support saving here. Try again in a moment."); return false;
     }
+    string padsSeen = "", padsStale = ""; int padsRound;
+    /// <summary>A controller came or went, or the order changed, while a game is running.</summary>
+    async Task PadsMoved()
+    {
+        var sig = string.Join("|", pads.Connected.Select(p => p.Path)); if (sig == padsSeen) return; var fewer = pads.Connected.Count < padsSeen.Split('|', StringSplitOptions.RemoveEmptyEntries).Length; padsSeen = sig;
+        var round = Interlocked.Increment(ref padsRound); var s = wm.Sessions.FirstOrDefault(x => x.HasPads && x.Seen); if (s?.ExePath is not { } exe) return;
+        await Task.Delay(2200); if (round != padsRound) return; // let it settle, Windows announces a controller in several steps
+        var now = await Task.Run(PadProbe.Look); if (PadSetup.AtStart() is not { } was || round != padsRound || !wm.Sessions.Contains(s)) return;
+        // RetroArch numbers its controllers afresh whenever one comes or goes, which moves everyone after it to another seat. The others keep track by themselves.
+        var retro = Path.GetFileNameWithoutExtension(exe).Equals("retroarch", StringComparison.OrdinalIgnoreCase); var same = PadSetup.SameSeats(was, now) && PadSetup.Order(now, Players()).Select(p => p.Index).SequenceEqual(was.Select(p => p.Index));
+        var recount = same && retro && PadSetup.CanRecount(exe); padsStale = !same || retro && !recount ? s.Id : "";
+        Log.Info($"controllers changed mid-game, same as at the start: {same}");
+        if (recount) { await Recount(s, round); return; }
+        if (padsStale.Length == 0 || fewer && !retro) return;
+        if (fewer) Say("A controller switched off", "Turn it back on to carry on, or hold the home button to play without it.", 7); else Say("Controllers changed", "Hold the home button to use them in this game.", 7);
+    }
+    /// <summary>Everyone is back in the same seat, so RetroArch only has to look again. Waits until the game has the keyboard.</summary>
+    async Task Recount(Session s, int round)
+    {
+        bool Front() => wm.Find(Win32.GetForegroundWindow())?.Session == s;
+        for (; round == padsRound && wm.Sessions.Contains(s); await Task.Delay(200))
+        {
+            if (!Front()) continue;
+            Win32.Key(0x46, true); await Task.Delay(90); Win32.Key(0x46, false); await Task.Delay(1300); // to a window
+            for (var i = 0; i < 100 && !Front(); i++) await Task.Delay(200);
+            if (Front()) { Win32.Key(0x46, true); await Task.Delay(90); Win32.Key(0x46, false); } // and back
+            Log.Info("asked RetroArch to count its controllers again"); return;
+        }
+    }
+    /// <summary>Starts the running game again with the controllers as they are now, from where it was if the emulator can save.</summary>
+    async Task<object> Rejoin(string id)
+    {
+        if (Running(id) is not { } r) throw new IOException("That game isn't running any more.");
+        int? slot = null;
+        if (r.S.Backend == "retroarch") { if (!await Command(id, "save")) return new { ok = false }; await Task.Delay(400); slot = backends.StatesFor(r.S.Entry).Where(s => s.Slot >= 0).MaxBy(s => s.At)?.Slot; }
+        shell.Emit("leaving"); wm.Close(Running(id)?.Hwnd ?? r.Hwnd);
+        for (var i = 0; i < 75 && wm.Sessions.Contains(r.S); i++) await Task.Delay(200);
+        if (wm.Sessions.Contains(r.S)) throw new IOException("The game didn't close. It may be asking you something.");
+        await Task.Delay(1200); // its own settings go back first
+        var again = lib.Get(id) ?? r.S.Entry; await Task.Run(() => launcher.Launch(again, r.S.Variant, slot)); return new { ok = true };
+    }
     void ToggleKeyboard() { if (keyboard.IsOpen) keyboard.Dismiss(); else keyboard.Open(); }
     void Say(string t, string? b = null, double s = 3.2) => Ui(() => hud.Say(t, b, s));
 
     void Ended(Session s)
     {
+        if (s.PadSetup) _ = Task.Run(async () => { await Task.Delay(700); if (launcher.Starting != s.ExePath && !wm.Sessions.Any(o => o != s && o.PadSetup && o.ExePath == s.ExePath)) new PadSetup().Restore(s.ExePath); }); // after the emulator has written its own settings, and not under a game that has already started again
         if (!s.Seen) { shell.Emit("failed", new { id = s.Entry.Id }); return; }
         var secs = (long)(s.LastAlive - s.Started).TotalSeconds;
         if (Kind.Playable(s.Entry.EffectiveKind)) lib.Update(s.Entry.Id, e => { e.PlaySeconds += secs; e.LastPlayed = DateTime.Now; });
         shell.Emit("ended", new { id = s.Entry.Id, seconds = secs });
         Log.Info($"session over: {s.Entry.Name} {secs}s");
-        if (settings.ReturnHomeOnExit && s.IsGame && wm.Active) GoHome();
+        if (settings.ReturnHomeOnExit && s.IsGame && wm.Active && !wm.Sessions.Any(o => o != s && o.IsGame)) GoHome(); // unless the next game is already up
     }
 
     void ToDesktop() { wm.Active = false; RestoreDesktop(); Ui(() => { keyboard.Dismiss(); cursor.Hide(); Win32.ShowWindowAsync(shell.Handle, Win32.SW_MINIMIZE); }); Say("You're on the desktop", "Press the home button to come back."); }
@@ -165,10 +221,17 @@ internal sealed class Host : IDisposable
             case "scan": _ = lib.Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
             case "art": { var ids = L("ids"); await Task.Run(() => art.Want(ids)); return true; }
-            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : 0; if (F("away")) shell.Emit("leaving"); int? slot = p.TryGetProperty("slot", out var sl) && sl.ValueKind == JsonValueKind.Number ? sl.GetInt32() : null; var s = await Task.Run(() => launcher.Launch(e, v, slot)); return new { session = s.Id }; }
+            case "launch": { var e = E(); var v = p.TryGetProperty("version", out var x) ? x.GetInt32() : -1; if (F("away")) shell.Emit("leaving"); int? slot = p.TryGetProperty("slot", out var sl) && sl.ValueKind == JsonValueKind.Number ? sl.GetInt32() : null; var s = await Task.Run(() => launcher.Launch(e, v, slot)); return new { session = s.Id }; }
             case "launch.leave": wm.StopWaiting(); return true;
-            case "entry.details": { var e = E(); return new { path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = e.Kind == Kind.Rom ? lib.EmulatorsFor(e.System!).Select(c => new { c.Key, c.Name }) : null, chosen = e.Kind == Kind.Rom ? lib.Pick(e)?.Key : null, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo }; }
-            case "game.menu": { var e = E(); var r = Running(e.Id); return new { hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
+            case "entry.details": { var e = E(); var all = e.Kind == Kind.Rom ? lib.EmulatorsFor(e.System!) : null; var use = e.Kind == Kind.Rom ? lib.Pick(e) : null;
+                return new
+                {
+                    path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = all?.Select(Copy), chosen = all is null ? null : LibraryService.Find(all, e.Emulator)?.Key, uses = use?.Name,
+                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
+                };
+            }
+            case "game.menu": { var e = E(); var r = Running(e.Id); return new { rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
+            case "game.rejoin": return await Rejoin(S("id"));
             case "game.do": return await Command(S("id"), S("what"));
             case "entry.set":
                 lib.Update(S("id"), e =>
@@ -183,15 +246,24 @@ internal sealed class Host : IDisposable
                             case "input": e.Input = f.Value.GetString()!; break;
                             case "borderless": e.Borderless = f.Value.ValueKind == JsonValueKind.Null ? null : f.Value.GetBoolean(); break;
                             case "emulator": e.Emulator = f.Value.GetString(); break;
+                            case "version": e.Version = f.Value.GetInt32() is >= 0 and var vi && vi < e.Files?.Count ? e.Files[vi].Path : null; break;
+                            case "resume": e.Resume = Maybe(f.Value); break;
+                            case "steamInput": e.SteamInput = Maybe(f.Value); break;
+                            case "setUpPads": e.SetUpPads = Maybe(f.Value); break;
                             case "args": e.ExtraArgs = f.Value.GetString(); break;
                         }
                 }); return true;
             case "entry.remove": lib.Remove(S("id")); return true;
-            case "system.emulators": return lib.EmulatorsFor(S("system")).Select(c => new { c.Key, c.Name });
+            case "system.emulators": { var sys = S("system"); return lib.EmulatorsFor(sys).Select(Copy); }
+            case "system.hunt": { var sys = S("system"); await Task.Run(() => lib.Hunt(sys)); return lib.EmulatorsFor(sys).Select(Copy); }
+            case "pads.seat": pads.Seat(S("key"), p.GetProperty("player").GetInt32()); return true;
+            case "pads.identify": pads.Rumble(0x6000, 0x8000, 350, S("key")); return true;
+            case "pads.ask": pads.Ask(F("on")); return true;
             case "system.emulator.set": settings.SystemEmulator[S("system")] = S("key"); settings.Save(); return true;
 
             case "windows": return Windows();
             case "win.show": { var h = H(); await Task.Run(() => Back(h)); return true; }
+            case "win.pointer": await Pointer(H()); return true;
             case "win.close": wm.Close(H()); return true;
             case "win.kill": wm.Kill(H()); return true;
 
@@ -218,6 +290,7 @@ internal sealed class Host : IDisposable
 
             case "browser": await OpenBrowser(O("url") ?? settings.BrowserHome); return true;
             case "store.catalog": return new { items = store.Catalog, installed = store.InstalledList, jobs = store.Jobs };
+            case "store.best": return store.Best(S("system"));
             case "store.search": return await store.Search(S("q"));
             case "store.shelf": return await store.Shelf(S("id"));
             case "store.details": return await store.Details(S("repo"));
@@ -238,6 +311,9 @@ internal sealed class Host : IDisposable
             default: throw new IOException("Unknown call " + m);
         }
     }
+
+    static object Copy(LibraryService.EmuChoice c) => new { c.Key, c.Name, c.Folder, c.Managed };
+    static bool? Maybe(JsonElement v) => v.ValueKind == JsonValueKind.Null ? null : v.GetBoolean();
 
     void SetSettings(JsonElement p)
     {

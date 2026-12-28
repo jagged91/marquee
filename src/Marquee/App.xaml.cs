@@ -11,6 +11,7 @@ public partial class App : Application
         base.OnStartup(e);
         string? Arg(string n) { var i = Array.IndexOf(e.Args, n); return i >= 0 && i + 1 < e.Args.Length ? e.Args[i + 1] : null; }
         if (Arg("--data") is { } d) Paths.Use(d);
+        if (Arg(Input.PadProbe.Flag) is { } seen) { Input.PadProbe.Write(seen); Shutdown(); return; }
         if (int.TryParse(Arg("--guard"), out var ward)) { await Shell.Taskbar.Guard(ward); Shutdown(); return; }
         if (e.Args.Contains("--run-pending")) { var code = await Task.Run(Library.SteamBridge.RunPending); Shutdown(code); return; }
 

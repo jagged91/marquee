@@ -15,7 +15,7 @@ internal static class SteamBridge
     const string Name = "Marquee Game";
     static string Pending => Path.Combine(Paths.Data, "pending-launch.json");
     static string Exe => Environment.ProcessPath!;
-    public sealed record Request(string Exe, string Args, string Cwd, DateTime At);
+    public sealed record Request(string Exe, string Args, string Cwd, DateTime At, PadPlan? Pads = null);
 
     internal static uint AppId(string exe, string name)
     {
@@ -65,10 +65,10 @@ internal static class SteamBridge
         return ms.ToArray();
     }
 
-    public static bool TryLaunch(string exe, string args, string cwd)
+    public static bool TryLaunch(string exe, string args, string cwd, PadPlan? pads = null)
     {
         if (!Installed) return false;
-        Json.Save(Pending, new Request(exe, args, cwd, DateTime.UtcNow));
+        Json.Save(Pending, new Request(exe, args, cwd, DateTime.UtcNow, pads));
         Process.Start(new ProcessStartInfo($"steam://rungameid/{GameId}") { UseShellExecute = true });
         return true;
     }
@@ -78,7 +78,10 @@ internal static class SteamBridge
     {
         var r = Json.Load<Request>(Pending); if (r is null || DateTime.UtcNow - r.At > TimeSpan.FromMinutes(3)) return 2;
         foreach (var f in new[] { Pending, Pending + ".bak" }) try { File.Delete(f); } catch { }
-        using var p = Process.Start(new ProcessStartInfo(r.Exe, r.Args) { WorkingDirectory = r.Cwd, UseShellExecute = false });
+        var args = r.Args; var start = new ProcessStartInfo(r.Exe) { WorkingDirectory = r.Cwd, UseShellExecute = false };
+        // Steam gives its games controllers of its own making, so the look around has to happen on this side.
+        if (r.Pads is { } plan) { args = plan.Prepare(r.Exe, args); foreach (var (k, v) in Emulation.PadSetup.Pins) start.Environment[k] = v; }
+        start.Arguments = args; using var p = Process.Start(start);
         p?.WaitForExit(); return p?.ExitCode ?? 1;
     }
 }

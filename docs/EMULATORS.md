@@ -2,16 +2,44 @@
 
 ## Three levels of support
 
-| | Starts games | Sets it up | Game menu: save, load, fast forward, reset |
-| --- | --- | --- | --- |
-| **Run by Marquee:** RetroArch, PCSX2, when installed from Marquee's store | Yes | Yes | Yes (PCSX2 has no reset) |
-| **Other emulators**, from the store or already on the PC | Yes | No | No |
-| **Nintendo Switch emulators** already on the PC | Yes | No | No |
+| | Starts games | Matches controllers | Sets up the rest | Save, load, fast forward, reset from the quick menu |
+| --- | --- | --- | --- | --- |
+| **Run by Marquee:** RetroArch, PCSX2, when installed from Marquee's store | Yes | Yes | Yes | Yes (PCSX2 has no reset) |
+| **Other emulators**, from the store or already on the PC | Yes | In the seven listed below | No | No |
+| **Nintendo Switch emulators** already on the PC | Yes | No | No | No |
 
-An emulator you installed yourself is never reconfigured. Marquee only passes it a game to open.
+In an emulator you installed yourself, Marquee changes only which controller each player uses, and only while the game runs.
+
+If a game has no emulator, Marquee looks in the usual places for one, then installs one from the store and starts the game.
+Switch games are the exception, see below. You can choose the emulator for a whole system or for one game.
 
 Emulators run by Marquee keep saves in Marquee's data folder, under `saves` and `states`, so uninstalling the emulator
 doesn't remove them. They don't share saves with other copies of the same emulator.
+
+## Controllers
+
+Right before a game starts, Marquee looks at the controllers the way the emulator will see them and points each player at
+the right one. The order is the one in the quick menu, under Controllers.
+
+Works with **RetroArch, PCSX2, DuckStation, Dolphin, Cemu, xemu and RPCS3**.
+
+- **Your button layout stays.** Only the controller is changed, unless a player has no gamepad layout at all.
+- **Your settings go back.** Each changed line is written to `controller-changes.json` first and restored when the game ends,
+  or the next time Marquee starts if the PC went down. A line you changed yourself in the meantime is left alone.
+- **You can turn it off**, for everything in the quick menu or Settings, or per game.
+
+If a controller drops out and comes back, RetroArch gets everyone back in their seats within a few seconds; you'll see it
+leave and return to full screen. If the controllers really changed, hold Home and pick **Use these now**. In the RetroArch
+that Marquee runs, that saves, restarts and carries on from the same moment. Other emulators have to start the game again.
+
+Limits:
+
+- Windows supports four Xbox controllers at a time.
+- PlayStation 1 and 2 games get two players, because Marquee doesn't set up a multitap.
+- RPCS3 is only set up for Xbox-style controllers.
+- A RetroArch of yours that uses an input driver other than `xinput` or `sdl2` is left alone.
+- Two identical Xbox controllers can't be told apart, so they may swap if both drop out together.
+- Emulators for one player, and Xenia, use whatever controller they find.
 
 ## Downloads
 
@@ -32,7 +60,8 @@ settled. In 2026 it had several other Switch emulators, Eden among them, taken d
 
 So Marquee:
 
-- starts a Switch emulator that is already installed, with an ordinary "open this file" command line
+- recognises Switch games and starts a Switch emulator that is already installed, with an ordinary "open this file" command
+  line. With more than one installed, it asks which to use
 - doesn't download, link to, recommend, update or configure one
 - doesn't look for, read, copy or mention where to get console keys or firmware, and skips Switch folders when it searches for
   other systems' BIOS files

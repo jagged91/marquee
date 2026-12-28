@@ -50,13 +50,19 @@ internal sealed class Entry
     public bool? Borderless { get; set; }
     public string? Emulator { get; set; }
     public string? ExtraArgs { get; set; }
+    /// <summary>Path of the version to start, when there are several.</summary>
+    public string? Version { get; set; }
+    /// <summary>These follow the setting for all games until they're set for this one.</summary>
+    public bool? Resume { get; set; }
+    public bool? SteamInput { get; set; }
+    public bool? SetUpPads { get; set; }
     public bool Manual { get; set; }
 
     public string EffectiveKind => CustomKind ?? Kind;
     public void KeepUserData(Entry o)
     {
         CustomName = o.CustomName; CustomKind = o.CustomKind; Favorite = o.Favorite; Hidden = o.Hidden; Added = o.Added; LastPlayed = o.LastPlayed;
-        PlaySeconds = o.PlaySeconds; Input = o.Input; Borderless = o.Borderless; Emulator = o.Emulator; ExtraArgs = o.ExtraArgs; Manual = o.Manual;
+        PlaySeconds = o.PlaySeconds; Input = o.Input; Borderless = o.Borderless; Emulator = o.Emulator; ExtraArgs = o.ExtraArgs; Manual = o.Manual; Version = o.Version; Resume = o.Resume; SteamInput = o.SteamInput; SetUpPads = o.SetUpPads;
     }
 }
 

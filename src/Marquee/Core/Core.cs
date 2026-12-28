@@ -120,6 +120,12 @@ internal sealed class Settings
     public bool PreferOwnEmulators { get; set; } = true;
     /// <summary>Save when a game closes and pick up there next time.</summary>
     public bool ResumeGames { get; set; } = true;
+    /// <summary>Point each player in an emulator at the right controller when a game starts.</summary>
+    public bool SetUpPads { get; set; } = true;
+    /// <summary>Whoever starts the game is player 1, whatever the order says.</summary>
+    public bool StarterFirst { get; set; }
+    /// <summary>Controllers by key, player 1 first.</summary>
+    public List<string> PadOrder { get; set; } = [];
     public DateTime? LastFullScan { get; set; }
     public bool WelcomeDone { get; set; }
 

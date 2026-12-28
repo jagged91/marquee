@@ -59,7 +59,7 @@ internal sealed class ShellWindow : Window
         catch (Exception e)
         {
             if (e is not (IOException or Library.LaunchException)) Log.Error("rpc", e);
-            Post(new { id, e = e.Message, system = (e as Library.LaunchException)?.System });
+            Post(new { id, e = e.Message, system = (e as Library.LaunchException)?.System, choose = (e as Library.LaunchException)?.Choose });
         }
     }
     void Post(object o) { var j = Json.Write(o); if (Dispatcher.CheckAccess()) Send(j); else Dispatcher.BeginInvoke(() => Send(j)); }

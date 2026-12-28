@@ -84,10 +84,19 @@ function Detail({ repo }: { repo: string }) {
   </Sheet>;
 }
 
+/** A game had nothing to run on. Gets the right emulator and starts the game, or says why it can't. */
 export function NoEmulator() {
-  const n = noEmulator.value; useEffect(() => { if (n && !catalog.value.length) loadCatalog().catch(fail); }, [n]); if (!n) return null;
-  if (n.system === "nintendo_switch") return <Sheet label="Emulator needed" onClose={() => { noEmulator.value = null; }}><h1>Marquee doesn't set up Switch emulators</h1><p class="lead">If one is already on this PC, search again from Settings and Marquee will start games with it.</p><Item auto title="OK" onClick={() => { noEmulator.value = null; }} /></Sheet>;
-  const s = sysById.value.get(n.system)!, opts = catalog.value.filter((c) => c.systems?.includes(n.system)); const ra = catalog.value.find((c) => c.id === "retroarch"); if (ra && s.classic && !opts.includes(ra)) opts.unshift(ra);
-  const close = () => { noEmulator.value = null; };
-  return <Sheet label="Emulator needed" onClose={close}><h1>{s.name} games need an emulator</h1><p class="lead">Install one and {n.entry.name} will be ready to play.</p>{opts.map((o, i) => <Item key={o.id} auto={i === 0} title={o.name} note={o.about + (o.needs ? ` You'll need: ${o.needs}.` : "")} value="Install" onClick={() => { close(); call("store.install", { repo: o.repo }).then(() => toast(`Installing ${o.name}`)).catch(fail); }} />)}</Sheet>;
+  const n = noEmulator.value; const [best, setBest] = useState<Item0 | null | undefined>(undefined), [stage, setStage] = useState<"" | "going" | "failed">("");
+  const j = best ? jobs.value[best.repo] : undefined; const close = () => { noEmulator.value = null; setBest(undefined); setStage(""); };
+  const get = (it: Item0) => { setBest(it); setStage(""); jobs.value = { ...jobs.value, [it.repo]: undefined! }; call("store.install", { repo: it.repo }).then(() => setStage("going")).catch((e) => { fail(e); setStage("failed"); }); };
+  useEffect(() => { if (!n) return; if (!catalog.value.length) loadCatalog().catch(fail); call<Item0 | null>("store.best", { system: n.system }).then((b) => (b ? get(b) : setBest(null))).catch((e) => { fail(e); setBest(null); }); }, [n]);
+  useEffect(() => { if (!n || stage !== "going" || !j) return; if (j.stage === "done") { const e = n.entry; close(); launch(e); } else if (j.error) setStage("failed"); }, [j, stage]);
+  if (!n || best === undefined) return null;
+  const s = sysById.value.get(n.system)!;
+  if (best === null) return <Sheet label="Emulator needed" onClose={close}><h1>No {s.short} emulator found</h1><p class="lead">{n.system === "nintendo_switch" ? "Marquee doesn't install these. If one is on this PC in an unusual place, search every drive and it'll be picked up." : `There's no ${s.name} emulator in the store. If you have one on this PC, search every drive and it'll be picked up.`}</p><Item auto title="Search the whole PC" onClick={() => { close(); call("scan", { full: true }).then(() => toast("Searching. You can keep using Marquee.")).catch(fail); }} /><Item title="Not now" onClick={close} /></Sheet>;
+  const others = catalog.value.filter((c) => c.systems?.includes(n.system) && c.repo !== best.repo);
+  if (stage === "failed") return <Sheet key="failed" label="Emulator needed" onClose={close}><h1>{best.name} didn't install</h1><p class="lead">{j?.error ?? "Something went wrong on the way."}</p><Item auto title="Try again" onClick={() => get(best)} />{others.map((o) => <Item key={o.id} title={`Use ${o.name} instead`} note={o.about} onClick={() => get(o)} />)}<Item title="Not now" onClick={close} /></Sheet>;
+  return <Sheet key="going" label="Getting an emulator" onClose={close}><h1>Getting {best.name}</h1><p class="lead">{s.name} games need it. {n.entry.name} starts as soon as it's here.{best.needs ? ` You'll also need: ${best.needs}.` : ""}</p>
+    <div class="progress"><b>{j ? stageText(j) : "Starting"}</b><i class="meter"><u style={{ width: (j?.stage === "downloading" && j.total ? (j.done / j.total) * 100 : j ? 100 : 0) + "%" }} /></i></div>
+    <Item auto title="Keep going in the background" onClick={close} /><Item title="Cancel" onClick={() => { call("store.cancel", { repo: best.repo }).catch(fail); close(); }} /></Sheet>;
 }

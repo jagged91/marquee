@@ -19,7 +19,7 @@ nintendo_64|N64|Nintendo 64|Nintendo|1996|z64 n64 v64 {Z}|n64 nintendo64|Nintend
 nintendo_gamecube|GameCube|Nintendo GameCube|Nintendo|2001|rvz iso gcm gcz ciso wia nkit.iso m3u|gc gamecube ngc|Nintendo - GameCube|dolphin retroarch|dolphin|#6a5acd
 nintendo_wii|Wii|Nintendo Wii|Nintendo|2006|rvz wbfs iso wad gcz wia ciso|wii wiiware|Nintendo - Wii|dolphin retroarch|dolphin|#38a9d6
 nintendo_wiiu|Wii U|Nintendo Wii U|Nintendo|2012|wua wud wux rpx|wiiu|Nintendo - Wii U|cemu||#1c9dc4
-nintendo_switch|Switch|Nintendo Switch|Nintendo|2017|nsp xci nsz xcz|switch|Nintendo - Nintendo Switch|eden citron ryujinx sudachi suyu yuzu||#e4322e
+nintendo_switch|Switch|Nintendo Switch|Nintendo|2017|nsp xci nsz xcz nro|switch|Nintendo - Nintendo Switch|eden citron ryujinx sudachi suyu yuzu||#e4322e
 nintendo_gameboy|Game Boy|Nintendo Game Boy|Nintendo|1989|gb {Z}|gb gameboy|Nintendo - Game Boy|mgba retroarch sameboy|gambatte mgba sameboy|#8a9a3b
 nintendo_gameboycolor|GBC|Game Boy Color|Nintendo|1998|gbc gb {Z}|gbc gameboycolor|Nintendo - Game Boy Color|mgba retroarch sameboy|gambatte mgba sameboy|#8b3fa8
 nintendo_gameboyadvance|GBA|Game Boy Advance|Nintendo|2001|gba {Z}|gba gameboyadvance|Nintendo - Game Boy Advance|mgba retroarch|mgba vbam|#4b4fc4

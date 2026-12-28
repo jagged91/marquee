@@ -6,7 +6,7 @@
  {"id":"ppsspp","repo":"hrydgard/ppsspp","name":"PPSSPP","kind":"emulator","about":"PSP games in high definition.","systems":["sony_psp"],"asset":"(windows|win).*\\.zip$","exe":"^PPSSPPWindows64\\.exe$"},
  {"id":"vita3k","repo":"Vita3K/Vita3K","name":"Vita3K","kind":"emulator","about":"PlayStation Vita, still experimental.","systems":["sony_vita"],"asset":"windows.*\\.(zip|7z)$","exe":"^Vita3K\\.exe$","needs":"Vita firmware from playstation.com"},
  {"id":"shadps4","repo":"shadps4-emu/shadPS4","name":"shadPS4","kind":"emulator","about":"Early PlayStation 4 emulator.","systems":["sony_playstation4"],"asset":"win64.*\\.zip$","exe":"^shadPS4.*\\.exe$"},
- {"id":"cemu","repo":"cemu-project/Cemu","name":"Cemu","kind":"emulator","about":"Wii U, with community graphics packs.","systems":["nintendo_wiiu"],"asset":"windows-x64\\.zip$","exe":"^cemu\\.exe$"},
+ {"id":"cemu","repo":"cemu-project/Cemu","name":"Cemu","kind":"emulator","about":"Wii U, with community graphics packs.","systems":["nintendo_wiiu"],"asset":"windows-x64\\.zip$","exe":"^cemu\\.exe$","files":{"portable/settings.xml":"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<content>\n    <check_update>false</check_update>\n</content>\n"}},
  {"id":"azahar","repo":"azahar-emu/azahar","name":"Azahar","kind":"emulator","about":"Nintendo 3DS, the successor to Citra.","systems":["nintendo_3ds"],"asset":"^azahar-windows-m.*\\.zip$","exe":"^azahar\\.exe$"},
  {"id":"melonds","repo":"melonDS-emu/melonDS","name":"melonDS","kind":"emulator","about":"Nintendo DS and DSi.","systems":["nintendo_ds"],"asset":"windows-x86_64\\.zip$","exe":"^melonDS\\.exe$"},
  {"id":"mgba","repo":"mgba-emu/mgba","name":"mGBA","kind":"emulator","about":"Game Boy, Color and Advance.","systems":["nintendo_gameboyadvance","nintendo_gameboycolor","nintendo_gameboy"],"asset":"win64\\.(7z|zip)$","exe":"^mGBA\\.exe$","files":{"portable.ini":""}},
@@ -17,6 +17,7 @@
  {"id":"ares","repo":"ares-emulator/ares","name":"ares","kind":"emulator","about":"Many systems, tuned for accuracy.","systems":["nintendo_64","nintendo_super_nes","sega_genesis"],"asset":"windows-x64\\.zip$","exe":"^ares\\.exe$"},
  {"id":"snes9x","repo":"snes9xgit/snes9x","name":"Snes9x","kind":"emulator","about":"The dependable Super Nintendo emulator.","systems":["nintendo_super_nes"],"asset":"win32-x64\\.zip$","exe":"^snes9x-x64\\.exe$"},
  {"id":"mesen","repo":"SourMesen/Mesen2","name":"Mesen","kind":"emulator","about":"NES, SNES, Game Boy and PC Engine.","systems":["nintendo_nes","nintendo_famicom_disk"],"asset":"windows.*\\.zip$","exe":"^Mesen\\.exe$"},
+ {"id":"supermodel","repo":"trzy/Supermodel","name":"Supermodel","kind":"emulator","about":"Sega Model 3 arcade boards, like Daytona USA 2 and Virtua Fighter 3.","systems":["sega_model3"],"asset":"windows\\.zip$","exe":"^supermodel\\.exe$"},
  {"id":"ymir","repo":"StrikerX3/Ymir","name":"Ymir","kind":"emulator","about":"Sega Saturn, new and quickly improving.","systems":["sega_saturn"],"asset":"windows-x86_64-AVX2.*\\.zip$","exe":"^ymir.*\\.exe$","needs":"A Saturn BIOS"},
  {"id":"dosbox-staging","repo":"dosbox-staging/dosbox-staging","name":"DOSBox Staging","kind":"emulator","about":"DOS games with modern defaults.","systems":["pc_dos"],"asset":"windows.*x64.*\\.zip$|windows.*\\.zip$","exe":"^dosbox\\.exe$"},
 
