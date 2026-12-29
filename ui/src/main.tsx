@@ -3,7 +3,8 @@ import "@fontsource-variable/instrument-sans/wght.css";
 import { Component, render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, on, report } from "./bridge";
-import { Clock, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
+import { effect } from "@preact/signals";
+import { Bulbs, Clock, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
 import { current, focusFirst } from "./nav";
 import { Mark } from "./icons";
 import { Intro, intro } from "./intro";
@@ -11,8 +12,8 @@ import { Air, keepSmooth, level } from "./fx";
 import { Starting } from "./start";
 import { useTint } from "./themes";
 import { music, sfx } from "./sfx";
-import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, remote, veil, type Screen } from "./state";
-import { Apps, focusedEntry, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
+import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, remote, veil, fail, APP, type Screen } from "./state";
+import { Apps, focusedEntry, jumpTo, lookingAt, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
 import { NoEmulator, Store, StoreDetail, stageText } from "./screens/store";
 import { RecompDetail, Recomps, RecompSetup, recompStage } from "./screens/recomps";
 import { Files } from "./screens/files";
@@ -23,6 +24,7 @@ import { Asking, GamePage } from "./screens/game";
 import { QuickMenu } from "./screens/quick";
 import { Settings } from "./screens/settings";
 import { Clashes, lookForClashes } from "./screens/clashes";
+import "./fonts.css";
 import "./styles.css";
 
 const TABS = [["home", "Home"], ["games", "Games"], ["systems", "Systems"], ["recomps", "Recomps"], ["apps", "Apps"], ["store", "Store"], ["settings", "Settings"]] as const;
@@ -41,7 +43,7 @@ function Backdrop() {
   // Someone who stops on a game gets its picture at full size.
   useEffect(() => { setSharp(null); if (!src || !e || soft || level.value === "light" || innerWidth * devicePixelRatio < 1700) return; const t = setTimeout(() => { call<string | null>("art.sharp", { id: e.id }).then((r) => { if (r && hero.value?.id === e.id) { const i = new Image(); i.src = art(r)!; i.decode().then(() => { if (hero.value?.id === e.id) setSharp(i.src); }).catch(() => {}); } }).catch(() => {}); }, 650); return () => clearTimeout(t); }, [src]);
   useEffect(() => { let gone = 0; const t = setTimeout(() => { if (!src) { set((l) => l.slice(-1).map((x) => ({ ...x, out: true }))); gone = window.setTimeout(() => set([]), 520); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src, small: i.naturalWidth < 1000 }].filter((x) => !x.out)); i.src = src; }, 220); return () => { clearTimeout(t); clearTimeout(gone); }; }, [src]);
-  const tint = useTint(on ? e : null, screen.value.name === "system" ? (screen.value as { id: string }).id : undefined);
+  const tint = useTint(on ? e : null, screen.value.name === "system" ? (screen.value as { id: string }).id : screen.value.name === "systems" ? lookingAt.value ?? undefined : undefined);
   return <div class={`backdrop ${tint ? "tinted" : ""}`} style={tint ? { "--room": tint } : undefined} aria-hidden="true"><span class="room" />{layers.map((l) => <div key={l.k} class={`${l.out ? "out" : ""} ${l.small ? "small" : ""}`} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}{sharp && <div class="sharp" key={sharp} style={{ backgroundImage: `url(${sharp})` }} />}{level.value === "full" && <Air strength={on ? (src ? 0.55 : 1) : 0.8} />}</div>;
 }
 
@@ -82,6 +84,19 @@ function App() {
     {veil.value && <div class="veil" style={{ backgroundImage: veil.value === "none" ? undefined : `url(${veil.value})` }} />}{resting.value && <Rest />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
-function Root() { return <>{ready.value ? <App /> : !opening.value && <div class="splash"><Wordmark /></div>}{opening.value && <Intro key="open" src={opening.value} onDone={() => { opening.value = null; if (!asleep.value) music.play(); setTimeout(() => focusFirst(), 0); }} />}{intro.value && <Intro key="try" src={intro.value} onDone={() => { intro.value = null; }} />}</>; }
+const APPS: Record<string, [string, string]> = { files: ["\uE8B7", "Files"], stats: ["\uE9D2", "Statistics"], captures: ["\uE722", "Captures"], trophies: ["\uE734", "Achievements"] };
+/** In the main window these screens are only a way to say which app to open. */
+let last: Screen = { name: "home" };
+if (!APP) effect(() => { const s = screen.value; if (!UNDER.includes(s.name)) { last = s; return; } const at = jumpTo.peek(); jumpTo.value = null; screen.value = last; call("app", { name: s.name, at }).catch(fail); });
+/** One built-in app, alone in its window. Leaving it closes the window. */
+function Alone() {
+  const main = useRef<HTMLElement>(null), n = screen.value.name; useEffect(() => { if (n !== APP) call("app.leave", { name: APP, to: n }).catch(() => {}); }, [n]); useEffect(keepSmooth, []); useEffect(() => { requestAnimationFrame(() => focusFirst()); const off = on("at", (p: string) => { jumpTo.value = p; }); return off; }, []);
+  usePad((b) => { if (b === "b") { sfx.back(); screen.value = { name: "apps" }; return true; } if (b === "x") { const e = focusedEntry(); if (e) openOptions(e); return true; } return b === "menu" || b === "y" || b === "lb" || b === "rb"; }, []);
+  const hints: HintSpec = APP === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"]] : APP === "captures" ? [["a", "Open"], ["x", "Options"], ["b", "Close"]] : [["a", "Select"], ["b", "Close"]];
+  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-app={APP!} data-screen={APP!}><Backdrop /><div class="stage" data-layer><nav class="appbar"><i class="fi">{APPS[APP!][0]}</i><b>{APPS[APP!][1]}</b><div class="status">{settings.value.showClock && <Clock />}</div></nav><main ref={main} data-scroll="y"><div class="page"><Safe>{APP === "files" ? <Files /> : APP === "stats" ? <Stats /> : APP === "captures" ? <Captures /> : <Trophies />}</Safe></div></main><Hints items={hints} /></div>
+    {page.value && <GamePage key={page.value} onOptions={openOptions} />}{options.value && <Options key={options.value.id} e={options.value} />}<Asking /><div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
+}
+function Root() { if (APP) return ready.value ? <Alone /> : <div class="splash"><Bulbs /></div>; return <>{ready.value ? <App /> : !opening.value && <div class="splash"><Wordmark /></div>}{opening.value && <Intro key="open" src={opening.value} onDone={() => { opening.value = null; if (!asleep.value) music.play(); setTimeout(() => focusFirst(), 0); }} />}{intro.value && <Intro key="try" src={intro.value} onDone={() => { intro.value = null; }} />}</>; }
 render(<Root />, document.getElementById("app")!);
+if (APP) { screen.value = { name: APP } as Screen; jumpTo.value = new URLSearchParams(location.search).get("at"); }
 boot().catch((e) => { document.body.innerHTML = ""; const p = document.createElement("p"); p.className = "splash"; p.textContent = "Universal couldn't load its library. " + e.message; document.body.append(p); });

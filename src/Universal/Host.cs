@@ -47,13 +47,13 @@ internal sealed partial class Host : IDisposable
         wm.SessionShown += s => _ = Task.Run(() => launcher.Began(s));
         wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need an answer first. The left stick moves the pointer and A clicks.", 6);
         backends.Working += t => shell.Emit("working", t);
-        wm.NothingLeft += GoHome; wm.FrontChanged += on => { shell.Emit("front", on); if (on) Ui(() => shell.SetBusy(false)); };
+        wm.NothingLeft += GoHome; wm.FrontChanged += on => { shell.Emit("front", on ? true : shell.Apps.ContainsKey(Win32.GetForegroundWindow()) ? "own" : false); if (on) Ui(() => shell.SetBusy(false)); };
         wm.ElevatedWindow += w => Say("This window is running as administrator", "Windows blocks controller input to it. Restart Universal as administrator from Settings to control windows like this.", 7);
 
         pads.Tick += (s, dt) => { if (s.Buttons != 0) SystemControl.StayAwake(); router.Tick(s, dt); };
         pads.OrderChanged += o => { settings.PadOrder = [.. o.Where(k => !k.StartsWith("pad-"))]; settings.Save(); }; pads.Asked += (keys, done) => shell.Emit("padask", new { keys, done });
         pads.DevicesChanged += () => { shell.Emit("pads", pads.Connected); _ = PadsMoved(); };
-        router.UiButton += (b, rep) => shell.Emit("pad", new { b, rep }); router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b)); keyboard.Into = (text, key) => { if (wm.ModeNow() != Mode.Pane) return false; addons.Playnite.Pad(text is null ? "key" : "type", text ?? key.ToString()); return true; }; router.PaneButton += (b, _) => addons.Playnite.Pad(b);
+        router.UiButton += (b, rep) => { if (shell.Apps.TryGetValue(Win32.GetForegroundWindow(), out var a)) shell.Emit(a, "pad", new { b, rep }); else shell.Emit("pad", new { b, rep }); }; wm.Pages = shell.Apps.ContainsKey; router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b)); keyboard.Into = (text, key) => { if (wm.ModeNow() != Mode.Pane) return false; addons.Playnite.Pad(text is null ? "key" : "type", text ?? key.ToString()); return true; }; router.PaneButton += (b, _) => addons.Playnite.Pad(b);
         router.Home += HomeButton; router.Chord += Chord; router.CursorMoved += cursor.Track; router.ToggleKeyboard += () => Ui(ToggleKeyboard);
         router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else { cursor.Away(); var at = Win32.GetForegroundWindow(); if (wm.ModeNow() == Mode.Game) Park(at); } });
         router.AppButton += b => browser is { } w && Win32.GetForegroundWindow() == w.Handle && w.Dispatcher.Invoke(() => w.Pad(b));
@@ -233,6 +233,14 @@ internal sealed partial class Host : IDisposable
     void ToDesktop() { wm.Active = false; RestoreDesktop(); Ui(() => { keyboard.Dismiss(); cursor.Hide(); Win32.ShowWindowAsync(shell.Handle, Win32.SW_MINIMIZE); }); Say("You're on the desktop", "Press the home button to come back."); }
     public void RestoreDesktop() { if (restored) return; restored = true; try { wm.RestoreAll(); } catch (Exception e) { Log.Error("restore", e); } }
 
+    async Task OpenApp(string name, string? at)
+    {
+        var title = name switch { "files" => "Files", "stats" => "Statistics", "captures" => "Captures", "trophies" => "Achievements", _ => throw new IOException("There's no app with that name.") };
+        if (shell.Apps.Values.FirstOrDefault(a => a.App == name) is { } open) { if (at != null) shell.Emit(open, "at", at); Win32.ForceForeground(open.Handle); return; }
+        var w = new AppWindow(shell, name, title); w.Show(); shell.Apps[w.Handle] = w; wm.RegisterOwn(w.Handle); var h = w.Handle; w.Closed += (_, _) => shell.Apps.TryRemove(h, out _); Win32.ForceForeground(h); await w.Load(at, testPort > 0);
+    }
+    void CloseApp(string name) { if (shell.Apps.Values.FirstOrDefault(a => a.App == name) is { } w) { var front = Win32.GetForegroundWindow() == w.Handle; if (front) GoHome(); shell.Apps.TryRemove(w.Handle, out _); Ui(w.Close); } }
+
     async Task OpenBrowser(string url)
     {
         if (browser is null)
@@ -322,6 +330,9 @@ internal sealed partial class Host : IDisposable
             case "settings.set": SetSettings(p); if (p.TryGetProperty("discordStatus", out _) || p.TryGetProperty("discordApp", out _)) ShowPlaying(); return settings;
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
+            case "app": await await shell.Dispatcher.InvokeAsync(() => OpenApp(S("name"), p.TryGetProperty("at", out var spot) && spot.ValueKind == JsonValueKind.String ? spot.GetString() : null)); return true;
+            case "app.leave": { var to = S("to"); CloseApp(S("name")); if (to is "store" or "settings" or "recomps" or "games" or "systems") shell.Emit("go", to); return true; }
+            case "app.start": { var id = E().Id; GoHome(); shell.Emit("start", new { id }); return true; }
             case "quick.ready": quickReady?.TrySetResult(); return true;
             case "capture": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); await Task.Delay(900); await TakePicture(h); return true; }
             case "capture.video": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); if (Win32.GetForegroundWindow() != h) throw new IOException("The game didn't come back to the front."); await Task.Delay(500); Chords((ushort)(F("last") ? 0x47 : 0x52)); return true; }

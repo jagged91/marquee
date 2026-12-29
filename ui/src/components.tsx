@@ -5,6 +5,7 @@ import { call } from "./bridge";
 import { focus, focusFirst, pushFloor, restore, pushHandler, type Button } from "./nav";
 import { PlatformIcon, Rebuilt } from "./icons";
 import { sfx } from "./sfx";
+import { useColor } from "./themes";
 import { art, family, hero, launch, press, letter, playable, settings, sysById, want, type Entry } from "./state";
 
 const LABEL: Record<string, Record<string, string>> = {
@@ -64,8 +65,11 @@ export function Card({ e, onOptions, wide, auto, style, i, onPlay, marked }: { m
 }
 export function AppFace({ e }: { e: Entry }) {
   useEffect(() => want(e), [e.id]);
-  return e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : <span class="initial" style={{ "--tint": tint(e) }}>{e.name[0]}</span>;
+  const c = useColor(art(e.icon) ?? undefined);
+  return <Case kind={e.kind === "launcher" ? "Launcher" : e.kind === "emulator" ? "Emulator" : "App"} tint={c ?? (e.icon ? undefined : tint(e))}>{e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : <span class="initial">{e.name[0]}</span>}</Case>;
 }
+/** Apps come in a case too, so they sit on the shelf like everything else. The band says what's inside. */
+export const Case = ({ kind, tint, children }: { kind: string; tint?: string; children: ComponentChildren }) => <span class="case" style={tint ? { "--tint": tint } : undefined}><b>{kind}</b><span>{children}</span></span>;
 
 export function Row({ title, children, note }: { title: string; children: ComponentChildren; note?: string }) {
   return <section class="row" data-block><h2>{title}{note && <small>{note}</small>}</h2><div class="track" data-row data-scroll="x">{children}<span class="end" /></div></section>;
@@ -80,7 +84,7 @@ export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { ma
     const measure = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "wide" ? 15.5 : kind === "square" ? 12.5 : 11.5) * settings.value.cardSize, names = settings.value.showNames ? rem * 2.9 : rem * 0.6;
       const cols = Math.max(2, Math.floor((el.clientWidth + gap) / (ideal + gap))), w = (el.clientWidth - gap * (cols - 1)) / cols;
-      setM((o) => { const n = { cols, w, h: w * (kind === "poster" ? 1.5 : kind === "wide" ? 0.71 : 1) + names + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
+      setM((o) => { const n = { cols, w, h: w * (kind === "poster" || kind === "tile" ? 1.5 : kind === "wide" ? 0.71 : 1) + names + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
     };
     measure(); sc.addEventListener("scroll", measure, { passive: true }); const ro = new ResizeObserver(measure); ro.observe(el);
     return () => { sc.removeEventListener("scroll", measure); ro.disconnect(); };

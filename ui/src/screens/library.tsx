@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
 import { ago, AppFace, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, GameName, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
-import { art, asleep, byId, byName, chooseEmulator, fail, hero, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
+import { want, art, asleep, byId, byName, chooseEmulator, fail, hero, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { sfx } from "../sfx";
 import { arrange, busy, matches, run, type Filter } from "../filter";
 import { FilterSheet, label, listed, PickOne, setView, sortedBy, SortSheet, useSelect, viewOf } from "./browse";
 import { PlatformIcon, Rebuilt } from "../icons";
+import { Case } from "../components";
 import { SITES } from "./captures";
 import { Gone } from "./recomps";
 import { Advanced, Artwork, Edit, Lists, More, statusPick } from "./game";
@@ -27,13 +28,12 @@ export const BUILTIN = [
   { id: "stats", name: "Statistics", glyph: "\uE9D2", go: () => { screen.value = { name: "stats" }; } },
   { id: "captures", name: "Captures", glyph: "\uE722", go: () => { screen.value = { name: "captures" }; } },
   { id: "trophies", name: "Achievements", glyph: "\uE734", go: () => { screen.value = { name: "trophies" }; } },
-  { id: "store", name: "Store", glyph: "\uE719", go: () => { screen.value = { name: "store" }; } },
 ];
-export const Builtins = () => <>{BUILTIN.map((b) => <button key={b.id} class="card tile" data-f onFocus={() => { hero.value = null; }} onClick={b.go}><span class="art"><span class="initial glyphface">{b.glyph}</span></span><span class="name">{b.name}</span></button>)}</>;
+export const Builtins = () => <>{BUILTIN.map((b) => <button key={b.id} class="card tile" data-f onFocus={() => { hero.value = null; }} onClick={b.go}><span class="art"><Case kind="Built in"><span class="initial glyphface">{b.glyph}</span></Case></span><span class="name">{b.name}</span></button>)}</>;
 
 export function SysTile({ id, count }: { id: string; count: number }) {
   const s = sysById.value.get(id)!;
-  return <button class="card system" data-f style={{ "--tint": s.color }} onFocus={() => { hero.value = null; }} onClick={() => { screen.value = { name: "system", id }; }}><span class="art"><PlatformIcon id={id} /><strong data-long={s.short.length > 8 ? "" : undefined}>{s.short}</strong><small>{s.maker} {s.year}</small></span><span class="name">{count.toLocaleString()} {count === 1 ? "game" : "games"}</span></button>;
+  return <button class="card system" data-f style={{ "--tint": s.color }} data-sys={id} onFocus={() => { hero.value = null; lookingAt.value = id; }} onClick={() => { screen.value = { name: "system", id }; }}><span class="art"><PlatformIcon id={id} /><strong data-long={s.short.length > 8 ? "" : undefined}>{s.short}</strong><small>{s.maker} {s.year}</small></span><span class="name">{count.toLocaleString()} {count === 1 ? "game" : "games"}</span></button>;
 }
 export function systemCounts() { const m = new Map<string, number>(); for (const e of shown.value) if (e.kind === "rom") m.set(e.system!, (m.get(e.system!) ?? 0) + 1); return systems.value.filter((s) => m.has(s.id)).map((s) => ({ id: s.id, count: m.get(s.id)! })); }
 
@@ -91,11 +91,20 @@ export function Games() {
 }
 export const Title = ({ text, note }: { text: string; note?: string }) => <header class="title"><h1>{text}</h1>{note && <span>{note}</span>}</header>;
 
+export const lookingAt = signal<string | null>(null);
+/** The console itself, what you have for it, and a few of its boxes. Older machines than a PC deserve a stand of their own. */
+function Showcase({ id }: { id: string }) {
+  const s = sysById.value.get(id)!, all = shown.value.filter((e) => e.kind === "rom" && e.system === id), boxes = useMemo(() => [...all].sort((a, b) => Number(!!b.cover) - Number(!!a.cover) || Number(b.fav) - Number(a.fav) || (b.last ?? "").localeCompare(a.last ?? "") || b.played - a.played).slice(0, 5), [id, all.filter((e) => e.cover).length]);
+  const time = playedFor(all.reduce((n, e) => n + e.played, 0)), last = all.filter((e) => e.last).sort((a, b) => b.last!.localeCompare(a.last!))[0]; useEffect(() => { const t = setTimeout(() => boxes.forEach((e) => { if (!e.cover) want(e); }), 250); return () => clearTimeout(t); }, [id]);
+  return <section class="showcase" style={{ "--tint": s.color }}><span class="floor" /><PlatformIcon id={id} class="stood" /><div class="plaque"><p>{s.maker} {s.year}</p><h1 translate={false} data-long={s.name.length > 18 ? "" : undefined}>{s.name}</h1><p class="lead">{all.length.toLocaleString()} {all.length === 1 ? "game" : "games"}{time && <>, {time}</>}</p>{last && <p class="lead">{ago(last.last)}: <span translate={false}>{last.name}</span></p>}</div>
+    <div class="fan">{boxes.filter((e) => e.cover).map((e, i, l) => <img key={e.id} src={art(e.cover)} alt="" style={{ "--i": i - (l.length - 1) / 2, animationDelay: i * 0.05 + "s" }} />)}</div></section>;
+}
 export function Systems() {
   const list = systemCounts();
   if (!list.length) return scan.value.running ? <NothingYet /> : <Empty title="No ROMs found yet" body="Put them in a folder named after the system, like Games\ROMs\snes, and search again. Nearly every folder layout works, including EmuDeck and RetroArch."><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button></Empty>;
   const makers = [...new Set(list.map((s) => sysById.value.get(s.id)!.maker))].sort((a, b) => list.filter((s) => sysById.value.get(s.id)!.maker === b).length - list.filter((s) => sysById.value.get(s.id)!.maker === a).length);
-  return <><Title text="Systems" note={`${list.reduce((n, s) => n + s.count, 0).toLocaleString()} games`} />{makers.map((m) => <section class="shelf" key={m} data-block><h2>{m}</h2><div class="tiles">{list.filter((s) => sysById.value.get(s.id)!.maker === m).sort((a, b) => sysById.value.get(a.id)!.year - sysById.value.get(b.id)!.year).map((s) => <SysTile key={s.id} {...s} />)}</div></section>)}</>;
+  const at = list.find((s) => s.id === lookingAt.value)?.id ?? list[0].id;
+  return <div class="museum"><Showcase key={at} id={at} /><div class="halls" data-scroll="y">{makers.map((m) => <section class="row" key={m} data-block><h2>{m}</h2><div class="track" data-row data-scroll="x">{list.filter((s) => sysById.value.get(s.id)!.maker === m).sort((a, b) => sysById.value.get(a.id)!.year - sysById.value.get(b.id)!.year).map((s) => <SysTile key={s.id} {...s} />)}<span class="end" /></div></section>)}</div></div>;
 }
 /** The shape most of a system's boxes have. */
 const WIDE = new Set(["nintendo_64", "nintendo_super_nes"]), SQUARE = new Set(["sony_playstation", "nintendo_gameboy", "nintendo_gameboycolor", "nintendo_gameboyadvance", "sega_dreamcast", "nintendo_ds", "nintendo_3ds", "nintendo_virtualboy", "snk_neogeopocket", "snk_neogeopocket_color", "nec_turbografx_16", "nec_turbografx_cd", "snk_neogeo_cd"]);
@@ -119,7 +128,7 @@ function EmuChip({ emus, chosen, set }: { emus: Copy[]; chosen?: string; set: (k
 /** Streaming sites open in Universal's own browser, where the controller works. The player picks which ones to see. */
 function Sites() {
   const [pick, setPick] = useState(false), have = settings.value.sites, flip = (id: string) => setSettings({ sites: have.includes(id) ? have.filter((x) => x !== id) : [...have, id] });
-  return <section class="shelf"><h2>Watch and listen</h2><div class="tiles small">{SITES.filter(([id]) => have.includes(id)).map(([id, name, url, color]) => <button key={id} class="card tile site" data-f onFocus={() => { hero.value = null; }} onClick={() => { asleep.value = true; call("browser", { url }).catch(fail); }}><span class="art" style={{ "--tint": color }}><strong translate={false}>{name}</strong></span><span class="name" translate={false}>{name}</span></button>)}<button class="card tile" data-f onClick={() => setPick(true)}><span class="art"><span class="initial glyphface">{"\uE710"}</span></span><span class="name">Add or remove</span></button></div>
+  return <section class="shelf"><h2>Watch and listen</h2><div class="tiles small">{SITES.filter(([id]) => have.includes(id)).map(([id, name, url, color]) => <button key={id} class="card tile site" data-f onFocus={() => { hero.value = null; }} onClick={() => { asleep.value = true; call("browser", { url }).catch(fail); }}><span class="art"><Case kind="Watch" tint={color}><strong translate={false}>{name}</strong></Case></span><span class="name" translate={false}>{name}</span></button>)}<button class="card tile" data-f onClick={() => setPick(true)}><span class="art"><Case kind="Watch"><span class="initial glyphface">{"\uE710"}</span></Case></span><span class="name">Add or remove</span></button></div>
     {pick && <Sheet label="Watch and listen" side onClose={() => setPick(false)} hints={[["a", "On or off"], ["b", "Done"]]}><h1>Watch and listen</h1><p class="lead">These open in Universal's browser. You sign in there once.</p>{SITES.map(([id, name]) => <Item key={id} title={<span translate={false}>{name}</span>} value={have.includes(id) ? "✓" : undefined} onClick={() => flip(id)} />)}</Sheet>}</section>;
 }
 export function Apps() {

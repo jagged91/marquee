@@ -20,6 +20,14 @@ export function Themes({ onClose }: { onClose: () => void }) {
   </div></Sheet>;
 }
 
+export const FONTS: [string, string, string][] = [["marquee", "Marquee", "Tall and bright, like a cinema sign"], ["clean", "Clean", "Simple and modern"], ["round", "Rounded", "Soft and friendly"], ["grotesque", "Poster", "A bit of character"], ["story", "Storybook", "Classic, with serifs"], ["speed", "Speed", "Sporty and technical"], ["space", "Space", "Wide and futuristic"], ["arcade", "Arcade", "Pixels"], ["read", "Easy to read", "Extra clear letters"], ["windows", "Windows", "The same as your PC"]];
+export const fontName = (id: string) => FONTS.find((f) => f[0] === id)?.[1] ?? "Marquee";
+/** Moving over one tries it on everything. */
+export function Fonts({ onClose }: { onClose: () => void }) {
+  const root = document.documentElement; useEffect(() => () => { root.dataset.font = settings.value.font; }, []);
+  return <Sheet label="Font" side onClose={onClose} hints={[["a", "Use"], ["b", "Back"]]}><h1>Font</h1>{FONTS.map(([id, name, note]) => <button key={id} class="item fontpick" data-f data-font={id} data-auto={id === settings.value.font ? "" : undefined} onFocus={() => { root.dataset.font = id; }} onClick={() => { setSettings({ font: id }); onClose(); }}><span><b>{name}</b><small>{note}</small></span>{id === settings.value.font && <span class="value">✓</span>}</button>)}</Sheet>;
+}
+
 const seen = new Map<string, string | undefined>();
 /** The strongest color in a cover, kept dark enough for cream text to sit on. */
 async function colorOf(src: string) {
@@ -32,6 +40,8 @@ async function colorOf(src: string) {
   } catch { /* no picture, no color */ }
   if (seen.size > 400) seen.clear(); seen.set(src, out); return out;
 }
+/** The strongest color in an icon, for the case its app comes in. */
+export function useColor(src?: string) { const [c, set] = useState<string | undefined>(src ? seen.get(src) : undefined); useEffect(() => { let on = true; if (src) colorOf(src).then((x) => on && set(x)); return () => { on = false; }; }, [src]); return c; }
 /** What the room should be lit with: the focused game on Home, the console on its own page. */
 export function useTint(e: Entry | null, system?: string) {
   const [tint, set] = useState<string | undefined>(), on = settings.value.gameColors && settings.value.theme !== "black", cover = art(e?.cover), sys = sysById.value.get(system ?? "")?.color;

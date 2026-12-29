@@ -387,11 +387,14 @@ internal sealed class WindowManager : IDisposable
     }
 
     // ---------- input mode ----------
+    /// <summary>Our own apps in their own windows: the controller works them like the home.</summary>
+    public Func<nint, bool> Pages = _ => false;
     public Mode ModeNow()
     {
         var fg = Win32.GetForegroundWindow();
         if (fg == Home) return Mode.Ui;
         if (fg == 0) return modeFor == 0 ? Mode.Ui : modeCache; // nobody has focus for a moment while windows change hands
+        if (Pages(fg)) return Mode.Ui;
         if (!Active) return Mode.Game; // on the desktop: hands off
         if (fg == modeFor && Environment.TickCount64 - modeAt < 300) return modeCache;
         modeFor = fg; modeAt = Environment.TickCount64;

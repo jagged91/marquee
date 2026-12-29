@@ -13,6 +13,9 @@ namespace Universal.Shell;
 /// <summary>The full-screen home. All UI is the web app in /ui; this only hosts it and carries messages.</summary>
 internal sealed class ShellWindow : Window
 {
+    /// <summary>Built-in apps, each in a window of its own. They hear about changes in the library, but only the one in front gets the controller.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<nint, AppWindow> Apps = new();
+    static readonly HashSet<string> Shared = ["library", "art", "scan", "job", "pads", "windows", "addons", "captured", "keyboard", "timer"];
     const string Origin = "https://app.universal";
     readonly WebView2 view = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(11, 13, 23) };
     public nint Handle { get; private set; }
@@ -42,8 +45,18 @@ internal sealed class ShellWindow : Window
     {
         var o = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion" + (debugPort > 0 ? $" --remote-debugging-port={debugPort}" : "") };
         Env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Paths.Data, "webview"), o);
-        await view.EnsureCoreWebView2Async(Env); var c = view.CoreWebView2; var s = c.Settings;
-        s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.IsZoomControlEnabled = s.AreBrowserAcceleratorKeysEnabled = s.IsSwipeNavigationEnabled = false; s.AreDevToolsEnabled = debugPort > 0; s.IsBuiltInErrorPageEnabled = false;
+        await view.EnsureCoreWebView2Async(Env); Prepare(view.CoreWebView2, debugPort > 0); var c = view.CoreWebView2;
+        c.WebMessageReceived += (_, a) => OnMessage(a, view);
+        // Coming back from the desktop, Windows doesn't always hand the page the keyboard, and then nothing looks selected. The page always acts as if it has it.
+        KeepLit(c);
+        c.Navigate(Origin + "/index.html");
+    }
+    internal static void KeepLit(CoreWebView2 c) => c.NavigationCompleted += async (_, _) => { try { await c.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}"""); } catch (Exception e) { Log.Warn("focus: " + e.Message); } };
+    /// <summary>What our own pages may see and do, whichever window they're in.</summary>
+    internal static void Prepare(CoreWebView2 c, bool debug)
+    {
+        var s = c.Settings;
+        s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.IsZoomControlEnabled = s.AreBrowserAcceleratorKeysEnabled = s.IsSwipeNavigationEnabled = false; s.AreDevToolsEnabled = debug; s.IsBuiltInErrorPageEnabled = false;
         Directory.CreateDirectory(Paths.Art);
         c.SetVirtualHostNameToFolderMapping("app.universal", Path.Combine(Paths.App, "ui"), CoreWebView2HostResourceAccessKind.DenyCors);
         Directory.CreateDirectory(Library.AddOns.Root); c.SetVirtualHostNameToFolderMapping("addons.universal", Library.AddOns.Root, CoreWebView2HostResourceAccessKind.DenyCors);
@@ -53,14 +66,10 @@ internal sealed class ShellWindow : Window
         // The bridge can launch programs, so nothing but our own page may ever load here or talk to it.
         c.NavigationStarting += (_, a) => { if (!a.Uri.StartsWith(Origin + "/", StringComparison.OrdinalIgnoreCase)) a.Cancel = true; };
         c.NewWindowRequested += (_, a) => a.Handled = true;
-        c.WebMessageReceived += OnMessage;
         c.ProcessFailed += (_, a) => { Log.Error("UI process failed: " + a.ProcessFailedKind); if (a.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); };
-        // Coming back from the desktop, Windows doesn't always hand the page the keyboard, and then nothing looks selected. The page always acts as if it has it.
-        c.NavigationCompleted += async (_, _) => { try { await c.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}"""); } catch (Exception e) { Log.Warn("focus: " + e.Message); } };
-        c.Navigate(Origin + "/index.html");
     }
 
-    async void OnMessage(object? _, CoreWebView2WebMessageReceivedEventArgs a)
+    internal async void OnMessage(CoreWebView2WebMessageReceivedEventArgs a, WebView2 from)
     {
         if (!a.Source.StartsWith(Origin + "/", StringComparison.OrdinalIgnoreCase)) return;
         int id = 0;
@@ -68,17 +77,18 @@ internal sealed class ShellWindow : Window
         {
             using var doc = JsonDocument.Parse(a.WebMessageAsJson); var r = doc.RootElement; id = r.GetProperty("id").GetInt32(); var m = r.GetProperty("m").GetString()!;
             var p = r.TryGetProperty("p", out var x) ? x.Clone() : default;
-            var res = await Handler(m, p); Post(new { id, r = res });
+            var res = await Handler(m, p); Post(new { id, r = res }, from);
         }
         catch (Exception e)
         {
             if (e is not (IOException or Library.LaunchException)) Log.Error("rpc", e);
-            Post(new { id, e = e.Message, system = (e as Library.LaunchException)?.System, choose = (e as Library.LaunchException)?.Choose, setup = (e as Library.LaunchException)?.Setup });
+            Post(new { id, e = e.Message, system = (e as Library.LaunchException)?.System, choose = (e as Library.LaunchException)?.Choose, setup = (e as Library.LaunchException)?.Setup }, from);
         }
     }
-    void Post(object o) { var j = Json.Write(o); if (Dispatcher.CheckAccess()) Send(j); else Dispatcher.BeginInvoke(() => Send(j)); }
-    void Send(string j) { try { view.CoreWebView2?.PostWebMessageAsJson(j); } catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { } }
-    public void Emit(string ev, object? data = null) => Post(new { ev, d = data });
+    void Post(object o, WebView2 to) { var j = Json.Write(o); if (Dispatcher.CheckAccess()) Send(j, to); else Dispatcher.BeginInvoke(() => Send(j, to)); }
+    static void Send(string j, WebView2 to) { try { to.CoreWebView2?.PostWebMessageAsJson(j); } catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { } }
+    public void Emit(string ev, object? data = null) { Post(new { ev, d = data }, view); if (!Apps.IsEmpty && Shared.Contains(ev)) foreach (var a in Apps.Values) Emit(a, ev, data); }
+    public void Emit(AppWindow to, string ev, object? data) => Post(new { ev, d = data }, to.View);
     public void FocusView() { Activate(); System.Windows.Input.Keyboard.ClearFocus(); view.Focus(); }
     public void SetBusy(bool background) { if (view.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = background ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
 }
