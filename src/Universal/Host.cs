@@ -42,7 +42,8 @@ internal sealed partial class Host : IDisposable
         lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => shell.Emit("job", j);
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
-        wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); };
+        wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };
+        media = new(m => shell.Emit("media", m)); _ = media.Start();
         wm.SessionShown += s => _ = Task.Run(() => launcher.Began(s));
         wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need an answer first. The left stick moves the pointer and A clicks.", 6);
         backends.Working += t => shell.Emit("working", t);
@@ -176,6 +177,14 @@ internal sealed partial class Host : IDisposable
     void ToggleKeyboard() { if (keyboard.IsOpen) keyboard.Dismiss(); else keyboard.Open(); }
     void Say(string t, string? b = null, double s = 3.2) => Ui(() => hud.Say(t, b, s));
 
+    NowPlaying? media; Discord? discord;
+    /// <summary>Hidden games stay private, and a game with its own Discord status keeps it.</summary>
+    void ShowPlaying(Session? over = null)
+    {
+        discord ??= new(settings); var s = wm.Sessions.LastOrDefault(o => o != over && o.IsGame && !o.OwnDiscord && !o.Entry.Hidden); if (s is null) { discord.Set(null); return; }
+        var e = s.Entry; var where = e.Kind == Kind.Rom ? lib.Systems.FirstOrDefault(x => x.Id == e.System)?.Name : e.Kind == Kind.Port ? "PC version" : null;
+        discord.Set(new(e.CustomName ?? e.Name, where, s.Started, e.SteamAppId is { } app ? $"https://shared.steamstatic.com/store_item_assets/steam/apps/{app}/library_600x900.jpg" : null));
+    }
     void Ended(Session s)
     {
         if (s.PadSetup) _ = Task.Run(async () => { await Task.Delay(700); if (launcher.Starting != s.ExePath && !wm.Sessions.Any(o => o != s && o.PadSetup && o.ExePath == s.ExePath)) new PadSetup().Restore(s.ExePath); }); // after the emulator has written its own settings, and not under a game that has already started again
@@ -187,7 +196,7 @@ internal sealed partial class Host : IDisposable
             if (e.Status == "Want to play" && settings.Statuses.Contains("Playing")) e.Status = "Playing";
         });
         _ = Task.Run(() => { launcher.Over(s, secs); recomps.Over(s.Entry); });
-        shell.Emit("ended", new { id = s.Entry.Id, seconds = secs });
+        shell.Emit("ended", new { id = s.Entry.Id, seconds = secs }); ShowPlaying(s);
         Log.Info($"session over: {s.Entry.Name} {secs}s");
         if (settings.ReturnHomeOnExit && s.IsGame && wm.Active && !wm.Sessions.Any(o => o != s && o.IsGame)) GoHome(); // unless the next game is already up
     }
@@ -226,7 +235,7 @@ internal sealed partial class Host : IDisposable
         switch (m)
         {
             case "intro.list": return await Task.Run(LaunchVideos.All); case "intro.add": { var f = S("path"); return await Task.Run(() => LaunchVideos.Add(f)); } case "intro.remove": LaunchVideos.Remove(S("id")); return true;
-            case "boot": return new { intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
+            case "boot": return new { media = media?.Now, intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
             case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
             case "scan": _ = Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
@@ -281,7 +290,8 @@ internal sealed partial class Host : IDisposable
             case "steam": return new { found = Stores.SteamDir != null, running = SteamBridge.SteamRunning, installed = SteamBridge.Installed };
             case "steam.install": if (SteamBridge.Install() is { } err) throw new IOException(err); settings.SteamBridge = true; settings.Save(); return true;
             case "steam.close": if (Stores.SteamDir is { } sd) Process.Start(new ProcessStartInfo(Path.Combine(sd, "steam.exe"), "-shutdown") { UseShellExecute = true }); for (var i = 0; i < 40 && SteamBridge.SteamRunning; i++) await Task.Delay(500); return !SteamBridge.SteamRunning;
-            case "settings.set": SetSettings(p); return settings;
+            case "settings.set": SetSettings(p); if (p.TryGetProperty("discordStatus", out _) || p.TryGetProperty("discordApp", out _)) ShowPlaying(); return settings;
+            case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
             case "browser": await OpenBrowser(O("url") ?? settings.BrowserHome); return true;
             case "store.catalog": return new { items = store.Catalog, installed = store.InstalledList, jobs = store.Jobs };
@@ -339,5 +349,5 @@ internal sealed partial class Host : IDisposable
         }
     }
 
-    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); addons.Playnite.Dispose(); } catch (Exception e) { Log.Error("exit script", e); } RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
+    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); addons.Playnite.Dispose(); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
 }

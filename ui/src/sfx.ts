@@ -44,14 +44,16 @@ export const sfx = {
 
 /** Songs from a folder the player picked, shuffled. Stops whenever something else is in front. */
 class Music {
-  private a: HTMLAudioElement | null = null; private list: string[] = []; private at = 0; private folder: string | null = null; private hush = false;
+  private a: HTMLAudioElement | null = null; private list: string[] = []; private at = 0; private folder: string | null = null; private hush = false; private other = false;
   async set(folder: string | null, volume: number) {
     if (this.a) this.a.volume = volume; if (folder === this.folder) return; this.folder = folder; this.a?.pause(); this.a = null; if (!folder) return;
     this.list = (await call<string[]>("music").catch(() => [])).sort(() => Math.random() - 0.5); if (!this.list.length) return;
     this.a = new Audio(); this.a.volume = volume; this.a.addEventListener("ended", () => this.next()); this.a.addEventListener("error", () => { if (this.list.length > 1) { this.list.splice(this.at % this.list.length, 1); this.next(); } }); this.next();
   }
-  private next() { if (!this.a) return; this.a.src = this.list[++this.at % this.list.length]; if (!this.hush) this.a.play().catch(() => {}); }
-  play() { this.hush = false; this.a?.play().catch(() => {}); }
+  private next() { if (!this.a) return; this.a.src = this.list[++this.at % this.list.length]; if (!this.hush && !this.other) this.a.play().catch(() => {}); }
+  play() { this.hush = false; if (!this.other) this.a?.play().catch(() => {}); }
+  /** Spotify or anything else playing goes first. */
+  yield(yes: boolean) { if (yes === this.other) return; this.other = yes; if (yes) this.a?.pause(); else if (!this.hush) this.a?.play().catch(() => {}); }
   pause() { this.hush = true; this.a?.pause(); }
 }
 export const music = new Music();

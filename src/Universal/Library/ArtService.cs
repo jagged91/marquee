@@ -79,10 +79,10 @@ internal sealed partial class ArtService
         return l;
     }
     /// <summary>Copies remote pictures into the cache so the interface never has to load anything from the internet itself.</summary>
-    public static async Task<List<string?>> Local(IEnumerable<string> urls, int side = 960) => [.. await Task.WhenAll(urls.Select(async u =>
+    public static async Task<List<string?>> Local(IEnumerable<string> urls, int side = 960, bool clear = false) => [.. await Task.WhenAll(urls.Select(async u =>
     {
         var id = Util.Hash(u); var rel = $"web/{id[..2]}/{id}-{side}.jpg"; if (File.Exists(Path.Combine(Paths.Art, rel))) return rel;
-        try { return Store("web/" + id[..2] + "/" + id, side.ToString(), await Get2(u), side, rel); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return null; }
+        try { if (clear) return Logo(id, await Get2(u), "choice"); return Store("web/" + id[..2] + "/" + id, side.ToString(), await Get2(u), side, rel); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return null; }
     }))];
     public void Flush() { if (Interlocked.Exchange(ref dirty, 0) == 1) try { Json.Save(IndexPath, new Dictionary<string, Art>(index)); } catch (Exception e) { Log.Warn("art index: " + e.Message); } }
     public Art? Get(string id) => index.GetValueOrDefault(id);

@@ -160,7 +160,7 @@ internal sealed partial class Host
             }
             case "art.options":
             {
-                var l = await art.Options(E(), S("what")); var urls = l.Select(x => (string)x.GetType().GetProperty("url")!.GetValue(x)!).Distinct().Take(18).ToList(); var small = await ArtService.Local(urls, 480);
+                var l = await art.Options(E(), S("what")); var urls = l.Select(x => (string)x.GetType().GetProperty("url")!.GetValue(x)!).Distinct().Take(18).ToList(); var small = await ArtService.Local(urls, 480, S("what") == "logo");
                 return urls.Zip(small).Where(x => x.Second != null).Select(x => new { url = x.First, thumb = x.Second });
             }
             case "art.use": await art.Use(E().Id, S("what"), S("from")); return true;
