@@ -146,8 +146,8 @@ export function Pick<T extends string>({ title, note, value, options, set }: { t
 export function Field({ value, set, placeholder, onEnter, auto }: { value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
   return <input class="field" type="text" data-f data-auto={auto ? "" : undefined} value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(e) => set(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }} />;
 }
-export function Ask({ title, body, yes, onYes, onClose, danger }: { title: string; body: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
-  return <Sheet label={title} onClose={onClose}><h1>{title}</h1><p class="lead">{body}</p><Item title="Keep things as they are" auto onClick={onClose} /><Item title={yes} danger={danger} onClick={() => { onClose(); onYes(); }} /></Sheet>;
+export function Ask({ title, body, more, yes, onYes, onClose, danger }: { title: string; body: string; more?: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
+  return <Sheet label={title} onClose={onClose}><h1>{title}</h1><p class="lead">{body}</p>{more && <p class="lead">{more}</p>}<Item title="Keep things as they are" auto onClick={onClose} /><Item title={yes} danger={danger} onClick={() => { onClose(); onYes(); }} /></Sheet>;
 }
 export const Bulbs = () => <span class="bulbs" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: i * 0.12 + "s" }} />)}</span>;
 export const Empty = ({ title, body, children }: { title: string; body: string; children?: ComponentChildren }) => <div class="empty"><h1>{title}</h1><p>{body}</p>{children}</div>;

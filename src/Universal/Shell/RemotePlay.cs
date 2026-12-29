@@ -25,7 +25,12 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
     internal sealed record Engine(string Name, string Exe, string? Service, bool Headless) { public bool CanHeadless => Name != "Sunshine"; }
     internal sealed record Device(string Name, int Width, int Height, int Fps, string? Game);
     static string Root => Path.Combine(Paths.Data, "remote");
-    static string LogFile => Path.Combine(Root, "host.log");
+    /// <summary>Sunshine writes host.log. Vibepollo starts a new dated file in a logs folder each time.</summary>
+    internal static string? LogIn(string root)
+    {
+        try { return new[] { new FileInfo(Path.Combine(root, "host.log")) }.Where(f => f.Exists).Concat(new DirectoryInfo(Path.Combine(root, "logs")) is { Exists: true } d ? d.GetFiles("host-*.log") : []).OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name, StringComparer.Ordinal).FirstOrDefault()?.FullName; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
     public event Action? Changed;
     public string State { get; private set; } = "off"; public string? Error { get; private set; }
     public Device? Streaming { get; private set; } public bool Connected { get; private set; }
@@ -129,12 +134,12 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
         var d = root.Replace('\\', '/');
         var l = new List<string>
         {
-            "sunshine_name = " + name, "port = " + port, $"file_apps = {d}/apps.json", $"file_state = {d}/state.json", $"credentials_file = {d}/login.json", $"log_path = {d}/host.log", $"pkey = {d}/key.pem", $"cert = {d}/cert.pem",
-            "origin_web_ui_allowed = pc", "upnp = disabled", "system_tray = disabled", "min_log_level = info", "notify_pre_releases = disabled", "update_check_interval = 0",
+            "sunshine_name = " + name, "port = " + port, $"file_apps = {d}/apps.json", $"file_state = {d}/state.json", $"vibeshine_file_state = {d}/more.json", $"credentials_file = {d}/login.json", $"log_path = {d}/host.log", $"pkey = {d}/key.pem", $"cert = {d}/cert.pem",
+            "origin_web_ui_allowed = pc", "upnp = disabled", "system_tray = disabled", "min_log_level = info", "dd_use_sunshine_virtual_display_driver = false", "notify_pre_releases = disabled", "update_check_interval = 0",
             "dd_resolution_option = auto", "dd_refresh_rate_option = auto", "dd_hdr_option = auto", "dd_config_revert_on_disconnect = enabled",
         };
         // Sunshine changes the real screen to the device's size and puts it back. The others make a screen of exactly that size for the device.
-        if (!headless) l.AddRange(["dd_configuration_option = " + (Paths.Testing ? "disabled" : "ensure_active"), "headless_mode = disabled", "virtual_display_mode = disabled"]); else l.AddRange(["headless_mode = enabled", "virtual_display_mode = per_client", "virtual_display_layout = " + (alone ? "exclusive" : "extended_primary_isolated"), "dd_use_sunshine_virtual_display_driver = false"]);
+        if (!headless) l.AddRange(["dd_configuration_option = " + (Paths.Testing ? "disabled" : "ensure_active"), "headless_mode = disabled", "virtual_display_mode = disabled"]); else l.AddRange(["headless_mode = enabled", "virtual_display_mode = per_client", "virtual_display_layout = " + (alone ? "exclusive" : "extended_primary_isolated")]);
         return string.Join("\n", l) + "\n";
     }
     internal static object App(string name, string image, string? id, bool headless, string exe, string dataArg)
@@ -152,7 +157,7 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
         if (settings.RemoteGames)
             foreach (var g in lib.All.Where(x => x.Installed && !x.Hidden && Kind.Playable(x.EffectiveKind) && (x.Favorite || x.LastPlayed != null)).OrderByDescending(x => x.Favorite).ThenByDescending(x => x.LastPlayed).Take(24)) apps.Add(App(g.CustomName ?? g.Name, Picture(g), g.Id, e.Headless, Paths.Exe, Paths.DataArg));
         Json.Save(Path.Combine(Root, "apps.json"), new { env = new { }, apps });
-        try { File.Delete(LogFile); } catch (IOException) { }
+        foreach (var old in new[] { Path.Combine(Root, "host.log") }.Concat(Directory.Exists(Path.Combine(Root, "logs")) ? Directory.GetFiles(Path.Combine(Root, "logs"), "host-*.log") : [])) try { File.Delete(old); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
     }
     /// <summary>Moonlight only takes PNG covers.</summary>
     string Picture(Entry e)
@@ -201,7 +206,7 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
     public static string? Command(string[] args, Func<string, string?> env)
     {
         var i = Array.IndexOf(args, "--stream"); if (i < 0 || i + 1 >= args.Length || args[i + 1] is not ("on" or "off")) return null; var s = Array.IndexOf(args, "--start"); var id = s >= 0 && s + 1 < args.Length && Regex.IsMatch(args[s + 1], "^[0-9a-f]{16}$") ? args[s + 1] : "-";
-        int N(string a, string b) => int.TryParse(env(a) ?? env(b), out var n) && n is > 0 and < 20000 ? n : 0; var name = env("SUNSHINE_CLIENT_NAME") ?? env("APOLLO_CLIENT_NAME") ?? ""; if (name.Length > 60) name = name[..60];
+        int N(string a, string b) => double.TryParse(env(a) ?? env(b), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is >= 1 and < 20000 ? (int)Math.Round(n) : 0; var name = env("SUNSHINE_CLIENT_NAME") ?? env("APOLLO_CLIENT_NAME") ?? ""; if (name.Length > 60) name = name[..60];
         return $"stream {args[i + 1]} {id} {N("SUNSHINE_CLIENT_WIDTH", "APOLLO_CLIENT_WIDTH")} {N("SUNSHINE_CLIENT_HEIGHT", "APOLLO_CLIENT_HEIGHT")} {N("SUNSHINE_CLIENT_FPS", "APOLLO_CLIENT_FPS")} {Convert.ToBase64String(Encoding.UTF8.GetBytes(name))}";
     }
     public static (bool On, Device Who)? Read(string command)
@@ -211,18 +216,19 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
     }
     public void Began(Device d) { Streaming = d; Connected = true; Log.Info($"remote play: a device connected at {d.Width}x{d.Height}@{d.Fps}"); Changed?.Invoke(); }
     public Device? Finished() { var d = Streaming; Streaming = null; Connected = false; Log.Info("remote play: finished"); Changed?.Invoke(); return d; }
-    long read;
+    long read; string? reading;
     /// <summary>A device can drop out without ending what it was playing. The host's own log says when.</summary>
     void Look()
     {
         try
         {
-            using var f = new FileStream(LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (f.Length < read) read = 0; f.Position = read; var text = new StreamReader(f).ReadToEnd(); read = f.Length;
+            if (LogIn(Root) is not { } file) return; if (file != reading) { reading = file; read = 0; }
+            using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (f.Length < read) read = 0; f.Position = read; var text = new StreamReader(f).ReadToEnd(); read = f.Length;
             int on = text.LastIndexOf("CLIENT CONNECTED", StringComparison.Ordinal), off = text.LastIndexOf("CLIENT DISCONNECTED", StringComparison.Ordinal); if (on < 0 && off < 0) return; var now = on > off; if (now != Connected) { Connected = now; Changed?.Invoke(); }
         }
         catch (IOException) { }
     }
-    static string Worst() { try { using var f = new FileStream(LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(f).ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("Fatal:"))?.Split("Fatal:")[^1].Trim() ?? ""; } catch (IOException) { return ""; } }
+    static string Worst() { if (LogIn(Root) is not { } file) return ""; try { using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(f).ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("Fatal:"))?.Split("Fatal:")[^1].Trim() ?? ""; } catch (IOException) { return ""; } }
 
     public async Task<object> Status()
     {

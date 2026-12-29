@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using Universal.Shell;
 using Xunit;
@@ -22,6 +23,17 @@ public class RemoteTests
         var c = RemotePlay.Conf(@"C:\Data\remote", "Universal", 48489, true, true); Assert.Contains("virtual_display_mode = per_client", c); Assert.Contains("virtual_display_layout = exclusive", c); Assert.Contains("sunshine_name = Universal", c); Assert.Contains("file_apps = C:/Data/remote/apps.json", c); Assert.DoesNotContain("dd_configuration_option", c);
         Assert.Contains("extended_primary_isolated", RemotePlay.Conf("x", "U", 1, true, false)); var plain = RemotePlay.Conf("x", "U", 1, false, true); Assert.Contains("dd_configuration_option = ", plain); Assert.Contains("virtual_display_mode = disabled", plain);
         Assert.Contains("origin_web_ui_allowed = pc", plain); Assert.Contains("upnp = disabled", plain);
+    }
+    [Theory] [InlineData("59.940", 60)] [InlineData("90.000", 90)] [InlineData("90", 90)] [InlineData("0", 0)] [InlineData("NaN", 0)] public void OddRatesAreRounded(string fps, int want) => Assert.Equal(want, RemotePlay.Read(RemotePlay.Command(["--stream", "on"], k => k == "SUNSHINE_CLIENT_FPS" ? fps : null)!)!.Value.Who.Fps);
+    [Fact] public void TheHostsNewestLogIsRead()
+    {
+        var d = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            Assert.Null(RemotePlay.LogIn(d)); string Put(string n, int age) { var f = Path.Combine(d, n); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddMinutes(-age)); return f; }
+            var plain = Put("host.log", 30); Assert.Equal(plain, RemotePlay.LogIn(d)); Put(@"logs\host-20261229-063000-001.log", 20); var newest = Put(@"logs\host-20261229-063933-445.log", 1); Put(@"logs\other.log", 0); Assert.Equal(newest, RemotePlay.LogIn(d));
+        }
+        finally { Directory.Delete(d, true); }
     }
     [Fact] public void AGameKeepsItsPlaceInMoonlight()
     {
