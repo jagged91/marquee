@@ -46,11 +46,11 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .backdrop { position: absolute; inset: 0; background: var(--ink); transition: --room .9s; } .backdrop:not(.tinted) { --room: var(--glow); }
 .room { position: absolute; inset: 0; background: radial-gradient(90rem 50rem at 80% -10%, var(--room, var(--glow)), transparent 70%); }
 .backdrop > div { position: absolute; inset: 0; background: center 20% / cover no-repeat; animation: fade .6s ease-out; }
-.backdrop > div.out { opacity: 0; transition: opacity .5s; }
+.backdrop > div { transition: opacity .22s; } .backdrop.between > div { opacity: .28; } .backdrop > div.out, .backdrop.between > div.out { opacity: 0; transition: opacity .5s; }
 .backdrop::after { content: ""; position: absolute; inset: 0; transition: background-color .5s; background-image: radial-gradient(75rem 48rem at 4% 88%, color-mix(in srgb, var(--ink) 84%, transparent), transparent), linear-gradient(0deg, var(--ink) 4%, color-mix(in srgb, var(--ink) 62%, transparent) 22%, transparent 52%), linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, transparent), color-mix(in srgb, var(--ink) 38%, transparent) 22%, transparent 42%); }
 [data-deep] .backdrop::after { background-color: color-mix(in srgb, var(--ink) 62%, transparent); }
 .air { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--room); border: 0 solid var(--lamp); mix-blend-mode: screen; pointer-events: none; }
-:root:not([data-fx="light"]) .backdrop > div { animation: fade .8s ease-out, drift 38s ease-in-out .2s infinite alternate; } :root:not([data-fx="light"]) .backdrop > div.small { animation: fade .8s ease-out; }
+:root:not([data-fx="light"]) .backdrop > div { animation: fade .55s ease-out, drift 38s ease-in-out .2s infinite alternate; } :root:not([data-fx="light"]) .backdrop > div.small { animation: fade .55s ease-out; }
 @keyframes drift { from { transform: scale(1.001); } to { transform: scale(1.075) translate3d(-.9%, -.7%, 0); } }
 /* A picture from the days of 256 pixels is only good for its colors at this size. */
 .backdrop > div.small { filter: blur(9rem) saturate(1.3) brightness(.8); inset: -12rem; }
@@ -97,10 +97,10 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 /* rows and grids */
 .front { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: calc(100vh - 16.4rem); margin-bottom: 1.6rem; }
 .strip { --w: 7.4; display: flex; gap: 1.1rem; align-items: flex-start; height: 21rem; margin: -.6rem calc(var(--edge) * -1) -3rem; padding: 1rem var(--edge); overflow-x: scroll; overflow-y: hidden; } .strip .end { flex: 0 0 calc(100vw - 20rem); }
-.face { flex: none; width: 7.4rem; transition: width .26s var(--out); } .face:focus { width: 10.4rem; }
+.face { flex: none; width: 7.4rem; transition: width .26s var(--out); } .face:focus, .strip:not(:focus-within) .face.at { width: 10.4rem; }
 .face .art { position: relative; display: grid; place-items: center; aspect-ratio: 2/3; border-radius: .6rem; background: var(--ink-2); box-shadow: 0 .5rem 1.4rem -.4rem #000a; transition: box-shadow .2s; } .face .art > img, .face .art > .stand-in { width: 100%; height: 100%; object-fit: cover; border-radius: .6rem; } .face .art > img.icon { width: 56%; height: auto; object-fit: contain; border-radius: 0; }
 .face .art > img.box { position: relative; object-fit: contain; padding: .3rem; filter: drop-shadow(0 .4rem .5rem #000a); }
-.face .stand-in strong { font-size: 1.15rem; } .face .stand-in { padding: .6rem; } .face:not(:focus) .art { filter: brightness(.86); } .face.away .art { opacity: .55; } .face .initial { font-size: 3rem; }
+.face .stand-in strong { font-size: 1.15rem; } .face .stand-in { padding: .6rem; } .face:not(:focus) .art { filter: brightness(.86); } .strip:not(:focus-within) .face.at .art { filter: none; box-shadow: 0 0 0 .2rem var(--ink), 0 0 0 .34rem color-mix(in srgb, var(--paper, #fff) 55%, transparent), 0 1rem 2.4rem -.4rem #000b; } .face.away .art { opacity: .55; } .face .initial { font-size: 3rem; }
 .face:focus .art { box-shadow: 0 0 0 .2rem var(--ink), 0 0 0 .46rem var(--lamp), 0 1.2rem 3rem -.4rem #000c, 0 0 3.4rem -.4rem var(--lamp); }
 .billing { display: flex; flex-direction: column; justify-content: flex-end; max-width: 62rem; } .billing > * { animation: rise .5s var(--out) both; } .billing > :nth-child(2) { animation-delay: .05s; } .billing > :nth-child(3) { animation-delay: .1s; } .billing > :nth-child(4) { animation-delay: .15s; }
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 1.4rem, 0); } }
