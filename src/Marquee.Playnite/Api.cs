@@ -39,7 +39,7 @@ namespace Marquee.Playnite
         public void AddCustomElementSupport(Plugin p, AddCustomElementSupportArgs a) { } public void AddSettingsSupport(Plugin p, AddSettingsSupportArgs a) { } public void AddConvertersSupport(Plugin p, AddConvertersSupportArgs a) { } public List<GamepadController> GetConnectedControllers() => new List<GamepadController>(); public IReadOnlyList<IGamepad> GetConnectedControllers2() => new List<IGamepad>();
         // paths and information
         public bool IsPortable => false; public string ApplicationPath => AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'); public string ConfigurationPath => data; public string ExtensionsDataPath => Path.Combine(data, "ExtensionsData");
-        public Version ApplicationVersion => new Version(10, 40); public ApplicationMode Mode => ApplicationMode.Fullscreen; public bool InOfflineMode => false; public bool IsDebugBuild => false; public bool ThrowAllErrors => false;
+        public Version ApplicationVersion => new Version(10, 40); public ApplicationMode Mode => ApplicationMode.Desktop; public bool InOfflineMode => false; public bool IsDebugBuild => false; public bool ThrowAllErrors => false;
         // notifications
         public ObservableCollection<NotificationMessage> Messages { get; } = new ObservableCollection<NotificationMessage>(); public int Count => Messages.Count;
         public void Add(NotificationMessage m) { Program.OnUi(() => { Remove(m.Id); Messages.Add(m); }); Program.Say("note", new { title = m.Text, bad = m.Type == NotificationType.Error }); } public void Add(string id, string text, NotificationType type) => Add(new NotificationMessage(id, text, type));
@@ -58,7 +58,7 @@ namespace Marquee.Playnite
         // main window
         public bool OpenPluginSettings(Guid id) => Program.OnUi(() => host.Plugins.FirstOrDefault(p => p.Id == id) is Plugin p && host.Settings(p)); public void SwitchToLibraryView() { } public void SelectGame(Guid id) => Program.Say("show", new { id = Marquee.Playnite.Database.ToId(id) }); public void SelectGames(IEnumerable<Guid> ids) { } public void ApplyFilterPreset(Guid id) { } public void ApplyFilterPreset(FilterPreset p) { } public Guid GetActiveFilterPreset() => Guid.Empty; public FilterPresetSettings GetCurrentFilterSettings() => new FilterPresetSettings(); public void OpenSearch(string s) { } public void OpenSearch(SearchContext c, string s) { }
         public bool? OpenEditDialog(Guid id) => false; public bool? OpenEditDialog(List<Guid> ids) => false; public List<FilterPreset> GetSortedFilterPresets() => new List<FilterPreset>(); public List<FilterPreset> GetSortedFilterFullscreenPresets() => new List<FilterPreset>(); public void ToggleFullscreenView() { }
-        public DesktopView ActiveDesktopView { get; set; } public FullscreenView ActiveFullscreenView => default; public SortOrder SortOrder => SortOrder.Name; public SortOrderDirection SortOrderDirection { get; set; } public GroupableField Grouping { get; set; } public Dispatcher UIDispatcher => Program.Ui; public IEnumerable<Game> SelectedGames => new List<Game>(); public List<Game> FilteredGames => host.Db.Games.ToList();
+        public DesktopView ActiveDesktopView { get; set; } public FullscreenView ActiveFullscreenView => default; public SortOrder SortOrder => SortOrder.Name; public SortOrderDirection SortOrderDirection { get; set; } public GroupableField Grouping { get; set; } public Dispatcher UIDispatcher => Program.Ui; public IEnumerable<Game> Selected = new Game[0]; public IEnumerable<Game> SelectedGames => Selected; public List<Game> FilteredGames => host.Db.Games.ToList();
     }
 
     static class Texts
@@ -74,13 +74,22 @@ namespace Marquee.Playnite
 
     static class Looks
     {
+        public static string Dir => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Look");
         public static void Add()
         {
-            var r = Application.Current.Resources; r["BaseTextBlockStyle"] = new Style(typeof(TextBlock)); r["BaseStyle"] = new Style(typeof(FrameworkElement)); r["SimpleButton"] = new Style(typeof(Button)); r["BottomButton"] = new Style(typeof(Button)); r["CustomResizeMode"] = ResizeMode.CanResize;
-            foreach (var k in new[] { "NormalBrush", "WindowBackgourndBrush", "ControlBackgroundBrush", "ButtonBackgroundBrush", "PopupBackgroundBrush", "GridItemBackgroundBrush" }) r[k] = Brushes.White; foreach (var k in new[] { "TextBrush", "TextBrushDarker", "TextBrushDark", "GlyphBrush", "HighlightGlyphBrush" }) r[k] = Brushes.Black; r["PopupBorderBrush"] = r["NormalBorderBrush"] = r["PanelSeparatorBrush"] = Brushes.Gray; r["WarningBrush"] = Brushes.DarkRed;
-            r["FontSize"] = 14.0; r["FontSizeSmall"] = 12.0; r["FontSizeLarge"] = 15.0; r["FontSizeLarger"] = 20.0; r["FontSizeLargest"] = 29.0; r["FontFamily"] = new FontFamily("Segoe UI"); r["MonospaceFontFamily"] = new FontFamily("Consolas"); r["FontIcoFont"] = new FontFamily("Segoe MDL2 Assets"); r["PopupBorderThickness"] = r["ControlBorderThickness"] = new Thickness(1); r["BooleanToVisibilityConverter"] = new BooleanToVisibilityConverter();
+            var r = Application.Current.Resources; r["CustomResizeMode"] = ResizeMode.CanResize; r["FontIcoFont"] = new FontFamily(new Uri(Dir + Path.DirectorySeparatorChar), "./#IcoFont"); r["BooleanToVisibilityConverter"] = new BooleanToVisibilityConverter();
+            // Playnite's default look, because extensions are drawn to match it. Files lean on each other, so whatever fails gets another go once the rest is in.
+            var look = Dir; var left = new[] { "Constants.xaml", "Common.xaml" }.Select(f => Path.Combine(look, f)).Concat(Directory.GetFiles(Path.Combine(look, "DefaultControls"))).Concat(Directory.GetFiles(Path.Combine(look, "DerivedStyles"))).ToList();
+            for (var round = 0; left.Count > 0; round++)
+            {
+                var again = new List<string>(); string why = null;
+                foreach (var f in left) try { using (var x = File.OpenRead(f)) r.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(x)); } catch (Exception e) { again.Add(f); why = Path.GetFileName(f) + ": " + (e.InnerException ?? e).Message; }
+                if (again.Count == left.Count || round > 5) { Program.Say("error", "look: " + why); break; } left = again;
+            }
+            // Extensions build on Playnite's style for each kind of control. Empty ones cover the kinds that have none.
+            foreach (var t in typeof(Button).Assembly.GetTypes().Where(t => t.IsPublic && !t.IsAbstract && !t.IsGenericType && typeof(FrameworkElement).IsAssignableFrom(t) && t.Namespace.StartsWith("System.Windows.Controls") && t != typeof(TextBlock))) if (!r.Contains(t)) r[t] = new Style(t);
         }
-        public static Window Window(string title) => new Window { Title = string.IsNullOrEmpty(title) ? "Add-on" : title, Width = 1200, Height = 760, WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = new SolidColorBrush(Color.FromRgb(0xf4, 0xf4, 0xf6)), FontFamily = new FontFamily("Segoe UI"), FontSize = 14 };
+        public static Window Window(string title) { var w = new Window { Title = string.IsNullOrEmpty(title) ? "Add-on" : title, Width = 1200, Height = 760, WindowStartupLocation = WindowStartupLocation.CenterScreen, FontFamily = new FontFamily("Segoe UI"), FontSize = 14 }; w.SetResourceReference(Control.BackgroundProperty, "WindowBackgourndBrush"); w.SetResourceReference(Control.ForegroundProperty, "TextBrush"); return w; }
         public static Button Button(string t, Action go) { var b = new Button { Content = t, MinWidth = 130, Padding = new Thickness(18, 8, 18, 8), Margin = new Thickness(0, 0, 12, 0), FontSize = 16 }; b.Click += (s, e) => go(); return b; }
         /// <summary>Bigger than on a desk, because this is read from a sofa.</summary>
         public static void Fill(Window w, UIElement body, params Button[] buttons)
@@ -92,7 +101,7 @@ namespace Marquee.Playnite
     class Dialogs : IDialogsFactory
     {
         static T Ask<T>(string title, T none, Func<Action<T>, Tuple<UIElement, Button[]>> build) => Program.OnUi(() => { var r = none; var w = Looks.Window(title); w.Width = 900; w.Height = 480; var x = build(v => { r = v; w.Close(); }); Looks.Fill(w, x.Item1, x.Item2); w.Topmost = true; w.Loaded += (s, e) => { w.Activate(); w.Topmost = false; }; w.ShowDialog(); return r; });
-        static UIElement Text(string s) => new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, FontSize = 17 };
+        static UIElement Text(string s) => new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, FontSize = 17, Foreground = (Brush)Application.Current.Resources["TextBrush"] };
         public MessageBoxResult ShowErrorMessage(string t) => ShowMessage(t); public MessageBoxResult ShowErrorMessage(string t, string c) => ShowMessage(t, c); public MessageBoxResult ShowMessage(string t) => ShowMessage(t, ""); public MessageBoxResult ShowMessage(string t, string c) => ShowMessage(t, c, MessageBoxButton.OK); public MessageBoxResult ShowMessage(string t, string c, MessageBoxButton b) => ShowMessage(t, c, b, MessageBoxImage.None);
         public MessageBoxResult ShowMessage(string t, string c, MessageBoxButton b, MessageBoxImage i)
         {

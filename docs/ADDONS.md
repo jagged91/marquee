@@ -16,6 +16,17 @@ Many extensions made for [Playnite](https://playnite.link) run here too: ones th
 - They run in a separate 32-bit helper program, because that's what they're built for. If one crashes, Marquee keeps going.
 - Their settings windows are desktop windows. The pointer and the on-screen keyboard work in them.
 
+What was tried, without anyone's account:
+
+| Extension | |
+| --- | --- |
+| IGDB | Finds game details |
+| DuplicateHider | Settings, menus and hiding work |
+| Steam News and Players Viewer | The news page opens; its panel on a game's page can't be shown |
+| Local Library, Nexus Mods checker, LaunchBox, SteamGridDB | Start and show their menus and settings. LaunchBox needs its download first, SteamGridDB a key |
+| HowLongToBeat | Settings and search window open, but the search found nothing |
+| Install Button, Steam Reviews Viewer, Steam Search | Start, but what they add belongs to Playnite's own screens, so there's nothing to see |
+
 These can't work: Playnite themes, extensions that change Playnite's own screens, and side panels made for its desktop mode. Some extensions are also broken at their source; the IGN one no longer finds anything in Playnite either.
 
 ## Make one

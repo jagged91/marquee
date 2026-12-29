@@ -44,7 +44,7 @@ namespace Marquee.Playnite
                 case "library": return X().Plugins.OfType<LibraryPlugin>().SelectMany(Games).ToList();
                 case "details": return Details(X(), G());
                 case "event": return Tell((string)p["what"], p["game"] is JObject ? G() : null, p);
-                case "menu": return Menu(X(), p["game"] is JObject ? G() : null).Select(x => x.Title).ToList();
+                case "menu": if (p["game"] is JObject) Select(G()); return Menu(X(), p["game"] is JObject ? G() : null).Select(x => x.Title).ToList();
                 case "do": { var g = p["game"] is JObject ? G() : null; var i = Menu(X(), g).FirstOrDefault(x => x.Title == (string)p["title"]) ?? throw new InvalidOperationException("That entry isn't there any more."); Program.Ui.BeginInvoke(new Action(() => { try { i.Go(); } catch (Exception e) { Program.Say("error", "" + e); Api.Dialogs.ShowErrorMessage(e.Message, X().Name); } })); return true; }
                 case "settings": { var x = X(); Program.Ui.BeginInvoke(new Action(() => { try { if (!Settings(x)) Api.Dialogs.ShowMessage("This extension has no settings.", x.Name); } catch (Exception e) { Program.Say("error", "" + e); Api.Dialogs.ShowErrorMessage("Its settings can't be shown outside Playnite. Change them there, then turn the extension off and on again in Marquee.", x.Name); } })); return true; }
                 case "play": return Play(X(), G());
@@ -60,7 +60,7 @@ namespace Marquee.Playnite
             var language = (string)p["language"] ?? "en_US";
             Program.OnUi(() =>
             {
-                Texts.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Playnite", "Localization"), "LocSource"); if (language != "en_US") Texts.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Playnite", "Localization"), language); Looks.Add();
+                Texts.Load(Looks.Dir, "LocSource"); if (language != "en_US") Texts.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Playnite", "Localization"), language); Looks.Add();
                 typeof(Serialization).GetMethod("Init", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { new Serializer() });
                 typeof(Markup).GetMethod("Init", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { new Marks() });
                 typeof(SQLite).GetMethod("Init", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { new Func<string, SqliteOpenFlags, ISQLite>((f, o) => new WinSql(f)) });
@@ -164,8 +164,16 @@ namespace Marquee.Playnite
         {
             foreach (var p in x.Plugins) try { Program.OnUi(() => f(p)); } catch (Exception e) { Program.Say("error", $"{x.Id} {script}: {e}"); } try { x.Script?.Call(script, args); } catch (Exception e) { Program.Say("error", $"{x.Id} {script}: {e.Message}"); }
         }
+        Game selected;
+        /// <summary>Many extensions prepare a game's data once it's highlighted. Marquee tells them when its menu opens or it starts, not on every step through the grid.</summary>
+        void Select(Game g)
+        {
+            if (g == null || selected?.Id == g.Id) return; var a = new OnGameSelectedEventArgs(selected == null ? new List<Game>() : new List<Game> { selected }, new List<Game> { g }); selected = g; Api.Selected = new[] { g };
+            Each(x => x.OnGameSelected(a), "OnGameSelected", a);
+        }
         object Tell(string what, Game g, JObject p)
         {
+            Select(g);
             switch (what)
             {
                 case "gameStarting": { var a = new OnGameStartingEventArgs().With("Game", g).With("SelectedRomFile", (string)p["rom"]); if (g != null) g.IsLaunching = true; Each(x => x.OnGameStarting(a), "OnGameStarting", a); return new { cancel = a.CancelStartup }; }

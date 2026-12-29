@@ -63,7 +63,7 @@ Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to
 - Controller setup in a running game with DuckStation, xemu and RPCS3. Their settings files have been changed and restored correctly, but nobody has played with the result. RetroArch, PCSX2, Dolphin and Cemu have been started with it.
 - Controller setup together with Steam Input.
 - Built-in RetroArch on every system. NES, SNES, N64, GameCube, Game Boy Advance, DS and Genesis games have been started with it.
-- Playnite extensions, apart from the IGDB one, a library copied from Playnite and one written for testing. Signing in through one hasn't been tried.
+- Most Playnite extensions. [Eleven have been tried](docs/ADDONS.md#playnite-extensions). Signing in through one hasn't been tried.
 - Multiple monitors, HDR switching, Windows 10.
 - Signing in for the full Steam list, and games from Amazon, itch.io, Humble and Rockstar. These were written against sample files, not real accounts.
 - Translations. No native speaker has checked them.

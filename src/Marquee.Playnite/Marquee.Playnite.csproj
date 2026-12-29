@@ -29,6 +29,10 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Web" />
+    <!-- Playnite's default theme (MIT), read as it is. -->
+    <Page Remove="Look\**" />
+    <None Remove="Look\**" />
+    <None Include="Look\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- Some extensions keep their own databases, and look for SQLite under this name. -->
     <None Include="$(PkgSQLitePCLRaw_lib_e_sqlite3)\runtimes\win-x86\native\e_sqlite3.dll" Link="sqlite3.x86.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>

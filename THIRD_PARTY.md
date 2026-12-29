@@ -1,6 +1,6 @@
 # Third-party work
 
-Marquee's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite), used under the MIT license:
+Marquee's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite). The windows of Playnite extensions use its default theme and English texts (`src/Marquee.Playnite/Look`). Both are used under the MIT license:
 
 ```
 MIT License
@@ -34,6 +34,7 @@ Libraries and fonts:
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | MIT |
 | [Microsoft WebView2 SDK](https://developer.microsoft.com/microsoft-edge/webview2/) | BSD-style |
 | [Preact](https://preactjs.com) and Signals | MIT |
+| [IcoFont](https://icofont.com), as shipped with Playnite | Font SIL OFL 1.1, icons CC BY 4.0 |
 | [Playnite SDK](https://www.nuget.org/packages/PlayniteSDK) | MIT |
 | [LiteDB](https://github.com/mbdavid/LiteDB), [Json.NET](https://github.com/JamesNK/Newtonsoft.Json), [YamlDotNet](https://github.com/aaubry/YamlDotNet) | MIT |
 | [SQLite](https://sqlite.org) through [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Public domain, Apache 2.0 |
