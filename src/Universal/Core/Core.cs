@@ -1,0 +1,192 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Universal.Core;
+
+internal static class Json
+{
+    public static readonly JsonSerializerOptions Opt = new(JsonSerializerDefaults.Web)
+    { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+    static readonly JsonSerializerOptions Pretty = new(Opt) { WriteIndented = true };
+    public static string Write(object? o) => JsonSerializer.Serialize(o, Opt);
+    public static T? Read<T>(string s) => JsonSerializer.Deserialize<T>(s, Opt);
+    public static T? Load<T>(string path)
+    {
+        foreach (var p in new[] { path, path + ".bak" })
+            try { if (File.Exists(p)) return Read<T>(File.ReadAllText(p)); }
+            catch (Exception e) { Log.Warn($"Could not read {p}: {e.Message}"); }
+        return default;
+    }
+    /// <summary>Writes beside the target then swaps, keeping the previous file as .bak, so a crash can't leave half a library.</summary>
+    public static void Save(string path, object o, bool pretty = false)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(o, pretty ? Pretty : Opt));
+        if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path);
+    }
+}
+
+internal static class Paths
+{
+    public static string Data { get; private set; } = Home();
+    /// <summary>
+    /// Universal used to be called Marquee. A PC that ran it then keeps that folder: installed games, emulator settings and
+    /// saves in there refer to each other by full path, so moving it would break them.
+    /// </summary>
+    static string Home() { var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); var before = Path.Combine(root, "Marquee"); return File.Exists(Path.Combine(before, "settings.json")) ? before : Path.Combine(root, "Universal"); }
+    public static string App => AppContext.BaseDirectory;
+    public static string Exe => Path.Combine(App, "Universal.exe");
+    /// <summary>Set while testing on a real PC: only ROMs and hand-added games start, and nothing outside is touched.</summary>
+    public static readonly bool Testing = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_SAFE") == "1";
+    public static string Art => Path.Combine(Data, "art");
+    public static string Cache => Path.Combine(Data, "cache");
+    public static string Bundled(string name) => Path.Combine(App, "data", name);
+    public static void Use(string dir) { Data = Path.GetFullPath(dir); DataArg = $"--data \"{Data.TrimEnd('\\')}\" "; }
+    /// <summary>Anything that starts another copy of Universal has to pass this on, or that copy looks in the default folder.</summary>
+    public static string DataArg { get; private set; } = "";
+}
+
+internal static class Log
+{
+    static readonly BlockingCollection<string> Q = [];
+    static Log()
+    {
+        new Thread(() =>
+        {
+            foreach (var l in Q.GetConsumingEnumerable())
+                try
+                {
+                    var f = Path.Combine(Paths.Data, "universal.log");
+                    Directory.CreateDirectory(Paths.Data);
+                    if (new FileInfo(f) is { Exists: true, Length: > 2_000_000 }) File.Move(f, f + ".old", true);
+                    File.AppendAllText(f, l + "\n");
+                }
+                catch { }
+        })
+        { IsBackground = true, Name = "log" }.Start();
+    }
+    static void W(string lv, string m) => Q.Add($"{DateTime.Now:MM-dd HH:mm:ss.fff} {lv} {m}");
+    public static void Info(string m) => W("INFO", m);
+    public static void Warn(string m) => W("WARN", m);
+    public static void Error(string m, Exception? e = null) => W("FAIL", m + (e is null ? "" : " " + e));
+}
+
+internal static class Net
+{
+    public static readonly HttpClient Http = Make();
+    static HttpClient Make()
+    {
+        var h = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10), ConnectTimeout = TimeSpan.FromSeconds(15) }) { Timeout = TimeSpan.FromSeconds(100) };
+        h.DefaultRequestHeaders.UserAgent.ParseAdd("Universal/0.1");
+        return h;
+    }
+}
+
+internal static class Util
+{
+    public static string Hash(string s) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(s.ToLowerInvariant())))[..16].ToLowerInvariant();
+    public static uint Crc32(ReadOnlySpan<byte> d)
+    {
+        var c = 0xFFFFFFFFu;
+        foreach (var b in d) c = CrcTable[(byte)(c ^ b)] ^ (c >> 8);
+        return ~c;
+    }
+    static readonly uint[] CrcTable = [.. Enumerable.Range(0, 256).Select(n => { var c = (uint)n; for (var i = 0; i < 8; i++) c = (c & 1) != 0 ? (c >> 1) ^ 0xEDB88320 : c >> 1; return c; })];
+    public static bool Under(string path, string dir) =>
+        dir.Length > 0 && path.StartsWith(dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && (path.Length == dir.TrimEnd('\\').Length || path[dir.TrimEnd('\\').Length] == '\\');
+    public static string Norm(string p) { try { return Path.GetFullPath(p.Replace('/', '\\').Trim().Trim('"')).TrimEnd('\\'); } catch { return p; } }
+}
+
+internal sealed class CustomEmulator { public string Exe { get; set; } = ""; public string Name { get; set; } = ""; public string Args { get; set; } = "\"{ImagePath}\""; public List<string> Systems { get; set; } = []; }
+
+internal sealed class Settings
+{
+    public bool ArtOnline { get; set; } = true;
+    public bool Sounds { get; set; } = true;
+    public bool BorderlessGames { get; set; } = true;
+    public bool FullscreenApps { get; set; } = true;
+    public bool ReturnHomeOnExit { get; set; } = true;
+    public bool HoldMenuForHome { get; set; } = true;
+    public bool SwapAB { get; set; }
+    public bool SteamController { get; set; } = true;
+    public bool StartInConsole { get; set; } = true;
+    public double CursorSpeed { get; set; } = 1.0;
+    /// <summary>Whether a program gets the pointer, by file name. Kept from when the player last chose in the quick menu.</summary>
+    public Dictionary<string, bool> Pointer { get; set; } = [];
+    /// <summary>Clashes with Steam or Windows the player has dealt with or doesn't mind.</summary>
+    public List<string> Settled { get; set; } = [];
+    public string Accent { get; set; } = "amber";
+    public string BrowserHome { get; set; } = "https://duckduckgo.com/";
+    public List<string> ExtraFolders { get; set; } = [];
+    public List<string> ExcludedFolders { get; set; } = [];
+    /// <summary>System id to "emulatorId" or "retroarch:core".</summary>
+    public Dictionary<string, string> SystemEmulator { get; set; } = [];
+    public bool SteamBridge { get; set; }
+    /// <summary>Use emulators installed through Universal ahead of ones that were already on the PC.</summary>
+    public bool PreferOwnEmulators { get; set; } = true;
+    /// <summary>Save when a game closes and pick up there next time.</summary>
+    public bool ResumeGames { get; set; } = true;
+    /// <summary>Point each player in an emulator at the right controller when a game starts.</summary>
+    public bool SetUpPads { get; set; } = true;
+    /// <summary>Whoever starts the game is player 1, whatever the order says.</summary>
+    public bool StarterFirst { get; set; }
+    /// <summary>Controllers by key, player 1 first.</summary>
+    public List<string> PadOrder { get; set; } = [];
+    public DateTime? LastFullScan { get; set; }
+    public DateTime? LastScan { get; set; }
+    // ---------- library ----------
+    /// <summary>Show games you own but haven't installed.</summary>
+    public bool ShowUninstalled { get; set; } = true;
+    public bool ImportPlaytime { get; set; } = true;
+    /// <summary>start | daily | never</summary>
+    public string ScanWhen { get; set; } = "start";
+    /// <summary>Entries removed for good: id to name.</summary>
+    public Dictionary<string, string> Removed { get; set; } = [];
+    public List<string> Statuses { get; set; } = ["Want to play", "Playing", "On hold", "Beaten", "Completed", "Gave up"];
+    /// <summary>Saved filters, kept exactly as the UI wrote them.</summary>
+    public List<System.Text.Json.JsonElement> Presets { get; set; } = [];
+    /// <summary>Emulators the player taught Universal about.</summary>
+    public List<CustomEmulator> CustomEmulators { get; set; } = [];
+    // ---------- around a game ----------
+    public Library.Hooks Hooks { get; set; } = new();
+    public Dictionary<string, Library.Hooks> EmulatorHooks { get; set; } = [];
+    public string? OnStart { get; set; }
+    public string? OnExit { get; set; }
+    public bool CloseLaunchers { get; set; }
+    // ---------- look and sound ----------
+    public string Theme { get; set; } = "midnight";
+    public double CardSize { get; set; } = 1;
+    public double TextSize { get; set; } = 1;
+    public bool ShowNames { get; set; } = true;
+    public bool ShowClock { get; set; } = true;
+    public bool ShowBattery { get; set; } = true;
+    public bool Backgrounds { get; set; } = true;
+    /// <summary>Pressing A opens the game's page instead of starting it.</summary>
+    public bool OpenFirst { get; set; }
+    /// <summary>auto | xbox | playstation | nintendo</summary>
+    public string Prompts { get; set; } = "auto";
+    public double SoundVolume { get; set; } = 1;
+    public string? MusicFolder { get; set; }
+    public double MusicVolume { get; set; } = 0.3;
+    public string Language { get; set; } = "auto";
+    /// <summary>Device name of the screen to use. Empty follows Windows' main one.</summary>
+    public string? Screen { get; set; }
+    // ---------- upkeep ----------
+    /// <summary>daily | weekly | never</summary>
+    public string Backup { get; set; } = "daily";
+    public string? BackupFolder { get; set; }
+    public bool CheckUpdates { get; set; } = true;
+    public List<string> AddOns { get; set; } = [];
+    public bool WelcomeDone { get; set; }
+
+    static string FilePath => Path.Combine(Paths.Data, "settings.json");
+    public static Settings Load() => Json.Load<Settings>(FilePath) ?? new();
+    public void Save() => Json.Save(FilePath, this, true);
+}

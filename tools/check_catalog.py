@@ -1,11 +1,11 @@
 """Checks every store entry against GitHub: the repo exists, isn't archived away, and a Windows asset matches."""
 import json, os, pathlib, re, sys, urllib.request, urllib.error
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HDR = {"User-Agent": "Marquee-catalog-check", "Accept": "application/vnd.github+json"}
+HDR = {"User-Agent": "Universal-catalog-check", "Accept": "application/vnd.github+json"}
 if os.environ.get("GITHUB_TOKEN"): HDR["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
 def get(url): return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=HDR), timeout=30))
 def head(url):
-    try: return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Marquee", "Range": "bytes=0-0"}), timeout=30).status in (200, 206)
+    try: return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Universal", "Range": "bytes=0-0"}), timeout=30).status in (200, 206)
     except urllib.error.HTTPError: return False
 NEVER = re.compile(r"arm64|aarch64|\bdbg\b|-dbg-|debug|\.pdb|symbols|source", re.I)  # keep in step with StoreService.Never
 bad = 0

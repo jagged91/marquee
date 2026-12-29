@@ -1,6 +1,6 @@
 # Third-party work
 
-Marquee's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite). The windows of Playnite extensions use its default theme and English texts (`src/Marquee.Playnite/Look`). Both are used under the MIT license:
+Universal's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite). The windows of Playnite extensions use its default theme and English texts (`src/Universal.Playnite/Look`). Both are used under the MIT license:
 
 ```
 MIT License

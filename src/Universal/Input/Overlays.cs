@@ -1,0 +1,197 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Universal.Native;
+
+namespace Universal.Input;
+
+/// <summary>A topmost window that never takes focus, so the app underneath keeps receiving input.</summary>
+internal abstract class OverlayWindow : Window
+{
+    protected nint Handle { get; private set; }
+    protected OverlayWindow(bool clickThrough)
+    {
+        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true;
+        ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; Focusable = false;
+        FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI");
+        SourceInitialized += (_, _) =>
+        {
+            Handle = new WindowInteropHelper(this).Handle;
+            var ex = (long)Win32.GetWindowLongPtr(Handle, Win32.GWL_EXSTYLE) | Win32.WS_EX_NOACTIVATE | Win32.WS_EX_TOOLWINDOW | (clickThrough ? Win32.WS_EX_TRANSPARENT : 0);
+            Win32.SetWindowLongPtr(Handle, Win32.GWL_EXSTYLE, (nint)ex);
+        };
+    }
+    protected void Raise() => Win32.SetWindowPos(Handle, -1, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+    protected static SolidColorBrush Rgb(byte r, byte g, byte b, byte a = 255) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
+}
+
+/// <summary>Stands in for the Windows pointer, and only while Windows isn't drawing its own. The size follows the one chosen in Windows.</summary>
+internal sealed class CursorOverlay : OverlayWindow
+{
+    const double Pad = 14;
+    int lastX = int.MinValue, lastY; bool drawn;
+    readonly Path arrow;
+    public CursorOverlay() : base(true)
+    {
+        Width = Height = 120;
+        arrow = new Path
+        {
+            Data = Geometry.Parse("M0,0 L0,46 L11,36 L19,54 L28,50 L20,33 L35,33 Z"),
+            Fill = Rgb(255, 255, 255), Stroke = Rgb(16, 18, 26), StrokeThickness = 3.5, StrokeLineJoin = PenLineJoin.Round,
+            Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 3, Opacity = 0.55 },
+        };
+        Canvas.SetLeft(arrow, Pad); Canvas.SetTop(arrow, Pad);
+        Content = new Canvas { Children = { arrow } };
+    }
+    public void ShowAt()
+    {
+        var size = Math.Clamp((Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Cursors", "CursorBaseSize", 32) as int? ?? 32) / 32.0, 1, 6) * 0.46;
+        arrow.LayoutTransform = new ScaleTransform(size, size); Width = Height = 60 * size + 30; lastX = int.MinValue; Left = Top = -9000; Show(); Raise();
+    }
+    /// <summary>Called from the controller thread; moves without touching WPF layout.</summary>
+    public void Track(int x, int y)
+    {
+        var draw = Win32.PointerMissing(); if (Handle == 0 || (x == lastX && y == lastY && draw == drawn)) return;
+        lastX = x; lastY = y; drawn = draw;
+        var off = (int)(Pad * dpi);
+        Win32.SetWindowPos(Handle, -1, draw ? x - off : -9000, draw ? y - off : -9000, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
+    }
+    double dpi = 1;
+    protected override void OnContentRendered(EventArgs e) { base.OnContentRendered(e); dpi = VisualTreeHelper.GetDpi(this).DpiScaleX; }
+}
+
+internal sealed class HudOverlay : OverlayWindow
+{
+    readonly TextBlock title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Rgb(255, 255, 255) };
+    readonly TextBlock body = new() { FontSize = 16, Foreground = Rgb(196, 202, 216), Margin = new(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 720 };
+    readonly DispatcherTimer timer = new();
+    public HudOverlay() : base(true)
+    {
+        SizeToContent = SizeToContent.WidthAndHeight;
+        Content = new Border { Background = Rgb(17, 20, 31, 238), CornerRadius = new(16), Padding = new(26, 16, 26, 18), Margin = new(12), Child = new StackPanel { Children = { title, body } } };
+        timer.Tick += (_, _) => { timer.Stop(); Hide(); };
+    }
+    public void Say(string t, string? b = null, double seconds = 3.2)
+    {
+        title.Text = t; body.Text = b ?? ""; body.Visibility = b is null ? Visibility.Collapsed : Visibility.Visible;
+        Show(); UpdateLayout();
+        Left = (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2; Top = SystemParameters.PrimaryScreenHeight - ActualHeight - 40;
+        Raise(); timer.Stop(); timer.Interval = TimeSpan.FromSeconds(seconds); timer.Start();
+    }
+}
+
+/// <summary>Controller-first on-screen keyboard. Types into whichever window has focus, including Universal itself.</summary>
+internal sealed class KeyboardOverlay : OverlayWindow
+{
+    record K(string Lower, string Upper, string Symbol, double Span = 1, string? Action = null);
+    static K C(string l, string u, string s) => new(l, u, s);
+    static readonly K[][] Rows =
+    [
+        [C("1","!","1"),C("2","@","2"),C("3","#","3"),C("4","$","4"),C("5","%","5"),C("6","^","6"),C("7","&","7"),C("8","*","8"),C("9","(","9"),C("0",")","0"),C("-","_","-"),new("⌫","⌫","⌫",1,"back")],
+        [C("q","Q","!"),C("w","W","@"),C("e","E","#"),C("r","R","$"),C("t","T","%"),C("y","Y","^"),C("u","U","&"),C("i","I","*"),C("o","O","("),C("p","P",")"),C("[","{","["),C("]","}","]")],
+        [C("a","A","~"),C("s","S","`"),C("d","D","|"),C("f","F","\\"),C("g","G","{"),C("h","H","}"),C("j","J","€"),C("k","K","£"),C("l","L","¥"),C(";",":",";"),C("'","\"","'"),C("=","+","=")],
+        [new("⇧","⇧","⇧",1,"shift"),C("z","Z","<"),C("x","X",">"),C("c","C","©"),C("v","V","®"),C("b","B","°"),C("n","N","•"),C("m","M","…"),C(",","<",","),C(".",">","."),C("/","?","/"),C("@","@","@")],
+        [new("#+=","#+=","abc",1.5,"sym"),new("◀","◀","◀",1,"left"),new("▶","▶","▶",1,"right"),new("space","space","space",4.5," "),C(".com",".com",".net"),new("Esc","Esc","Esc",1,"esc"),new("Enter","Enter","Enter",2,"enter")],
+    ];
+    readonly Border[][] cells; readonly TextBlock[][] labels;
+    int row = 1, col; bool shift, sym;
+    public event Action? Closed_, Opened;
+    public bool IsOpen { get; private set; }
+
+    public KeyboardOverlay() : base(false)
+    {
+        SizeToContent = SizeToContent.WidthAndHeight;
+        var stack = new StackPanel();
+        cells = new Border[Rows.Length][]; labels = new TextBlock[Rows.Length][];
+        const double unit = 78;
+        for (var r = 0; r < Rows.Length; r++)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            cells[r] = new Border[Rows[r].Length]; labels[r] = new TextBlock[Rows[r].Length];
+            for (var c = 0; c < Rows[r].Length; c++)
+            {
+                int rr = r, cc = c;
+                var t = new TextBlock { FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                var b = new Border { Width = unit * Rows[r][c].Span - 8, Height = 62, Margin = new(4), CornerRadius = new(10), Child = t };
+                b.MouseLeftButtonDown += (_, _) => { row = rr; col = cc; Press(); };
+                cells[r][c] = b; labels[r][c] = t; line.Children.Add(b);
+            }
+            stack.Children.Add(line);
+        }
+        stack.Children.Add(new TextBlock { Text = "A  type     B  close     X  delete     Y  space     LT  shift     RT  symbols     Menu  enter", FontSize = 15, Foreground = Rgb(150, 157, 176), HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 10, 0, 0) });
+        Content = new Border { Background = Rgb(15, 17, 27, 245), CornerRadius = new(22), Padding = new(18, 16, 18, 14), Margin = new(14), Child = stack };
+        Paint();
+    }
+
+    public void Open()
+    {
+        IsOpen = true; shift = sym = false; row = 1; col = 0; Paint();
+        Show(); UpdateLayout();
+        Left = (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2; Top = SystemParameters.PrimaryScreenHeight - ActualHeight - 24;
+        Raise(); Opened?.Invoke();
+    }
+    public void Dismiss() { if (!IsOpen) return; IsOpen = false; Hide(); Closed_?.Invoke(); }
+
+    void Paint()
+    {
+        for (var r = 0; r < Rows.Length; r++)
+            for (var c = 0; c < Rows[r].Length; c++)
+            {
+                var k = Rows[r][c]; var sel = r == row && c == col;
+                var active = (k.Action == "shift" && shift) || (k.Action == "sym" && sym);
+                labels[r][c].Text = sym ? k.Symbol : shift ? k.Upper : k.Lower;
+                labels[r][c].Foreground = sel ? Rgb(16, 18, 26) : Rgb(236, 239, 247);
+                cells[r][c].Background = sel ? Rgb(255, 184, 77) : active ? Rgb(92, 70, 36) : k.Action is null ? Rgb(38, 42, 60) : Rgb(29, 32, 47);
+            }
+    }
+
+    /// <summary>Takes a text or a key instead of Windows, for windows Universal can type into directly.</summary>
+    public Func<string?, ushort, bool>? Into;
+    void Tap(ushort vk) { if (Into?.Invoke(null, vk) != true) Win32.Tap(vk); }
+    void Type(string text) { if (Into?.Invoke(text, 0) != true) Win32.TypeText(text); }
+    static double Centre(int r, int c) => Rows[r].Take(c).Sum(k => k.Span) + Rows[r][c].Span / 2;
+    public void Button(string b)
+    {
+        switch (b)
+        {
+            case "left": col = (col + Rows[row].Length - 1) % Rows[row].Length; break;
+            case "right": col = (col + 1) % Rows[row].Length; break;
+            case "up" or "down":
+                var x = Centre(row, col);
+                row = (row + (b == "up" ? Rows.Length - 1 : 1)) % Rows.Length;
+                col = Enumerable.Range(0, Rows[row].Length).MinBy(c => Math.Abs(Centre(row, c) - x)); break;
+            case "a": Press(); return;
+            case "b": Dismiss(); return;
+            case "x": Tap(0x08); return;
+            case "y": Type(" "); return;
+            case "lt": shift = !shift; break;
+            case "rt": sym = !sym; break;
+            case "lb": Tap(0x25); return;
+            case "rb": Tap(0x27); return;
+            case "menu": Tap(0x0D); Dismiss(); return;
+        }
+        Paint();
+    }
+
+    void Press()
+    {
+        var k = Rows[row][col];
+        switch (k.Action)
+        {
+            case "back": Tap(0x08); break;
+            case "shift": shift = !shift; break;
+            case "sym": sym = !sym; break;
+            case "left": Tap(0x25); break;
+            case "right": Tap(0x27); break;
+            case "esc": Tap(0x1B); break;
+            case "enter": Tap(0x0D); Dismiss(); return;
+            case " ": Type(" "); break;
+            default: Type(sym ? k.Symbol : shift ? k.Upper : k.Lower); shift = false; break;
+        }
+        Paint();
+    }
+}

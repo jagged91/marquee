@@ -39,7 +39,7 @@ export function Home() {
   // With nothing played yet, lead with PC games that have art rather than an alphabetical wall.
   const suggest = useMemo(() => { const pc = games.filter((e) => e.kind !== "rom"); const seed = new Date().getDate(); return [...pc].sort((a, b) => ((a.id.charCodeAt(seed % 16) * 7 + a.id.charCodeAt(3)) % 97) - ((b.id.charCodeAt(seed % 16) * 7 + b.id.charCodeAt(3)) % 97)).slice(0, 18); }, [games.length]);
   const fresh = useMemo(() => [...games].sort((a, b) => b.added.localeCompare(a.added)).slice(0, 16), [games.length]);
-  const open = windows.value.filter((w) => w.title !== "Marquee"), sys = systemCounts(), launchers = all.filter((e) => e.kind === "launcher").sort(byName);
+  const open = windows.value.filter((w) => w.title !== "Universal"), sys = systemCounts(), launchers = all.filter((e) => e.kind === "launcher").sort(byName);
   if (!all.length) return <NothingYet />;
   const lead = recent;
   return <>
@@ -56,12 +56,12 @@ export function Home() {
 }
 function HeroTitle() {
   const e = hero.value;
-  if (!e) return <header class="marquee"><p>&nbsp;</p><h1 class="quiet">{new Date().getHours() < 5 ? "Still up?" : new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening"}</h1><p class="meta">&nbsp;</p></header>;
-  return <header class="marquee" key={e.id}><p class="eyebrow">{sourceName(e)}</p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
+  if (!e) return <header class="billing"><p>&nbsp;</p><h1 class="quiet">{new Date().getHours() < 5 ? "Still up?" : new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening"}</h1><p class="meta">&nbsp;</p></header>;
+  return <header class="billing" key={e.id}><p class="eyebrow">{sourceName(e)}</p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
 }
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
-    : <Empty title="No games found yet" body="Marquee can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed."><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button><button class="big ghost" data-f onClick={() => { screen.value = { name: "store" }; }}>Open the store</button></Empty>;
+    : <Empty title="No games found yet" body="Universal can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed."><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button><button class="big ghost" data-f onClick={() => { screen.value = { name: "store" }; }}>Open the store</button></Empty>;
 }
 
 /** Two buttons narrow and order the list; the chips beside them are the quick ways in. */

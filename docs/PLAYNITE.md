@@ -1,10 +1,10 @@
-# Marquee and Playnite
+# Universal and Playnite
 
-[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Marquee only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026. Marquee's helper for Playnite extensions uses Playnite's public SDK.
+[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Universal only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026. Universal's helper for Playnite extensions uses Playnite's public SDK.
 
 ## Where each feature is
 
-| In Playnite | In Marquee |
+| In Playnite | In Universal |
 | --- | --- |
 | Steam, Epic, GOG, EA, Ubisoft, Battle.net, Xbox, Amazon, itch.io, Humble, Rockstar | Found automatically, no plugins. |
 | Games you own but haven't installed | Dimmed in the library for Steam, Epic, GOG, Ubisoft, Amazon, itch.io and Humble. Press A to install. Not for EA, Battle.net, Rockstar or Xbox. |
@@ -22,7 +22,7 @@
 | Random game | Pick for me. It respects the filter. |
 | Edit many games at once | Filter, Select several games. |
 | Statistics | Apps, Statistics. |
-| Several play actions, links, emulators, scripts | Options, Ways to start. Marquee asks which, or remembers. |
+| Several play actions, links, emulators, scripts | Options, Ways to start. Universal asks which, or remembers. |
 | How play time is tracked | Options, What counts as playing. |
 | Variables such as `{InstallDir}` | The same names work. |
 | Scripts before, during and after | For one game, one emulator or every game. |
@@ -30,7 +30,7 @@
 | HDR per game | Options, Turn on HDR. |
 | Close store apps after a game | Settings, Starting games. |
 | Themes and extensions | [Add-ons](ADDONS.md), including [many Playnite extensions](ADDONS.md#playnite-extensions). |
-| `playnite://` links and command line | `marquee://start/<id>`, `marquee://show/<id>` and `--start <id>`. Links are off until you turn them on. |
+| `playnite://` links and command line | `universal://start/<id>`, `universal://show/<id>` and `--start <id>`. Links are off until you turn them on. |
 | Desktop shortcuts | Options, Put a shortcut on the desktop. |
 | Backups, updates, safe mode, diagnostics | Settings, Backups and updates. |
 | Portable copy | Start with `--data <folder>`. |
@@ -46,10 +46,10 @@
 
 ## Moving over
 
-Settings, Library, **Bring in your Playnite library** copies play time, favorites, hidden games, notes, lists, statuses, descriptions and covers. It shows what it found first, makes a backup, and only fills gaps: anything you've set in Marquee stays. Playnite isn't changed, and you can run it again later.
+Settings, Library, **Bring in your Playnite library** copies play time, favorites, hidden games, notes, lists, statuses, descriptions and covers. It shows what it found first, makes a backup, and only fills gaps: anything you've set in Universal stays. Playnite isn't changed, and you can run it again later.
 
 ## What Playnite still does better
 
-- **Extensions.** Many run in Marquee, but not all: themes, side panels and anything that changes Playnite's own screens can't. Only a few have been tried here.
+- **Extensions.** Many run in Universal, but not all: themes, side panels and anything that changes Playnite's own screens can't. Only a few have been tried here.
 - **Languages.** Playnite has many more, checked by people who speak them.
-- **Years of use.** Marquee is new. The [README](../README.md#not-tested-yet) lists what hasn't been tested.
+- **Years of use.** Universal is new. The [README](../README.md#not-tested-yet) lists what hasn't been tested.

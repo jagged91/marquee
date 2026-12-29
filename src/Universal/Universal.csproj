@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\universal.ico</ApplicationIcon>
+    <AssemblyName>Universal</AssemblyName>
+    <Version>0.5.4</Version>
+    <Product>Universal</Product>
+    <Description>Universal - every game on this PC, from the couch</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\data\*.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\ui\dist\**\*" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Assets\universal.ico" />
+    <InternalsVisibleTo Include="Universal.Tests" />
+  </ItemGroup>
+  <!-- The program that runs Playnite's extensions is 32-bit .NET Framework, so it's built apart and shipped in a folder of its own. -->
+  <Target Name="PlayniteHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup><_Theirs>SelfContained;RuntimeIdentifier;TargetFramework;PublishDir;OutputPath;OutDir;_IsPublishing;NoBuild</_Theirs></PropertyGroup>
+    <MSBuild Projects="..\Universal.Playnite\Universal.Playnite.csproj" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="$(_Theirs)" />
+    <MSBuild Projects="..\Universal.Playnite\Universal.Playnite.csproj" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="$(_Theirs)"><Output TaskParameter="TargetOutputs" ItemName="_Helper" /></MSBuild>
+    <PropertyGroup><_HelperDir>@(_Helper->'%(RootDir)%(Directory)')</_HelperDir></PropertyGroup>
+    <ItemGroup><_HelperFile Include="$(_HelperDir)**\*" Exclude="$(_HelperDir)runtimes\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(_HelperFile)" DestinationFolder="$(OutDir)playnite\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- Versions up to 0.5.4 were called Marquee. Their updater and their shortcuts look for that file name. -->
+  <Target Name="FormerName" AfterTargets="Publish"><Copy SourceFiles="$(PublishDir)Universal.exe" DestinationFiles="$(PublishDir)Marquee.exe" /></Target>
+  <Target Name="PlayniteHostPublish" AfterTargets="Publish">
+    <ItemGroup><_Shipped Include="$(OutDir)playnite\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(_Shipped)" DestinationFolder="$(PublishDir)playnite\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

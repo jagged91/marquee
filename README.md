@@ -1,6 +1,6 @@
-# Marquee
+# Universal
 
-Console mode for Windows PCs. Marquee finds every game, ROM, emulator and launcher on the machine, puts them in one full-screen library, and lets you run the whole PC from a controller.
+Console mode for Windows PCs. Universal finds every game, ROM, emulator and launcher on the machine, puts them in one full-screen library, and lets you run the whole PC from a controller.
 
 ![The store](docs/store.jpg)
 
@@ -10,29 +10,29 @@ Console mode for Windows PCs. Marquee finds every game, ROM, emulator and launch
 
 - **Finds everything by itself.** Reads your Steam, Epic, GOG, EA, Ubisoft, Battle.net and Xbox libraries, then searches every fixed drive for other games, PC ports, emulators and ROMs. It only reads; nothing is moved or renamed.
 - **Sorts ROMs by system.** 82 systems, with regions, revisions and discs grouped under one title. It picks an emulator you already have. When there isn't one, it installs one and starts the game.
-- **One thing on screen at a time.** Marquee maximizes every window, hides the taskbar and switches between them. When you leave, everything goes back where it was, even if Marquee crashes.
+- **One thing on screen at a time.** Universal maximizes every window, hides the taskbar and switches between them. When you leave, everything goes back where it was, even if Universal crashes.
 - **One button for everything.** Press Home anywhere for the quick menu, and again to go back. Save, load, close the game, switch windows, go to the library, change the sound output, reorder controllers, follow downloads or put the PC to sleep.
-- **Controllers that sort themselves out.** Marquee matches players to controllers in seven emulators each time a game starts, including ones you installed yourself, and puts your own settings back afterwards. [Details](docs/EMULATORS.md#controllers).
+- **Controllers that sort themselves out.** Universal matches players to controllers in seven emulators each time a game starts, including ones you installed yourself, and puts your own settings back afterwards. [Details](docs/EMULATORS.md#controllers).
 - **Settings per game.** Pick the emulator, version, launch options, Steam Input and controller setup for a single game.
-- **A pointer when you need one.** Windows that weren't built for a controller get a pointer, scrolling and an on-screen keyboard. Turn it on or off for a program in the quick menu and Marquee remembers.
+- **A pointer when you need one.** Windows that weren't built for a controller get a pointer, scrolling and an on-screen keyboard. Turn it on or off for a program in the quick menu and Universal remembers.
 - **Steam Input for every game.** Steam games already have it. One hidden Steam shortcut extends it to emulators and everything else (optional, in Settings).
-- **Emulators that set themselves up.** Install RetroArch or PCSX2 from the store and Marquee handles cores, BIOS placement, folders and controls. Save, load, fast forward or restart from the quick menu, and pick up where you left off next time. [How emulators work here](docs/EMULATORS.md).
+- **Emulators that set themselves up.** Install RetroArch or PCSX2 from the store and Universal handles cores, BIOS placement, folders and controls. Save, load, fast forward or restart from the quick menu, and pick up where you left off next time. [How emulators work here](docs/EMULATORS.md).
 - **A store for open source.** Install recompiled console games, emulators and open source games straight from their GitHub releases, or search GitHub for more.
 - **A library you can shape.** Descriptions, scores, statuses, lists, notes, saved filters, statistics, and a random pick when you can't decide. Games you own but haven't installed show up too. Coming from Playnite? [Bring your library along](docs/PLAYNITE.md#moving-over).
 - **Yours to change.** Themes, text and cover size, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md), including many made for Playnite. In nine languages.
 - **A browser and a file manager**, both built for the couch.
 
-Marquee doesn't include or download games you need to own. Ports that need original game files say so.
+Universal doesn't include or download games you need to own. Ports that need original game files say so.
 
 ## Install
 
-Download the zip from Releases, unpack it anywhere, and run `Marquee.exe`. You need 64-bit Windows 10 (2004) or 11. The [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is already part of Windows 11 and most copies of Windows 10.
+Download the zip from Releases, unpack it anywhere, and run `Universal.exe`. You need 64-bit Windows 10 (2004) or 11. The [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is already part of Windows 11 and most copies of Windows 10.
 
-The program isn't code-signed, so Windows may warn you the first time. Your library, settings and store installs live in `%LOCALAPPDATA%\Marquee`.
+The program isn't code-signed, so Windows may warn you the first time. Your library, settings and store installs live in `%LOCALAPPDATA%\Universal`.
 
 ## Controls
 
-| Button | In Marquee | When the pointer is showing |
+| Button | In Universal | When the pointer is showing |
 | --- | --- | --- |
 | Left stick / D-pad | Move | Move pointer / arrow keys |
 | Right stick | | Scroll |
@@ -49,13 +49,13 @@ Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to
 
 ## Good to know
 
-- **Games can still see your controller** while Marquee is on screen. Most ignore it in the background; a few don't.
-- **Programs running as administrator** ignore input from normal programs. Settings has an option to restart Marquee as administrator.
-- **Other programs and the home button.** Steam and the Xbox Game Bar can react to it too. Marquee checks their settings when it starts and tells you what to turn off. It doesn't change Steam's settings itself. Holding the button for long can open Windows' own app switcher, so just press it.
+- **Games can still see your controller** while Universal is on screen. Most ignore it in the background; a few don't.
+- **Programs running as administrator** ignore input from normal programs. Settings has an option to restart Universal as administrator.
+- **Other programs and the home button.** Steam and the Xbox Game Bar can react to it too. Universal checks their settings when it starts and tells you what to turn off. It doesn't change Steam's settings itself. Holding the button for long can open Windows' own app switcher, so just press it.
 - **Steam Controllers** are read directly, so they work here while Steam is open. If buttons register twice, turn that off in Settings, or disable Steam's desktop layout for the controller.
 - **Store installs run with your permissions.** Items in the built-in list were chosen by hand; anything else shows a warning first. Downloads are checked against the checksum GitHub publishes, when there is one.
-- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam, GOG, Wikipedia and Wikidata, which see the names of your games. Settings can turn this off. Marquee asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub. RetroArch and its cores come from libretro's server. Playnite extensions you turn on go wherever their makers decided. There's no telemetry.
-- **Nintendo Switch.** Marquee can start a Switch emulator you already have. If you have more than one, it asks which to use. It doesn't install, link to, configure or recommend one, and doesn't touch keys or firmware. [Why](docs/EMULATORS.md#nintendo-switch).
+- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam, GOG, Wikipedia and Wikidata, which see the names of your games. Settings can turn this off. Universal asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub. RetroArch and its cores come from libretro's server. Playnite extensions you turn on go wherever their makers decided. There's no telemetry.
+- **Nintendo Switch.** Universal can start a Switch emulator you already have. If you have more than one, it asks which to use. It doesn't install, link to, configure or recommend one, and doesn't touch keys or firmware. [Why](docs/EMULATORS.md#nintendo-switch).
 
 ### Not tested yet
 
@@ -74,19 +74,19 @@ Needs the .NET 10 SDK and Node 22 or later.
 
 ```powershell
 cd ui; npm ci; npm run build; cd ..
-dotnet run --project src/Marquee -c Release
-dotnet test tests/Marquee.Tests
+dotnet run --project src/Universal -c Release
+dotnet test tests/Universal.Tests
 ```
 
 If the build complains about missing files, move the checkout to a shorter path.
 
-- `src/Marquee`: the Windows side in C#. Window manager, controller input, library scanner, launching, store, browser.
-- `src/Marquee.Playnite`: the 32-bit helper that runs Playnite extensions and reads its library.
+- `src/Universal`: the Windows side in C#. Window manager, controller input, library scanner, launching, store, browser.
+- `src/Universal.Playnite`: the 32-bit helper that runs Playnite extensions and reads its library.
 - `ui`: the interface in TypeScript and Preact, shown in WebView2.
 - `ui/src/words.txt`: translations. [How to add one](docs/ADDONS.md#translations).
 - `data`: systems, emulators, known programs and the store catalog. To add a store item, edit `data/catalog.json` and run `python tools/check_catalog.py`.
 
-`Marquee.exe --scan-report report.json` writes what the scanner found, which helps in bug reports. Look it over before sharing: it contains file paths.
+`Universal.exe --scan-report report.json` writes what the scanner found, which helps in bug reports. Look it over before sharing: it contains file paths.
 
 ## License
 

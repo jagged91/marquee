@@ -57,7 +57,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 const strip = (s: string) => s.replace(/^(the|a|an) /i, "");
 export const byName = (a: Entry, b: Entry) => collator.compare(strip(a.sort ?? a.name), strip(b.sort ?? b.name));
 export const letter = (e: Entry) => { const c = strip(e.sort ?? e.name).normalize("NFD")[0]?.toUpperCase() ?? "#"; return c >= "A" && c <= "Z" ? c : "#"; };
-export const art = (p?: string) => (p ? "https://art.marquee/" + p : undefined);
+export const art = (p?: string) => (p ? "https://art.universal/" + p : undefined);
 
 let toastId = 0;
 export function toast(text: string, bad = false) {
@@ -75,7 +75,7 @@ export const quick = signal<{ hwnd?: string; id?: string; title?: string; from: 
 export const leaveQuick = () => { const q = quick.value; quick.value = null; if (q?.from && windows.value.some((w) => w.hwnd === q.hwnd)) call("win.show", { hwnd: q.hwnd }).catch(fail); };
 /** Settings elsewhere that fight over the home button. Null while the player isn't being asked. */
 export const clashes = signal<Clash[] | null>(null);
-/** More than one copy of an emulator Marquee doesn't choose between. */
+/** More than one copy of an emulator Universal doesn't choose between. */
 export const chooseEmulator = signal<{ entry: Entry; system: string } | null>(null);
 export const working = signal("");
 /** Asks before sending someone to a store, and asks which way when a game has several. */
@@ -137,7 +137,7 @@ export async function boot() {
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
   on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });
   on("working", (t: string) => { working.value = t; }); on("quick", (d) => { asleep.value = false; if (!settings.value.welcomeDone) return; if (quick.value) { sfx.back(); leaveQuick(); return; } sfx.select(); quick.value = d; });
-  // Windows can hand Marquee the screen without anyone pressing home, for example when an app closes.
+  // Windows can hand Universal the screen without anyone pressing home, for example when an app closes.
   on("front", (yes: boolean) => { asleep.value = !yes; if (yes && !starting.value) music.play(); else if (!yes) music.pause(); });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
   on("home", () => { asleep.value = false; music.play(); starting.value = null; quick.value = null; });

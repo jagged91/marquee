@@ -77,8 +77,8 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .card.window { width: 19rem; } .card.window .art { aspect-ratio: 16/9; overflow: hidden; } .live { position: absolute; left: .7rem; bottom: .7rem; font-style: normal; font-size: 1rem; font-weight: 600; background: var(--lamp); color: var(--on-lamp); padding: .1rem .6rem; border-radius: .4rem; }
 
 /* rows and grids */
-.marquee { height: 21rem; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 2.2rem; animation: enter .28s var(--out); }
-.marquee h1 { font-size: 6.2rem; line-height: .92; max-width: 16em; text-shadow: 0 .1rem 2rem color-mix(in srgb, var(--ink) 67%, transparent); margin: .5rem 0 .8rem; } .marquee h1[data-long] { font-size: 4.2rem; } .marquee .meta { color: var(--dim); font-size: 1.35rem; }
+.billing { height: 21rem; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 2.2rem; animation: enter .28s var(--out); }
+.billing h1 { font-size: 6.2rem; line-height: .92; max-width: 16em; text-shadow: 0 .1rem 2rem color-mix(in srgb, var(--ink) 67%, transparent); margin: .5rem 0 .8rem; } .billing h1[data-long] { font-size: 4.2rem; } .billing .meta { color: var(--dim); font-size: 1.35rem; }
 .row { margin: 0 calc(var(--edge) * -1) 1.2rem; } .row h2 { padding: 0 var(--edge); } .row h2 small { font: 500 1.1rem var(--body); color: var(--dim); margin-left: 1rem; }
 .track { display: flex; gap: 1.5rem; padding: 1.2rem var(--edge) 1.4rem; overflow-x: scroll; overflow-y: hidden; } .track .end { flex: 0 0 .1rem; }
 .title { display: flex; align-items: baseline; gap: 1.2rem; margin-bottom: 1.6rem; } .title span { color: var(--dim); font-size: 1.3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

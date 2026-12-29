@@ -35,13 +35,13 @@ function Starting({ e }: { e: Entry }) { return <div class="starting" data-layer
 
 function Welcome() {
   const go = (full: boolean) => { setSettings({ welcomeDone: true }); if (full) call("scan", { full: true }); };
-  return <div class="welcome" data-layer><h1>Marquee</h1><p>Every game on this PC, in one place, from the couch.</p><div class="keys"><span><Glyph b="a" />Play</span><span><Glyph b="x" />Options</span><span><Glyph b="y" />Search</span><span><b class="homebtn" />Quick menu, from anywhere</span></div><p class="small">When an app needs a mouse, a pointer appears. Left stick moves it, <Glyph b="a" /> clicks, <Glyph b="y" /> opens a keyboard.</p><div><button class="big" data-f data-auto onClick={() => go(true)}>Find my games</button><button class="big ghost" data-f onClick={() => go(false)}>Look around first</button></div></div>;
+  return <div class="welcome" data-layer><h1>Universal</h1><p>Every game on this PC, in one place, from the couch.</p><div class="keys"><span><Glyph b="a" />Play</span><span><Glyph b="x" />Options</span><span><Glyph b="y" />Search</span><span><b class="homebtn" />Quick menu, from anywhere</span></div><p class="small">When an app needs a mouse, a pointer appears. Left stick moves it, <Glyph b="a" /> clicks, <Glyph b="y" /> opens a keyboard.</p><div><button class="big" data-f data-auto onClick={() => go(true)}>Find my games</button><button class="big ghost" data-f onClick={() => go(false)}>Look around first</button></div></div>;
 }
 
 /** One broken screen shouldn't take the rest with it. */
 class Safe extends Component<{ children: ComponentChildren }, { bad: boolean }> {
   state = { bad: false }; componentDidCatch(e: unknown) { report(e); this.setState({ bad: true }); }
-  render() { return this.state.bad ? <Empty title="This page didn't load" body="The rest of Marquee still works. A report from Settings, under This PC, helps to fix it."><button class="big" data-f data-auto onClick={() => this.setState({ bad: false })}>Try again</button></Empty> : this.props.children; }
+  render() { return this.state.bad ? <Empty title="This page didn't load" body="The rest of Universal still works. A report from Settings, under This PC, helps to fix it."><button class="big" data-f data-auto onClick={() => this.setState({ bad: false })}>Try again</button></Empty> : this.props.children; }
 }
 function App() {
   const [search, setSearch] = useState(false); const main = useRef<HTMLElement>(null); const sc = screen.value; const key = sc.name === "system" ? "system:" + sc.id : sc.name;
@@ -66,6 +66,6 @@ function App() {
     <StoreDetail />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
-function Root() { return ready.value ? <App /> : <div class="splash"><h1>Marquee</h1><Bulbs /></div>; }
+function Root() { return ready.value ? <App /> : <div class="splash"><h1>Universal</h1><Bulbs /></div>; }
 render(<Root />, document.getElementById("app")!);
-boot().catch((e) => { document.body.innerHTML = ""; const p = document.createElement("p"); p.className = "splash"; p.textContent = "Marquee couldn't load its library. " + e.message; document.body.append(p); });
+boot().catch((e) => { document.body.innerHTML = ""; const p = document.createElement("p"); p.className = "splash"; p.textContent = "Universal couldn't load its library. " + e.message; document.body.append(p); });

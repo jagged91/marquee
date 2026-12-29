@@ -2,18 +2,18 @@
 
 An add-on can change the look, add games, look up details, react to games starting and stopping, or add entries to a game's Options. You can write one in anything that runs from a command line.
 
-**Add-ons run with your permissions.** Marquee doesn't check them. Only install ones you trust.
+**Add-ons run with your permissions.** Universal doesn't check them. Only install ones you trust.
 
 ## Install one
 
-Settings, Add-ons, Find add-ons lists GitHub projects with the topic `marquee-addon`. You can also type a project's address. A new add-on stays off until you turn it on. If one causes trouble, choose Restart without add-ons under Backups and updates, or start Marquee with `--safe`.
+Settings, Add-ons, Find add-ons lists GitHub projects with the topic `universal-addon`. You can also type a project's address. A new add-on stays off until you turn it on. If one causes trouble, choose Restart without add-ons under Backups and updates, or start Universal with `--safe`.
 
 ## Playnite extensions
 
 Many extensions made for [Playnite](https://playnite.link) run here too: ones that add games, look up details, react to games or add menu entries. Settings, Add-ons shows the ones in your Playnite, all off. Find add-ons, Made for Playnite lists the rest from Playnite's own add-on database.
 
-- Turning one on starts it with a **copy** of its Playnite settings, sign-ins included. Marquee never writes to Playnite's folder.
-- They run in a separate 32-bit helper program, because that's what they're built for. If one crashes, Marquee keeps going.
+- Turning one on starts it with a **copy** of its Playnite settings, sign-ins included. Universal never writes to Playnite's folder.
+- They run in a separate 32-bit helper program, because that's what they're built for. If one crashes, Universal keeps going.
 - Their settings windows are desktop windows. The pointer and the on-screen keyboard work in them.
 
 What was tried, without anyone's account:
@@ -37,7 +37,7 @@ These can't work: Playnite themes, and extensions that rework Playnite's own scr
 
 ## Make one
 
-Make a folder in `%LOCALAPPDATA%\Marquee\addons` with an `addon.json`:
+Make a folder in `%LOCALAPPDATA%\Universal\addons` with an `addon.json`:
 
 ```json
 {
@@ -55,11 +55,11 @@ Make a folder in `%LOCALAPPDATA%\Marquee\addons` with an `addon.json`:
 
 Leave out what you don't need. A command is a file in the add-on's folder with optional arguments, or a command line. `{dir}` becomes the add-on's folder. Scripts, batch files and programs all work. Text is UTF-8 both ways.
 
-To share it, put it on GitHub with the topic `marquee-addon`.
+To share it, put it on GitHub with the topic `universal-addon`.
 
 ### theme
 
-A style sheet loaded after Marquee's own. Most looks only need the variables:
+A style sheet loaded after Universal's own. Most looks only need the variables:
 
 ```css
 :root {
@@ -102,21 +102,21 @@ Print nothing if you don't know the game.
 
 ### events and actions
 
-Events: `appStarted`, `appStopped`, `libraryUpdated`, `gameStarting`, `gameStarted`, `gameStopped`. Marquee doesn't wait for them. An action's `for` is `game` (in a game's Options) or `app` (in Settings, Add-ons).
+Events: `appStarted`, `appStopped`, `libraryUpdated`, `gameStarting`, `gameStarted`, `gameStopped`. Universal doesn't wait for them. An action's `for` is `game` (in a game's Options) or `app` (in Settings, Add-ons).
 
-These environment variables describe the game. Scripts you attach to games in Marquee get the same ones, and PowerShell lines there also get `$Game`.
+These environment variables describe the game. Scripts you attach to games in Universal get the same ones, and PowerShell lines there also get `$Game`.
 
 | Variable | |
 | --- | --- |
-| `MARQUEE_EVENT` | What happened |
-| `MARQUEE_GAME_ID`, `MARQUEE_GAME_NAME` | |
-| `MARQUEE_GAME_SOURCE` | `steam`, `epic`, … |
-| `MARQUEE_GAME_SYSTEM` | For console games |
-| `MARQUEE_GAME_DIR`, `MARQUEE_GAME_ROM` | |
-| `MARQUEE_EMULATOR` | |
-| `MARQUEE_SECONDS` | Length of the session, once it's over |
-| `MARQUEE_DATA` | Marquee's data folder (add-ons only) |
+| `UNIVERSAL_EVENT` | What happened |
+| `UNIVERSAL_GAME_ID`, `UNIVERSAL_GAME_NAME` | |
+| `UNIVERSAL_GAME_SOURCE` | `steam`, `epic`, … |
+| `UNIVERSAL_GAME_SYSTEM` | For console games |
+| `UNIVERSAL_GAME_DIR`, `UNIVERSAL_GAME_ROM` | |
+| `UNIVERSAL_EMULATOR` | |
+| `UNIVERSAL_SECONDS` | Length of the session, once it's over |
+| `UNIVERSAL_DATA` | Universal's data folder (add-ons only) |
 
 ## Translations
 
-These are part of Marquee, not add-ons. Every phrase is one row in [`ui/src/words.txt`](../ui/src/words.txt): English, Spanish, German, French, Portuguese, Italian, Polish, Russian, Chinese, separated by `|`. To add a language, add a column and its code in `ui/src/words.ts`. `node tools/words.mjs` in `ui` lists every phrase the interface uses. A phrase without a row stays in English. Corrections are very welcome: no native speaker has checked the current ones.
+These are part of Universal, not add-ons. Every phrase is one row in [`ui/src/words.txt`](../ui/src/words.txt): English, Spanish, German, French, Portuguese, Italian, Polish, Russian, Chinese, separated by `|`. To add a language, add a column and its code in `ui/src/words.ts`. `node tools/words.mjs` in `ui` lists every phrase the interface uses. A phrase without a row stays in English. Corrections are very welcome: no native speaker has checked the current ones.

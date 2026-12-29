@@ -16,7 +16,7 @@ host?.addEventListener("message", (e: MessageEvent<Msg>) => {
 });
 
 export function call<T = any>(m: string, p?: object): Promise<T> {
-  if (!host) return Promise.reject(new HostError("Marquee's native side isn't running."));
+  if (!host) return Promise.reject(new HostError("Universal's native side isn't running."));
   const id = next++;
   return new Promise<T>((ok, no) => { waiting.set(id, { ok, no }); host.postMessage({ id, m, p }); });
 }
