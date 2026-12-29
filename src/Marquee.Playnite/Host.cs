@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Markup;
 using Newtonsoft.Json.Linq;
 using Playnite.SDK;
+using Playnite.SDK.Controls;
 using Playnite.SDK.Data;
 using Playnite.SDK.Events;
 using Playnite.SDK.Models;
@@ -192,15 +193,32 @@ namespace Marquee.Playnite
         {
             var l = new List<Entry>();
             foreach (var p in x.Plugins)
-                if (g != null) { var games = new List<Game> { g }; foreach (var i in p.GetGameMenuItems(new GetGameMenuItemsArgs { Games = games }) ?? new GameMenuItem[0]) if (i?.Action != null && i.Description != "-") l.Add(new Entry { Title = Label(i.MenuSection, i.Description), Go = () => i.Action(new GameMenuItemActionArgs { Games = games, SourceItem = i }) }); }
+                if (g != null) { var games = new List<Game> { g };
+                    foreach (var i in p.GetGameMenuItems(new GetGameMenuItemsArgs { Games = games }) ?? new GameMenuItem[0]) if (i?.Action != null && i.Description != "-") l.Add(new Entry { Title = Label(i.MenuSection, i.Description), Go = () => i.Action(new GameMenuItemActionArgs { Games = games, SourceItem = i }) });
+                    if (Api.Panels.ContainsKey(p)) l.Add(new Entry { Title = x.Name, Go = () => Panel(x, p, g) });
+                    if (!g.IsInstalled && !(p is LibraryPlugin)) foreach (var i in (p.GetInstallActions(new GetInstallActionsArgs { Game = g }) ?? new InstallController[0]).Take(1)) { l.Add(new Entry { Title = Label(x.Name, i.Name ?? Texts.Get("LOCInstallGame")), Go = () => Install(x, g, true) }); i.Dispose(); }
+                }
                 else
                 {
                     foreach (var i in p.GetMainMenuItems(new GetMainMenuItemsArgs()) ?? new MainMenuItem[0]) if (i?.Action != null && i.Description != "-") l.Add(new Entry { Title = Label(i.MenuSection, i.Description), Go = () => i.Action(new MainMenuItemActionArgs { SourceItem = i }) });
                     foreach (var s in (p.GetSidebarItems() ?? new SidebarItem[0]).Where(s => s?.Title != null)) l.Add(new Entry { Title = s.Title, Go = () => { if (s.Type == SiderbarItemType.Button) s.Activated?.Invoke(); else if (s.Opened?.Invoke() is Control c) { var w = Looks.Window(s.Title); w.Content = c; w.Closed += (a, b) => s.Closed?.Invoke(); w.Show(); } } });
+                    foreach (var t in (p.GetTopPanelItems() ?? new TopPanelItem[0]).Where(t => t?.Title != null && t.Visible && t.Activated != null)) l.Add(new Entry { Title = t.Title, Go = t.Activated });
+                    foreach (var q in (p.Searches ?? new List<SearchSupport>()).Where(q => q?.Context != null)) l.Add(new Entry { Title = q.Name ?? x.Name, Go = () => SearchWindow.Open(q.Name ?? x.Name, q.Context, "") });
+                    foreach (var c in (p.GetSearchGlobalCommands() ?? new SearchItem[0]).Where(c => c?.PrimaryAction?.Action != null)) l.Add(new Entry { Title = c.Name, Go = c.PrimaryAction.Action });
                 }
             if (x.Script != null) l.AddRange(x.Script.Menu(g).Select(i => new Entry { Title = Label(i.Item1, i.Item2), Go = i.Item3 }));
             return l.Where(i => !string.IsNullOrWhiteSpace(i.Title)).GroupBy(i => i.Title).Select(i => i.First()).ToList();
         });
+        /// <summary>What an extension would draw on the game's page in Playnite, in a window of its own.</summary>
+        void Panel(Extension x, Plugin p, Game g)
+        {
+            var all = new StackPanel(); var none = new TextBlock { Text = "Loading…", FontSize = 17 }; none.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush"); all.Children.Add(none); var made = new List<Control>(); var w = Looks.Window(x.Name + " - " + g.Name);
+            foreach (var n in Api.Panels[p]) try { if (p.GetGameViewControl(new GetGameViewControlArgs { Name = n, Mode = ApplicationMode.Desktop }) is Control c) { c.Margin = new Thickness(0, 0, 0, 14); all.Children.Add(c); made.Add(c); } } catch (Exception e) { Program.Say("error", $"{x.Id} {n}: {e.GetBaseException().Message}"); }
+            foreach (var c in made.OfType<PluginUserControl>()) { try { c.GameContext = g; } catch (Exception e) { Program.Say("error", $"{x.Id}: {e.Message}"); } }
+            var tries = 0; var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(0.5) };
+            t.Tick += (s, e) => { var any = made.Any(c => c.ActualHeight > 2 && c.IsVisible); none.Visibility = any ? Visibility.Collapsed : Visibility.Visible; if (++tries > 24 && !any) none.Text = "It has nothing to show for this game."; if (tries > 120) t.Stop(); }; t.Start();
+            w.Closed += (s, e) => { t.Stop(); foreach (var c in made.OfType<PluginUserControl>()) try { c.GameContext = null; } catch { } }; Looks.Fill(w, all, Looks.Button(Texts.Get("LOCCloseLabel"), () => w.Close())); w.Show(); w.Activate();
+        }
         internal bool Settings(Extension x) => x.Plugins.Any(Settings);
         internal bool Settings(Plugin p)
         {

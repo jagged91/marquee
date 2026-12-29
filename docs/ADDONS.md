@@ -22,12 +22,16 @@ What was tried, without anyone's account:
 | --- | --- |
 | IGDB | Finds game details |
 | DuplicateHider | Settings, menus and hiding work |
-| Steam News and Players Viewer | The news page opens; its panel on a game's page can't be shown |
+| Steam News and Players Viewer | The news page opens, and a game's Options show its news and player count. Pictures in the news are missing |
+| Steam Search | Searches the Steam store |
 | Local Library, Nexus Mods checker, LaunchBox, SteamGridDB | Start and show their menus and settings. LaunchBox needs its download first, SteamGridDB a key |
-| HowLongToBeat | Settings and search window open, but the search found nothing |
-| Install Button, Steam Reviews Viewer, Steam Search | Start, but what they add belongs to Playnite's own screens, so there's nothing to see |
+| HowLongToBeat | Settings, search window and panel open, but the search found nothing |
+| Steam Reviews Viewer | Its panel opens, but Steam no longer answers at the address it asks (December 2026), so it finds no reviews |
+| Install Button | Starts, but it only adds a button to Playnite's own page, so there's nothing to see |
 
-These can't work: Playnite themes, extensions that change Playnite's own screens, and side panels made for its desktop mode. Some extensions are also broken at their source; the IGN one no longer finds anything in Playnite either.
+What an extension draws on a game's page in Playnite opens from that game's Options here. Its searches and top bar buttons are in Settings, Add-ons.
+
+These can't work: Playnite themes, and extensions that rework Playnite's own screens. Some extensions are also broken at their source; the IGN one no longer finds anything in Playnite either.
 
 ## Make one
 

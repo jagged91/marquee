@@ -36,7 +36,7 @@ namespace Marquee.Playnite
         }
         public GameAction ExpandGameVariables(Game g, GameAction a) { a = a.GetCopy(); a.Path = ExpandGameVariables(g, a.Path); a.Arguments = ExpandGameVariables(g, a.Arguments); a.WorkingDir = ExpandGameVariables(g, a.WorkingDir); return a; }
         public void StartGame(Guid id) => Program.Say("play", new { id = Marquee.Playnite.Database.ToId(id) }); public void StartGameAction(Guid id, GameAction a) => StartGame(id); public void InstallGame(Guid id) => Program.Say("show", new { id = Marquee.Playnite.Database.ToId(id) }); public void UninstallGame(Guid id) => InstallGame(id);
-        public void AddCustomElementSupport(Plugin p, AddCustomElementSupportArgs a) { } public void AddSettingsSupport(Plugin p, AddSettingsSupportArgs a) { } public void AddConvertersSupport(Plugin p, AddConvertersSupportArgs a) { } public List<GamepadController> GetConnectedControllers() => new List<GamepadController>(); public IReadOnlyList<IGamepad> GetConnectedControllers2() => new List<IGamepad>();
+        public readonly Dictionary<Plugin, List<string>> Panels = new Dictionary<Plugin, List<string>>(); public void AddCustomElementSupport(Plugin p, AddCustomElementSupportArgs a) { if (a?.ElementList != null) lock (Panels) Panels[p] = a.ElementList.Distinct().ToList(); } public void AddSettingsSupport(Plugin p, AddSettingsSupportArgs a) { } public void AddConvertersSupport(Plugin p, AddConvertersSupportArgs a) { } public List<GamepadController> GetConnectedControllers() => new List<GamepadController>(); public IReadOnlyList<IGamepad> GetConnectedControllers2() => new List<IGamepad>();
         // paths and information
         public bool IsPortable => false; public string ApplicationPath => AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'); public string ConfigurationPath => data; public string ExtensionsDataPath => Path.Combine(data, "ExtensionsData");
         public Version ApplicationVersion => new Version(10, 40); public ApplicationMode Mode => ApplicationMode.Desktop; public bool InOfflineMode => false; public bool IsDebugBuild => false; public bool ThrowAllErrors => false;
@@ -56,7 +56,7 @@ namespace Marquee.Playnite
         IList<EmulatedPlatform> platforms; public IList<EmulatedPlatform> Platforms => platforms ?? (platforms = LoadPlatforms()); public IList<EmulatedRegion> Regions { get; } = new List<EmulatedRegion>(); public IList<EmulatorDefinition> Emulators { get; } = new List<EmulatorDefinition>();
         static IList<EmulatedPlatform> LoadPlatforms() { try { var f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Playnite", "Emulation", "Platforms.yaml"); if (File.Exists(f)) return new Serializer().FromYamlFile<List<EmulatedPlatform>>(f); } catch (Exception e) { Program.Say("error", "platforms: " + e.Message); } return new List<EmulatedPlatform>(); }
         // main window
-        public bool OpenPluginSettings(Guid id) => Program.OnUi(() => host.Plugins.FirstOrDefault(p => p.Id == id) is Plugin p && host.Settings(p)); public void SwitchToLibraryView() { } public void SelectGame(Guid id) => Program.Say("show", new { id = Marquee.Playnite.Database.ToId(id) }); public void SelectGames(IEnumerable<Guid> ids) { } public void ApplyFilterPreset(Guid id) { } public void ApplyFilterPreset(FilterPreset p) { } public Guid GetActiveFilterPreset() => Guid.Empty; public FilterPresetSettings GetCurrentFilterSettings() => new FilterPresetSettings(); public void OpenSearch(string s) { } public void OpenSearch(SearchContext c, string s) { }
+        public bool OpenPluginSettings(Guid id) => Program.OnUi(() => host.Plugins.FirstOrDefault(p => p.Id == id) is Plugin p && host.Settings(p)); public void SwitchToLibraryView() { } public void SelectGame(Guid id) => Program.Say("show", new { id = Marquee.Playnite.Database.ToId(id) }); public void SelectGames(IEnumerable<Guid> ids) { } public void ApplyFilterPreset(Guid id) { } public void ApplyFilterPreset(FilterPreset p) { } public Guid GetActiveFilterPreset() => Guid.Empty; public FilterPresetSettings GetCurrentFilterSettings() => new FilterPresetSettings(); public void OpenSearch(string s) { } public void OpenSearch(SearchContext c, string s) => Program.OnUi(() => SearchWindow.Open(null, c, s));
         public bool? OpenEditDialog(Guid id) => false; public bool? OpenEditDialog(List<Guid> ids) => false; public List<FilterPreset> GetSortedFilterPresets() => new List<FilterPreset>(); public List<FilterPreset> GetSortedFilterFullscreenPresets() => new List<FilterPreset>(); public void ToggleFullscreenView() { }
         public DesktopView ActiveDesktopView { get; set; } public FullscreenView ActiveFullscreenView => default; public SortOrder SortOrder => SortOrder.Name; public SortOrderDirection SortOrderDirection { get; set; } public GroupableField Grouping { get; set; } public Dispatcher UIDispatcher => Program.Ui; public IEnumerable<Game> Selected = new Game[0]; public IEnumerable<Game> SelectedGames => Selected; public List<Game> FilteredGames => host.Db.Games.ToList();
     }
@@ -77,7 +77,7 @@ namespace Marquee.Playnite
         public static string Dir => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Look");
         public static void Add()
         {
-            var r = Application.Current.Resources; r["CustomResizeMode"] = ResizeMode.CanResize; r["FontIcoFont"] = new FontFamily(new Uri(Dir + Path.DirectorySeparatorChar), "./#IcoFont"); r["BooleanToVisibilityConverter"] = new BooleanToVisibilityConverter();
+            var r = Application.Current.Resources; r["CustomResizeMode"] = ResizeMode.CanResize; r["FontIcoFont"] = new FontFamily(new Uri(Dir + Path.DirectorySeparatorChar), "./#IcoFont"); foreach (var c in Converter.All()) r[c.Key] = c.Value;
             // Playnite's default look, because extensions are drawn to match it. Files lean on each other, so whatever fails gets another go once the rest is in.
             var look = Dir; var left = new[] { "Constants.xaml", "Common.xaml" }.Select(f => Path.Combine(look, f)).Concat(Directory.GetFiles(Path.Combine(look, "DefaultControls"))).Concat(Directory.GetFiles(Path.Combine(look, "DerivedStyles"))).ToList();
             for (var round = 0; left.Count > 0; round++)
@@ -95,6 +95,31 @@ namespace Marquee.Playnite
         public static void Fill(Window w, UIElement body, params Button[] buttons)
         {
             var d = new DockPanel { Margin = new Thickness(28), LayoutTransform = new ScaleTransform(1.35, 1.35) }; var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) }; foreach (var b in buttons) row.Children.Add(b); DockPanel.SetDock(row, Dock.Bottom); d.Children.Add(row); d.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); w.Content = d;
+        }
+    }
+
+    /// <summary>An extension's search, which Playnite would put in its own search box.</summary>
+    static class SearchWindow
+    {
+        public static void Open(string title, SearchContext context, string start)
+        {
+            var w = Looks.Window(title ?? context.Label ?? context.Description); var box = new TextBox { Text = start ?? "", FontSize = 18, Padding = new Thickness(8) }; var found = new StackPanel(); var p = new StackPanel(); var hint = new TextBlock { FontSize = 14, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "TextBrushDarker"); p.Children.Add(hint); p.Children.Add(box); p.Children.Add(found); var c = context; CancellationTokenSource now = null;
+            void Switch(SearchContext to) { c = to; box.Text = ""; Look(); }
+            void Do(SearchItemAction a) { if (a is ContextSwitchSearchItemAction s) { Switch(s.Context); return; } if (a.CloseSearch) w.Close(); try { a.Action?.Invoke(); } catch (Exception e) { Program.Say("error", "" + e); } }
+            async void Look()
+            {
+                now?.Cancel(); var mine = now = new CancellationTokenSource(); var at = c; var term = box.Text; hint.Text = at.Hint ?? at.Description ?? ""; hint.Visibility = hint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                try
+                {
+                    await Task.Delay(Math.Max(350, at.Delay), mine.Token);
+                    var l = await Task.Run(() => (at.GetSearchResults(new GetSearchResultsArgs().With("SearchTerm", term).With("CancelToken", mine.Token).With("SwitchContextAction", new Action<SearchContext>(x => Program.Ui.BeginInvoke(new Action(() => Switch(x)))))) ?? new SearchItem[0]).Take(60).ToList()); if (mine.IsCancellationRequested) return;
+                    found.Children.Clear();
+                    foreach (var i in l.Where(i => i?.PrimaryAction != null)) { var b = Looks.Button(i.Name + (string.IsNullOrEmpty(i.Description) ? "" : "\n" + i.Description), () => Do(i.PrimaryAction)); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0); found.Children.Add(b); }
+                }
+                catch (OperationCanceledException) { } catch (Exception e) { Program.Say("error", "search: " + e); }
+            }
+            box.TextChanged += (s, e) => Look(); w.Closed += (s, e) => now?.Cancel(); Looks.Fill(w, p, Looks.Button(Texts.Get("LOCCloseLabel"), () => w.Close())); w.Loaded += (s, e) => box.Focus(); w.Show(); w.Activate(); Look();
         }
     }
 
