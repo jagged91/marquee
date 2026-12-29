@@ -3,12 +3,13 @@ import "@fontsource-variable/instrument-sans/wght.css";
 import { Component, render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, on, report } from "./bridge";
-import { Bulbs, Clock, Cover, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
+import { Clock, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
 import { focusFirst } from "./nav";
 import { Mark } from "./icons";
 import { Intro, intro } from "./intro";
+import { Starting } from "./start";
 import { music, sfx } from "./sfx";
-import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, type Entry, type Screen } from "./state";
+import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, type Screen } from "./state";
 import { Apps, focusedEntry, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
 import { NoEmulator, Store, StoreDetail, stageText } from "./screens/store";
 import { RecompDetail, Recomps, RecompSetup, recompStage } from "./screens/recomps";
@@ -34,7 +35,6 @@ function Backdrop() {
   useEffect(() => { const t = setTimeout(() => { if (!src) { set((l) => [...l.slice(-1), { k: ++k.current }]); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src }]); i.src = src; }, 220); return () => clearTimeout(t); }, [src]);
   return <div class={`backdrop ${soft ? "soft" : ""}`} aria-hidden="true">{layers.map((l) => <div key={l.k} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}</div>;
 }
-function Starting({ e }: { e: Entry }) { return <div class="starting" data-layer><div class="card poster"><span class="art"><Cover e={e} /></span></div><h1 translate={false} data-f tabIndex={-1}>{e.name}</h1><Bulbs />{working.value && <p class="lead">{working.value}</p>}</div>; }
 
 const Wordmark = () => <h1 class="wordmark" aria-label="Universal"><Mark /><span translate={false}>niversal</span></h1>;
 function Welcome() {
@@ -67,7 +67,7 @@ function App() {
   }, []);
   const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "recomps" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
   return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "recomps" ? <Recomps /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
-    <StoreDetail /><RecompDetail /><RecompSetup />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
+    <StoreDetail /><RecompDetail /><RecompSetup />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting key={starting.value.id} e={starting.value} note={working.value} />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
 function Root() { return <>{ready.value ? <App /> : !opening.value && <div class="splash"><Wordmark /></div>}{opening.value && <Intro key="open" src={opening.value} onDone={() => { opening.value = null; if (!asleep.value) music.play(); setTimeout(() => focusFirst(), 0); }} />}{intro.value && <Intro key="try" src={intro.value} onDone={() => { intro.value = null; }} />}</>; }

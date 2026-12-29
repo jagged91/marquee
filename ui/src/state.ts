@@ -18,7 +18,7 @@ export interface Pad { key: string; name: string; family: "xbox" | "playstation"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; launchVideoSkip: string[]; gridKey?: string | null; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; startShow: boolean; launchVideoSkip: string[]; gridKey?: string | null; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
   showUninstalled: boolean; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   theme: string; cardSize: number; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
 /** Null follows the setting for all games. */
@@ -82,6 +82,7 @@ export const clashes = signal<Clash[] | null>(null);
 /** More than one copy of an emulator Universal doesn't choose between. */
 export const chooseEmulator = signal<{ entry: Entry; system: string } | null>(null);
 export const working = signal("");
+let startSound = (_: Entry) => "pc"; export const setStartSound = (f: typeof startSound) => { startSound = f; };
 /** The recomp being looked at, and the one being set up. */
 export const recompAt = signal<string | null>(null);
 export const recompSetup = signal<{ id: string; game?: string; then?: Entry } | null>(null);
@@ -95,7 +96,9 @@ export async function launch(e: Entry, version = -1, slot?: number, way?: number
   if (e.only && e.ways?.length === 1) way ??= 0;
   if (e.ways?.length && way === undefined && (e.way === undefined || e.way === null) && slot === undefined && version < 0) { asking.value = { entry: e, about: "way" }; return; }
   working.value = "";
-  starting.value = e; sfx.launch(); call("rumble");
+  starting.value = e; const show = settings.value.startShow && !matchMedia("(prefers-reduced-motion: reduce)").matches; if (show) sfx.start(startSound(e)); else sfx.launch(); call("rumble");
+  // The game's window covers this as soon as it opens, so the machine gets a moment to take the game first.
+  if (show) { await new Promise((r) => setTimeout(r, 1150)); if (starting.value !== e) return; }
   try { await call("launch", { id: e.id, version, slot, way: way ?? null }); }
   catch (x) { starting.value = null; if (x instanceof HostError && x.setup) { recompSetup.value = { id: x.setup, game: e.tile, then: e }; } else if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
   setTimeout(() => { if (starting.value?.id === e.id) starting.value = null; }, 90_000);
@@ -146,6 +149,7 @@ export async function boot() {
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
   on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
   on("started", (d) => { music.pause(); if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });
+  on("rehearse", (d) => { starting.value = byId.value.get(d.id) ?? d.entry ?? null; });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
   on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });
   on("working", (t: string) => { working.value = t; }); on("quick", (d) => { asleep.value = false; if (!settings.value.welcomeDone) return; if (quick.value) { sfx.back(); leaveQuick(); return; } sfx.select(); quick.value = d; });
