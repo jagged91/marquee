@@ -179,6 +179,10 @@ internal sealed class Settings
     [JsonConverter(typeof(Sealed))] public string? GridKey { get; set; }
     /// <summary>Shows friends on Discord what is being played, and the player's own Discord application if they use one.</summary>
     public bool DiscordStatus { get; set; } public string? DiscordApp { get; set; }
+    /// <summary>Lets Moonlight on another device play from here while Universal is open.</summary>
+    public bool RemotePlay { get; set; } public string RemoteName { get; set; } = "Universal"; public bool RemoteGames { get; set; } = true;
+    /// <summary>Turns this PC's own screens off while a device has a screen of its own.</summary>
+    public bool RemoteAlone { get; set; } = true;
     /// <summary>The room takes on the color of the game or console being looked at.</summary>
     public bool GameColors { get; set; } = true;
     public string Theme { get; set; } = "midnight";

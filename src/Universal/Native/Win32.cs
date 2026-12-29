@@ -111,6 +111,7 @@ internal static partial class Win32
     {
         RECT? hit = null; EnumDisplayMonitors(0, 0, (m, _, _, _) => { var i = new MONITORINFOEX { Size = Marshal.SizeOf<MONITORINFOEX>() }; if (GetMonitorInfoEx(m, ref i) && i.Name == name) hit = i.Monitor; return true; }, 0); return hit;
     }
+    public static RECT MainMonitor() { var mi = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() }; GetMonitorInfo(MonitorFromPoint(default, 1), ref mi); return mi.Monitor; }
     public static RECT MonitorRect(nint hwnd)
     {
         var mi = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };

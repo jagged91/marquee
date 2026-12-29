@@ -29,10 +29,11 @@ internal sealed class ShellWindow : Window
     }
     /// <summary>For one-time use when the player asks to import their account. Never stored.</summary>
     public async Task<string> Cookies(string url) => string.Join("; ", (await Dispatcher.InvokeAsync(() => view.CoreWebView2.CookieManager.GetCookiesAsync(url)).Task.Unwrap()).Select(c => c.Name + "=" + c.Value));
-    public Func<string?> Screen = () => null;
+    public Func<string?> Screen = () => null; public Func<bool> Streaming = () => false;
     public void Cover()
     {
-        var m = Win32.MonitorRect(Handle); if (Screen() is { Length: > 0 } want && Win32.MonitorNamed(want) is { } r) m = r; Win32.SetWindowPos(Handle, 0, m.L, m.T, m.W, m.H, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+        // While a device is watching, the main screen is the one it sees.
+        var m = Streaming() ? Win32.MainMonitor() : Win32.MonitorRect(Handle); if (Screen() is { Length: > 0 } want && Win32.MonitorNamed(want) is { } r) m = r; Win32.SetWindowPos(Handle, 0, m.L, m.T, m.W, m.H, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
     }
     /// <summary>The player's music folder, readable by our page only.</summary>
     public void Music(string? dir) { if (view.CoreWebView2 is not { } c) return; if (dir != null && Directory.Exists(dir)) c.SetVirtualHostNameToFolderMapping("music.universal", dir, CoreWebView2HostResourceAccessKind.DenyCors); else c.ClearVirtualHostNameToFolderMapping("music.universal"); }

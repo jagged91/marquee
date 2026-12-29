@@ -10,7 +10,7 @@ import { Intro, intro } from "./intro";
 import { Starting } from "./start";
 import { useTint } from "./themes";
 import { music, sfx } from "./sfx";
-import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, type Screen } from "./state";
+import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, remote, type Screen } from "./state";
 import { Apps, focusedEntry, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
 import { NoEmulator, Store, StoreDetail, stageText } from "./screens/store";
 import { RecompDetail, Recomps, RecompSetup, recompStage } from "./screens/recomps";
@@ -27,7 +27,7 @@ const TABS = [["home", "Home"], ["games", "Games"], ["systems", "Systems"], ["re
 function Bar({ go }: { go: (n: any) => void }) {
   const at = (screen.value.name === "system" ? "systems" : ["stats", "files"].includes(screen.value.name) ? "apps" : screen.value.name), p = pads.value[0], s = status.value, j = Object.values(jobs.value).find((x) => !x.error && x.stage !== "done");
   return <nav class="bar"><Glyph b="lb" />{TABS.map(([id, t]) => <button key={id} class={at === id ? "on" : ""} tabIndex={-1} onClick={() => go(id)}>{t}</button>)}<Glyph b="rb" />
-    <div class="status">{media.value?.plays && <span class="onair"><i class="fi">{"\uE8D6"}</i><b translate={false}>{media.value.title}</b></span>}{j ? <span class="busy">{j.name}: {j.repo.startsWith("recomp:") ? recompStage(j) : stageText(j)}</span> : scan.value.running && <span class="busy">{scan.value.stage === "disks" ? `Searching, ${(scan.value.folders ?? 0).toLocaleString()} folders` : "Sorting what was found"}</span>}{settings.value.showBattery && p && p.battery >= 0 && p.wireless && <span title={p.name}><i class="fi">{"\uE7FC"}</i>{p.battery}%</span>}<i class="fi">{s.network === "wifi" ? "\uE701" : s.network === "ethernet" ? "\uE839" : "\uF384"}</i>{settings.value.showBattery && s.battery !== undefined && s.battery !== null && <span>{s.battery}%</span>}{settings.value.showClock && <Clock />}</div></nav>;
+    <div class="status">{media.value?.plays && <span class="onair"><i class="fi">{"\uE8D6"}</i><b translate={false}>{media.value.title}</b></span>}{j ? <span class="busy">{j.name}: {j.repo.startsWith("recomp:") ? recompStage(j) : stageText(j)}</span> : scan.value.running && <span class="busy">{scan.value.stage === "disks" ? `Searching, ${(scan.value.folders ?? 0).toLocaleString()} folders` : "Sorting what was found"}</span>}{remote.value.connected && <span class="onair" title="Remote play"><i class="fi">{"\uEC15"}</i><b translate={false}>{remote.value.streaming?.name || "Moonlight"}</b></span>}{settings.value.showBattery && p && p.battery >= 0 && p.wireless && <span title={p.name}><i class="fi">{"\uE7FC"}</i>{p.battery}%</span>}<i class="fi">{s.network === "wifi" ? "\uE701" : s.network === "ethernet" ? "\uE839" : "\uF384"}</i>{settings.value.showBattery && s.battery !== undefined && s.battery !== null && <span>{s.battery}%</span>}{settings.value.showClock && <Clock />}</div></nav>;
 }
 
 /** Crossfades artwork behind everything. Waits a beat so flicking through a row doesn't strobe. */

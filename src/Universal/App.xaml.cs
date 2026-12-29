@@ -29,7 +29,7 @@ public partial class App : Application
         // Versions from before the new name use these too, so the two can't run on the same library at once.
         single = new Mutex(true, "Marquee.Instance." + Util.Hash(Paths.Data), out var first);
         var wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Marquee.Wake." + Util.Hash(Paths.Data));
-        if (!first) { if (command != null) System.IO.File.WriteAllText(mail, command); wake.Set(); Shutdown(); return; }
+        if (!first) { if (command != null) System.IO.File.AppendAllText(mail, command + "\n"); wake.Set(); Shutdown(); return; }
 
         DispatcherUnhandledException += (_, x) => { Log.Error("ui thread", x.Exception); x.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, x) => { Log.Error("task", x.Exception); x.SetObserved(); };
@@ -40,7 +40,7 @@ public partial class App : Application
             Upkeep.RestoreIfPlanned();
             host = new Host(int.TryParse(Arg("--test-port"), out var p) ? p : 0);
             await host.Start();
-            ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => { if (System.IO.File.Exists(mail)) { var c = System.IO.File.ReadAllText(mail); System.IO.File.Delete(mail); host.Do(c); } else host.GoHome(); }, null, -1, false);
+            ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => { if (System.IO.File.Exists(mail)) { var c = System.IO.File.ReadAllText(mail); System.IO.File.Delete(mail); foreach (var one in c.Split('\n', StringSplitOptions.RemoveEmptyEntries)) host.Do(one); } else host.GoHome(); }, null, -1, false);
             if (command != null) { await Task.Delay(1500); host.Do(command); }
         }
         catch (Exception x) { Log.Error("startup", x); MessageBox.Show("Universal couldn't start.\n\n" + x.Message, "Universal"); Shutdown(1); }

@@ -21,12 +21,12 @@ internal sealed partial class Host : IDisposable
     readonly Settings settings = Settings.Load(); readonly int testPort;
     readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Backends backends;
     readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly KeyboardOverlay keyboard = new();
-    BrowserWindow? browser; bool restored;
+    readonly RemotePlay remote; BrowserWindow? browser; bool restored;
 
     public Host(int port)
     {
         testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players }; art = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
-        addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Screen = () => settings.Screen;
+        addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps();
     }
@@ -39,7 +39,7 @@ internal sealed partial class Host : IDisposable
         await shell.Load(testPort);
 
         shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(async () => { await Task.Delay(2500); await addons.Playnite.Settle(); }); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
-        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => shell.Emit("job", j);
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && RemotePlay.Hosts.Contains(j.Repo)) _ = Task.Run(remote.Restart); };
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };
@@ -63,7 +63,7 @@ internal sealed partial class Host : IDisposable
         if (testPort > 0) _ = TestPort();
         // First run does the whole PC; after that, just the places games are known to live.
         _ = Task.Run(async () => { await Task.Delay(1200); if ((settings.WelcomeDone || settings.LastFullScan != null) && settings.ScanWhen != "never" && !(settings.ScanWhen == "daily" && settings.LastScan > DateTime.Now.AddDays(-1))) await Scan(false); else _ = meta.Fill(); });
-        _ = Expect(); _ = Daily();
+        _ = Expect(); _ = Daily(); _ = Task.Run(remote.Apply);
     }
 
     // ---------- moving around ----------
@@ -235,7 +235,7 @@ internal sealed partial class Host : IDisposable
         switch (m)
         {
             case "intro.list": return await Task.Run(LaunchVideos.All); case "intro.add": { var f = S("path"); return await Task.Run(() => LaunchVideos.Add(f)); } case "intro.remove": LaunchVideos.Remove(S("id")); return true;
-            case "boot": return new { media = media?.Now, intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
+            case "boot": return new { remote = remote.Brief, media = media?.Now, intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
             case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
             case "scan": _ = Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
@@ -293,6 +293,10 @@ internal sealed partial class Host : IDisposable
             case "settings.set": SetSettings(p); if (p.TryGetProperty("discordStatus", out _) || p.TryGetProperty("discordApp", out _)) ShowPlaying(); return settings;
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
+            case "remote": return await remote.Status();
+            case "remote.set": { var before = (settings.RemotePlay, settings.RemoteName, settings.RemoteGames, settings.RemoteAlone); SetSettings(p); if (F("retry") || before != (settings.RemotePlay, settings.RemoteName, settings.RemoteGames, settings.RemoteAlone)) await Task.Run(remote.Restart); return await remote.Status(); }
+            case "remote.pair": await remote.Pair(S("pin"), O("name")); return await remote.Status();
+            case "remote.forget": await remote.Forget(S("id")); return await remote.Status();
             case "browser": await OpenBrowser(O("url") ?? settings.BrowserHome); return true;
             case "store.catalog": return new { items = store.Catalog, installed = store.InstalledList, jobs = store.Jobs };
             case "store.best": return store.Best(S("system"));
@@ -349,5 +353,5 @@ internal sealed partial class Host : IDisposable
         }
     }
 
-    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); addons.Playnite.Dispose(); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
+    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); addons.Playnite.Dispose(); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); remote.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
 }

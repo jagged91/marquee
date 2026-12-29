@@ -42,13 +42,22 @@ internal sealed partial class Host
     /// <summary>From a shortcut, a link or the command line: "start 0123456789abcdef" or "show 0123456789abcdef".</summary>
     public static string? ParseCommand(string[] args)
     {
+        if (RemotePlay.Command(args, Environment.GetEnvironmentVariable) is { } stream) return stream;
         var i = Array.IndexOf(args, "--start"); if (i >= 0 && i + 1 < args.Length && Regex.IsMatch(args[i + 1], "^[0-9a-f]{16}$")) return "start " + args[i + 1];
         return args.Select(a => Regex.Match(a, "^(?:universal|marquee)://(start|show)/([0-9a-f]{16})/?$", RegexOptions.IgnoreCase)).FirstOrDefault(m => m.Success) is { } m ? $"{m.Groups[1].Value.ToLowerInvariant()} {m.Groups[2].Value}" : null;
     }
     public void Do(string command)
     {
+        if (RemotePlay.Read(command) is { } r) { Stream(r.On, r.Who); return; }
         var t = command.Split(' '); if (t.Length != 2 || lib.Get(t[1]) is not { } e) { GoHome(); return; }
         GoHome(); shell.Emit(t[0] == "start" ? "start" : "show", new { id = e.Id });
+    }
+
+    /// <summary>A device picked Universal, or one game, in Moonlight. By now the screen already has that device's size.</summary>
+    void Stream(bool on, RemotePlay.Device who)
+    {
+        if (on) { remote.Began(who); Ui(shell.Cover); GoHome(); if (who.Game is { } id && lib.Get(id) is { } e && Running(id) is null) shell.Emit("start", new { id = e.Id }); else if (who.Game is { } back && Running(back) is { } r) Back(r.Hwnd); return; }
+        var was = remote.Finished(); if (was?.Game is { } g && Running(g) is { } open) { shell.Emit("leaving"); wm.Close(open.Hwnd); } Ui(shell.Cover);
     }
 
     static object Facts(Meta m) => new { m.Genres, m.Tags, m.Features, m.Developers, m.Publishers, m.Series, m.Regions, m.Age, m.Released, m.Critic, m.Community };

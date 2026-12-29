@@ -10,10 +10,11 @@ import { LANGUAGES, say } from "../words";
 import { ManyOf, ScriptEdit, Scripts } from "./game";
 import { Title } from "./library";
 import { lookForClashes } from "./clashes";
+import { RemotePlay } from "./remote";
 
 const win = (p: string) => { asleep.value = true; call("winsettings", { page: p }).catch(fail); };
-const CATS = [["library", "Library"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["addons", "Add-ons"], ["upkeep", "Backups and updates"], ["pc", "This PC"]] as const;
-const PANES: Record<Cat, () => any> = { library: Library, look: Look, pads: Pads, games: Starting, emulators: Emulators, addons: AddOns, upkeep: Upkeep, pc: ThisPc };
+const CATS = [["library", "Library"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["remote", "Remote play"], ["addons", "Add-ons"], ["upkeep", "Backups and updates"], ["pc", "This PC"]] as const;
+const PANES: Record<Cat, () => any> = { library: Library, look: Look, pads: Pads, games: Starting, emulators: Emulators, remote: RemotePlay, addons: AddOns, upkeep: Upkeep, pc: ThisPc };
 
 export function Settings() {
   const at = settingsAt.value, Pane = PANES[at], inPane = () => !!document.activeElement?.closest(".pane");

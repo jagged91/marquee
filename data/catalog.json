@@ -40,6 +40,8 @@
  {"id":"gzdoom","repo":"UZDoom/UZDoom","name":"UZDoom","kind":"game","about":"The modern way to play Doom and thousands of mods.","asset":"windows.*\\.zip$","exe":"^uzdoom\\.exe$","needs":"A Doom WAD, or the free Freedoom"},
  {"id":"ironwail","repo":"andrei-drexler/ironwail","name":"Ironwail","kind":"game","about":"Quake with very high performance.","asset":"win64\\.zip$","exe":"^ironwail\\.exe$","needs":"Quake's pak files"},
 
+ {"id":"vibepollo","repo":"Nonary/Vibepollo","name":"Vibepollo","kind":"host","about":"Streams this PC to Moonlight, on a screen made for each device.","asset":"^VibepolloSetup.*\\.exe$"},
+ {"id":"sunshine","repo":"LizardByte/Sunshine","name":"Sunshine","kind":"host","about":"Streams this PC to Moonlight.","asset":"^Sunshine-Windows-AMD64-installer\\.(exe|msi)$"},
  {"id":"moonlight","repo":"moonlight-stream/moonlight-qt","name":"Moonlight","kind":"app","about":"Stream games from another PC.","asset":"MoonlightPortable-x64.*\\.zip$","exe":"^Moonlight\\.exe$"},
  {"id":"chiaki","repo":"streetpea/chiaki-ng","name":"chiaki-ng","kind":"app","about":"PlayStation Remote Play, built for a controller.","asset":"win.*x64.*portable.*\\.zip$|windows.*x64.*\\.zip$","exe":"^chiaki\\.exe$"},
  {"id":"playnite","repo":"JosefNemec/Playnite","name":"Playnite","kind":"launcher","about":"A deep, extensible library manager.","asset":"\\.exe$|\\.zip$","exe":"^Playnite\\.DesktopApp\\.exe$"},
