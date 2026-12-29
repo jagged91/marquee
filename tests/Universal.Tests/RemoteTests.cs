@@ -25,6 +25,13 @@ public class RemoteTests
         Assert.Contains("origin_web_ui_allowed = pc", plain); Assert.Contains("upnp = disabled", plain);
     }
     [Theory] [InlineData("59.940", 60)] [InlineData("90.000", 90)] [InlineData("90", 90)] [InlineData("0", 0)] [InlineData("NaN", 0)] public void OddRatesAreRounded(string fps, int want) => Assert.Equal(want, RemotePlay.Read(RemotePlay.Command(["--stream", "on"], k => k == "SUNSHINE_CLIENT_FPS" ? fps : null)!)!.Value.Who.Fps);
+    [Theory] [InlineData("{\"perm\":50331648}", 50331648u)] [InlineData("{\"perm\":117448448}", null)] [InlineData("{\"perm\":119480064}", null)] [InlineData("{\"name\":\"x\"}", null)] public void OnlyDevicesThatCantPlayAreChanged(string device, uint? has) { using var d = JsonDocument.Parse(device); Assert.Equal(has, RemotePlay.Lacks(d.RootElement)); }
+    [Fact] public void OnlyAScreenThatArrivesSwitchedOffIsWoken()
+    {
+        var k = new HashSet<uint>(); Assert.Empty(ScreenWaker.Asleep([], k)); Assert.Equal([257u], ScreenWaker.Asleep([(257, false), (257, false)], k)); Assert.Empty(ScreenWaker.Asleep([(257, false)], k)); // once only
+        Assert.Empty(ScreenWaker.Asleep([(257, true)], k)); Assert.Empty(ScreenWaker.Asleep([(257, false)], k)); // on its way out
+        Assert.Empty(ScreenWaker.Asleep([], k)); Assert.Equal([257u], ScreenWaker.Asleep([(257, false)], k)); Assert.Empty(ScreenWaker.Asleep([(258, true), (258, false)], new HashSet<uint>())); // gone and back; already on
+    }
     [Fact] public void TheHostsNewestLogIsRead()
     {
         var d = Directory.CreateTempSubdirectory().FullName;

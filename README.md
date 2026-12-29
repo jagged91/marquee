@@ -74,7 +74,7 @@ The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog,
 
 ### Not tested yet
 
-- Remote play on a virtual screen. Vibepollo 2.18.9 and Sunshine both start Universal and its games from a small test client, and the device's size and refresh rate arrive correctly, but no virtual screen has been made and no video has been watched yet.
+- Remote play from a separate device. On one PC, the real Moonlight app found Universal by itself, paired, and streamed Universal and a game from a virtual 1280x800 screen at 90 Hz with Vibepollo 2.18.9 and SudoVDA. An actual Steam Deck, phone or TV, a controller through Moonlight, and HDR haven't been tried.
 - Physical controllers, including the Steam Controller, and pressing a real home button. Tests use virtual Xbox 360 and PS4 controllers.
 - Controller setup in a running game with DuckStation, xemu and RPCS3. Their settings files have been changed and restored correctly, but nobody has played with the result. RetroArch, PCSX2, Dolphin and Cemu have been started with it.
 - Controller setup together with Steam Input.

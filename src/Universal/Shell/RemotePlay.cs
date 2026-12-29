@@ -34,7 +34,7 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
     public event Action? Changed;
     public string State { get; private set; } = "off"; public string? Error { get; private set; }
     public Device? Streaming { get; private set; } public bool Connected { get; private set; }
-    Engine? engine; Process? host; HttpClient? http; Timer? watch; nint job; int port, falls; readonly SemaphoreSlim gate = new(1);
+    Engine? engine; Process? host; HttpClient? http; Timer? watch; nint job; int port, falls; readonly SemaphoreSlim gate = new(1); readonly ScreenWaker waker = new(() => LogIn(Root));
 
     // ---------- which host ----------
     public static readonly string[] Hosts = ["Nonary/Vibepollo", "LizardByte/Sunshine"];
@@ -89,14 +89,14 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
             Tie(host); var mine = host; mine.EnableRaisingEvents = true; mine.Exited += (_, _) => { if (host == mine) _ = Fell(); }; Log.Info($"remote play: {engine.Name} on port {port}, own screen {engine.Headless}");
             for (var i = 0; i < 40 && !mine.HasExited; i++) { await Task.Delay(500); try { await http.GetAsync("api/apps"); Set("ready"); break; } catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { } }
             if (State != "ready" && !mine.HasExited) Set("failed", "The streaming host started but doesn't answer.");
-            watch?.Dispose(); watch = new(_ => Look(), null, 2000, 2000);
+            watch?.Dispose(); watch = new(_ => Look(), null, 2000, 2000); if (engine.Headless) waker.Start();
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException) { Log.Error("remote play", e); Set("failed", e.Message); }
         finally { gate.Release(); }
     }
     public async Task Stop()
     {
-        await gate.WaitAsync(); try { var p = host; host = null; watch?.Dispose(); watch = null; Streaming = null; Connected = false; if (p != null) await Task.Run(() => End(p)); falls = 0; Set("off"); } finally { gate.Release(); }
+        await gate.WaitAsync(); try { var p = host; host = null; waker.Stop(); watch?.Dispose(); watch = null; Streaming = null; Connected = false; if (p != null) await Task.Run(() => End(p)); falls = 0; Set("off"); } finally { gate.Release(); }
     }
     /// <summary>It went away without being asked to.</summary>
     async Task Fell()
@@ -187,6 +187,15 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
     static bool Yes(JsonElement j) => j.TryGetProperty("status", out var s) && (s.ValueKind == JsonValueKind.True || s.ValueKind == JsonValueKind.String && s.GetString() == "true");
     static string Text(JsonElement j, string k) => j.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
     public async Task<List<object>> Devices() { var j = await Ask(HttpMethod.Get, "api/clients/list"); return j.TryGetProperty("named_certs", out var l) && l.ValueKind == JsonValueKind.Array ? [.. l.EnumerateArray().Select(x => (object)new { id = Text(x, "uuid"), name = Text(x, "name") })] : []; }
+    /// <summary>Vibepollo lets a new device look but not start or control anything. Playing needs both. Its clipboard, file and command rights stay off.</summary>
+    internal const uint Play = 0x7001F00;
+    async Task Allow()
+    {
+        var j = await Ask(HttpMethod.Get, "api/clients/list"); if (!j.TryGetProperty("named_certs", out var l) || l.ValueKind != JsonValueKind.Array) return;
+        foreach (var x in l.EnumerateArray()) if (Lacks(x) is { } has) await Ask(HttpMethod.Post, "api/clients/update", new { uuid = Text(x, "uuid"), name = Text(x, "name"), perm = has | Play });
+    }
+    /// <summary>What the device may do now, if that isn't enough to play. Sunshine has no such rights.</summary>
+    internal static uint? Lacks(JsonElement device) => device.TryGetProperty("perm", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetUInt32(out var has) && (has & Play) != Play ? has : null;
     public Task Forget(string id) => Ask(HttpMethod.Post, "api/clients/unpair", new { uuid = id });
     /// <summary>Newer Sunshine lists who is waiting. The others take the number for whoever asked last.</summary>
     async Task<(string Id, string Name)?> Waiting() { try { var j = await Ask(HttpMethod.Get, "api/pin"); return j.TryGetProperty("pairings", out var l) && l.ValueKind == JsonValueKind.Array && l.GetArrayLength() > 0 && l[l.GetArrayLength() - 1] is var x ? (Text(x, "id"), Text(x, "name")) : null; } catch (IOException) { return null; } }
@@ -196,7 +205,7 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
         var r = await Ask(HttpMethod.Post, "api/pin", w is { } x ? new { pairing_id = x.Id, pin, name } : new { pin, name });
         if (!Yes(r)) throw new IOException("No device is waiting. Choose this PC in Moonlight first.");
         // The host says yes to any number. Only the device can tell whether it was right, and then it turns up in the list.
-        for (var i = 0; i < 24; i++) { await Task.Delay(250); if ((await Devices()).Count > had) return; }
+        for (var i = 0; i < 24; i++) { await Task.Delay(250); if ((await Devices()).Count > had) { await Allow(); return; } }
         // Sunshine keeps a failed try around and trips over it at the next one, so it starts afresh.
         if (!Connected) await Restart(); throw new IOException("That didn't match. Try again in Moonlight and type the new PIN.");
     }
@@ -237,7 +246,7 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
     }
     public object Brief => new { state = State, streaming = Streaming, connected = Connected };
 
-    public void Dispose() { watch?.Dispose(); var p = host; host = null; if (p != null) End(p); http?.Dispose(); if (job != 0) CloseHandle(job); }
+    public void Dispose() { waker.Dispose(); watch?.Dispose(); var p = host; host = null; if (p != null) End(p); http?.Dispose(); if (job != 0) CloseHandle(job); }
 
     [DllImport("kernel32")] static extern bool AttachConsole(uint pid);
     [DllImport("kernel32")] static extern bool FreeConsole();
