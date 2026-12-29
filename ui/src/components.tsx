@@ -24,6 +24,8 @@ export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: 
 const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", battlenet: "Battle.net", xbox: "Xbox", github: "Store", recomp: "Recomp", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
 export const storeName = (s: string) => SOURCE[s] ?? s;
 export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? (e.origin && sysById.value.has(e.origin) ? `${sysById.value.get(e.origin)!.name}, rebuilt for PC` : "Rebuilt for PC") : SOURCE[e.source] ?? e.source);
+/** The name, as its own artwork when there is some. */
+export const GameName = ({ e }: { e: Entry }) => e.logo && settings.value.logos ? <h1 class="logo" aria-label={e.name}><img src={art(e.logo)} alt="" /></h1> : <h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1>;
 /** Where it comes from, with that platform's icon. */
 export const From = ({ e }: { e: Entry }) => { const id = e.kind === "rom" ? e.system : e.kind === "port" ? e.origin ?? "pc" : playable(e) ? "pc" : undefined; return <span class="from">{id && <PlatformIcon id={id} />}{sourceName(e)}</span>; };
 export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toFixed(1).replace(/\.0$/, "") : Math.round(m / 60).toLocaleString()} hours played`; }
@@ -38,8 +40,10 @@ export function tint(e: Entry) { const c = (e.system ?? e.origin) && sysById.val
 /** Box art, or a printed-looking stand-in when there isn't any. */
 export function Cover({ e }: { e: Entry }) {
   useEffect(() => want(e), [e.id]);
-  const [bad, setBad] = useState(false);
-  if (e.cover && !bad) return <img class={e.kind === "rom" ? "box" : ""} src={art(e.cover)} alt="" loading="lazy" onError={() => setBad(true)} />;
+  const [bad, setBad] = useState(false), [odd, setOdd] = useState(false);
+  // Boxes come in every shape. One that's close to the tile fills it; any other is shown whole, over a blurred copy of itself.
+  const fit = (i: HTMLImageElement) => { const r = i.naturalWidth / i.naturalHeight, at = i.clientWidth / i.clientHeight; if (r && at) setOdd(Math.abs(Math.log(r / at)) > 0.17); };
+  if (e.cover && !bad) return <>{odd && <span class="glow"><img src={art(e.cover)} alt="" /></span>}<img class={odd ? "box" : ""} src={art(e.cover)} alt="" loading="lazy" onLoad={(ev) => fit(ev.currentTarget)} onError={() => setBad(true)} /></>;
   return (
     <div class="stand-in" style={{ "--tint": tint(e) }}>
       {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : e.system || e.origin ? <PlatformIcon id={e.system ?? e.origin} /> : null}
@@ -68,15 +72,15 @@ export function Row({ title, children, note }: { title: string; children: Compon
 }
 
 /** Windowed grid: thousands of games, only the visible rows in the DOM. */
-export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { marked?: Set<string>; items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "tile"; onPlay?: (e: Entry) => void }) {
+export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { marked?: Set<string>; items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "wide" | "tile"; onPlay?: (e: Entry) => void }) {
   const box = useRef<HTMLDivElement>(null); const [m, setM] = useState({ cols: 6, w: 0, h: 0, top: 0, view: 0, gap: 0 }); const wantFocus = useRef(-1);
   const scroller = () => box.current?.closest<HTMLElement>("[data-scroll=y]");
   useLayoutEffect(() => {
     const el = box.current!, sc = scroller()!;
     const measure = () => {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "square" ? 12.5 : 11.5) * settings.value.cardSize, names = settings.value.showNames ? rem * 2.9 : rem * 0.6;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "wide" ? 15.5 : kind === "square" ? 12.5 : 11.5) * settings.value.cardSize, names = settings.value.showNames ? rem * 2.9 : rem * 0.6;
       const cols = Math.max(2, Math.floor((el.clientWidth + gap) / (ideal + gap))), w = (el.clientWidth - gap * (cols - 1)) / cols;
-      setM((o) => { const n = { cols, w, h: w * (kind === "poster" ? 1.5 : 1) + names + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
+      setM((o) => { const n = { cols, w, h: w * (kind === "poster" ? 1.5 : kind === "wide" ? 0.71 : 1) + names + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
     };
     measure(); sc.addEventListener("scroll", measure, { passive: true }); const ro = new ResizeObserver(measure); ro.observe(el);
     return () => { sc.removeEventListener("scroll", measure); ro.disconnect(); };

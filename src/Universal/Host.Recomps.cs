@@ -13,7 +13,7 @@ internal sealed partial class Host
     readonly RecompService recomps;
     void WireRecomps()
     {
-        launcher.Recomps = recomps; art.Recomp = recomps.Art; art.Console = recomps.ArtOf; recomps.Changed += j => shell.Emit("job", j); recomps.Pad = () => pads.Connected.FirstOrDefault() is { } p && p.Family == "playstation" ? "playstation" : "xbox";
+        launcher.Recomps = recomps; art.Recomp = recomps.Art; art.Console = recomps.ArtOf; art.OriginOf = e => e.Origin ?? recomps.OriginOf(e.Name, store.RepoOf(e.Id)); recomps.Changed += j => shell.Emit("job", j); recomps.Pad = () => pads.Connected.FirstOrDefault() is { } p && p.Family == "playstation" ? "playstation" : "xbox";
         recomps.Trouble = (e, why) => Say(e.CustomName ?? e.Name, why, 8);
     }
     async Task<object?> Recomp(string m, JsonElement p)

@@ -164,6 +164,9 @@ internal sealed partial class Host
                 return urls.Zip(small).Where(x => x.Second != null).Select(x => new { url = x.First, thumb = x.Second });
             }
             case "art.use": await art.Use(E().Id, S("what"), S("from")); return true;
+            case "art.count": { var (n, none) = await Task.Run(art.Count); return new { games = n, missing = none, key = settings.GridKey is { Length: > 0 } }; }
+            case "art.missing": await Task.Run(art.Missing); return true;
+            case "art.key": { var k = S("key").Trim(); if (k.Length > 0 && !await art.TryKey(k)) throw new IOException("SteamGridDB didn't accept that key."); settings.GridKey = k.Length > 0 ? k : null; settings.Save(); return true; }
             case "art.reset": art.Forget(E().Id); return true;
 
             case "stats":

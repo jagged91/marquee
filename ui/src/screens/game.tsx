@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
-import { ago, Bulbs, Cover, Field, From, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
+import { ago, Bulbs, Cover, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
 import { about, addons, art, asking, byId, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
 import { focusFirst } from "../nav";
 import { OtherLife } from "./recomps";
@@ -31,7 +31,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   return createPortal(<div class="gamepage" data-layer role="dialog" translate={false} aria-label={e.name}>
     {bg && settings.value.backgrounds && <div class={`behind ${e.kind === "rom" ? "soft" : ""}`} style={{ backgroundImage: `url(${art(bg)})` }} />}
     <div class="scroll" data-scroll="y">
-      <header data-block><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} />{!e.installed && ", not installed"}</p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1>
+      <header data-block><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} />{!e.installed && ", not installed"}</p><GameName e={e} />
         <p class="meta">{[f.released?.slice(0, 4), f.developers?.[0], f.genres?.slice(0, 2).join(", ")].filter(Boolean).join("  ·  ") || "\u00a0"}</p>
         <p class="meta scores">{f.critic !== undefined && <span><b>{f.critic}</b> critics</span>}{f.community !== undefined && <span><b>{f.community}%</b> of players like it</span>}<span>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || "Not played yet"}</span></p>
         <div class="does" data-row><button class="big" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { close(); launch(e); } }}>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="big ghost" data-f onClick={() => setEntry(e.id, { fav: !e.fav })}>{e.fav ? "♥ Favorite" : "♡ Favorite"}</button><button class="big ghost" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="big ghost" data-f onClick={() => onOptions(e)}>Options</button></div></div></header>
@@ -92,12 +92,12 @@ export function ManyOf({ title, value, known, undo, onSave, onClose }: { title: 
 }
 
 export function Artwork({ e, onClose }: { e: Entry; onClose: () => void }) {
-  const [what, setWhat] = useState<"cover" | "hero" | null>(null), [l, setL] = useState<{ url: string; thumb: string }[] | null>(null), [file, setFile] = useState(false);
+  const [what, setWhat] = useState<"cover" | "hero" | "logo" | null>(null), [l, setL] = useState<{ url: string; thumb: string }[] | null>(null), [file, setFile] = useState(false);
   useEffect(() => { if (what) { setL(null); call("art.options", { id: e.id, what }).then(setL).catch((x) => { fail(x); setL([]); }); } }, [what]);
   const use = (from: string) => { onClose(); call("art.use", { id: e.id, what, from }).then(() => toast("New picture saved")).catch(fail); };
   if (file) return <PickPath title="Choose a picture" ext={/\.(png|jpe?g|webp|bmp)$/i} onPick={use} onClose={() => setFile(false)} />;
-  if (!what) return <Sheet key="which" label="Artwork" side onClose={onClose}><h1>Artwork</h1><Item title="Cover" note="The picture in lists" onClick={() => setWhat("cover")} /><Item title="Background" note="Behind the game on Home and its page" onClick={() => setWhat("hero")} /><Item title="Find them again" note="Goes back to the ones Universal picks" onClick={() => { onClose(); call("art.reset", { id: e.id }).catch(fail); }} /></Sheet>;
-  return <Sheet key="grid" label="Choose artwork" onClose={() => setWhat(null)}><h1>{what === "cover" ? "Choose a cover" : "Choose a background"}</h1><Item title="Use a picture from this PC" onClick={() => setFile(true)} />{!l ? <Bulbs /> : l.length ? <div class={`choices ${what}`}>{l.map((x, i) => <button key={x.url} data-f data-auto={i === 0 ? "" : undefined} onClick={() => use(x.url)}><img src={art(x.thumb)} alt="" /></button>)}</div> : <p class="lead">Nothing else was found for this name.</p>}</Sheet>;
+  if (!what) return <Sheet key="which" label="Artwork" side onClose={onClose}><h1>Artwork</h1><Item title="Cover" note="The picture in lists" onClick={() => setWhat("cover")} /><Item title="Background" note="Behind the game on Home and its page" onClick={() => setWhat("hero")} /><Item title="Logo" note="The name as artwork" onClick={() => setWhat("logo")} /><Item title="Find them again" note="Goes back to the ones Universal picks" onClick={() => { onClose(); call("art.reset", { id: e.id }).catch(fail); }} /></Sheet>;
+  return <Sheet key="grid" label="Choose artwork" onClose={() => setWhat(null)}><h1>{what === "cover" ? "Choose a cover" : what === "logo" ? "Choose a logo" : "Choose a background"}</h1><Item title="Use a picture from this PC" onClick={() => setFile(true)} />{!l ? <Bulbs /> : l.length ? <div class={`choices ${what}`}>{l.map((x, i) => <button key={x.url} data-f data-auto={i === 0 ? "" : undefined} onClick={() => use(x.url)}><img src={art(x.thumb)} alt="" /></button>)}</div> : <p class="lead">Nothing else was found for this name.</p>}</Sheet>;
 }
 
 /** Commands to run around a game. Used for one game, one emulator, or all of them. */

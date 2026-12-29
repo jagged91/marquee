@@ -2,7 +2,7 @@ import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
-import { ago, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
+import { ago, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, GameName, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
 import { art, asleep, byId, byName, chooseEmulator, fail, hero, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { sfx } from "../sfx";
 import { arrange, busy, matches, run, type Filter } from "../filter";
@@ -59,7 +59,7 @@ export function Home() {
 function HeroTitle() {
   const e = hero.value;
   if (!e) return <header class="billing"><p>&nbsp;</p><h1 class="quiet">{new Date().getHours() < 5 ? "Still up?" : new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening"}</h1><p class="meta">&nbsp;</p></header>;
-  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
+  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><GameName e={e} /><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
 }
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
@@ -88,6 +88,8 @@ export function Systems() {
   const makers = [...new Set(list.map((s) => sysById.value.get(s.id)!.maker))].sort((a, b) => list.filter((s) => sysById.value.get(s.id)!.maker === b).length - list.filter((s) => sysById.value.get(s.id)!.maker === a).length);
   return <><Title text="Systems" note={`${list.reduce((n, s) => n + s.count, 0).toLocaleString()} games`} />{makers.map((m) => <section class="shelf" key={m} data-block><h2>{m}</h2><div class="tiles">{list.filter((s) => sysById.value.get(s.id)!.maker === m).sort((a, b) => sysById.value.get(a.id)!.year - sysById.value.get(b.id)!.year).map((s) => <SysTile key={s.id} {...s} />)}</div></section>)}</>;
 }
+/** The shape most of a system's boxes have. */
+const WIDE = new Set(["nintendo_64", "nintendo_super_nes"]), SQUARE = new Set(["sony_playstation", "nintendo_gameboy", "nintendo_gameboycolor", "nintendo_gameboyadvance", "sega_dreamcast", "nintendo_ds", "nintendo_3ds", "nintendo_virtualboy", "snk_neogeopocket", "snk_neogeopocket_color", "nec_turbografx_16", "nec_turbografx_cd", "snk_neogeo_cd"]);
 export function System({ id }: { id: string }) {
   const s = sysById.value.get(id)!, k = "sys:" + id, v = viewOf(k), sel = useSelect(); const [emus, setEmus] = useState<Copy[] | null>(null), [q, setQ] = useState(""), [sheet, setSheet] = useState<"" | "filter" | "sort" | "pick">("");
   useEffect(() => { call("system.emulators", { system: id }).then(setEmus).catch(fail); }, [id, shown.value]);
@@ -97,7 +99,7 @@ export function System({ id }: { id: string }) {
   const chosen = settings.value.systemEmulator[id] ?? emus?.[0]?.key;
   return <><header class="title system" style={{ "--tint": s.color }}><PlatformIcon id={id} /><h1>{s.name}</h1><span>{items.length.toLocaleString()}</span></header>
     {sel.bar ?? <div class="chips" data-row><button class={`chip tool ${busy(v.filter) ? "on" : ""}`} data-f aria-label="Filter" onClick={() => setSheet("filter")}><Glyph b="view" />{busy(v.filter) ? `Filter (${busy(v.filter)})` : "Filter"}</button><button class="chip tool" data-f onClick={() => setSheet("sort")}>Sorted by {sortedBy(v).toLowerCase()}</button><button class="chip tool" data-f onClick={() => setSheet("pick")}>Pick for me</button>{emus && (emus.length ? <EmuChip emus={emus} chosen={chosen} set={(k) => { setSettings({ systemEmulator: { ...settings.value.systemEmulator, [id]: k } }); }} /> : <button class="chip warn" data-f onClick={() => { screen.value = { name: "store" }; }}>No emulator installed. Get one from the store</button>)}<Field value={q} set={setQ} placeholder={`Find in ${s.short}`} /></div>}
-    <Grid items={items} onOptions={openOptions} marked={sel.on ?? undefined} onPlay={sel.on ? sel.flip : undefined} kind={["nintendo_64", "nintendo_super_nes", "sony_playstation", "nintendo_gameboy", "nintendo_gameboycolor", "nintendo_gameboyadvance", "sega_dreamcast", "nintendo_ds", "nintendo_3ds"].includes(id) ? "square" : "poster"} />
+    <Grid items={items} onOptions={openOptions} marked={sel.on ?? undefined} onPlay={sel.on ? sel.flip : undefined} kind={WIDE.has(id) ? "wide" : SQUARE.has(id) ? "square" : "poster"} />
     {sheet === "filter" && <FilterSheet k={k} base={pool} onClose={() => setSheet("")} onSelect={sel.start} />}{sheet === "sort" && <SortSheet k={k} onClose={() => setSheet("")} />}{sheet === "pick" && <PickOne items={items} onClose={() => setSheet("")} />}{sel.sheet}</>;
 }
 function EmuChip({ emus, chosen, set }: { emus: Copy[]; chosen?: string; set: (k: string) => void }) {

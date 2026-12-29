@@ -28,7 +28,7 @@ internal sealed class Art
 /// Finds artwork without API keys: Steam's local cache and CDN for PC games, the libretro thumbnail server for ROMs,
 /// the recomp catalog for PC versions of console games, SteamGridDB when the player has a key for it, and the program's own icon for everything else. Work is driven by what's on screen.
 /// </summary>
-internal sealed class ArtService
+internal sealed partial class ArtService
 {
     readonly LibraryService lib; readonly Settings settings;
     readonly ConcurrentDictionary<string, Art> index; readonly ConcurrentDictionary<string, byte> queued = new();
@@ -47,7 +47,7 @@ internal sealed class ArtService
     public Func<string, Meta?>? Meta;
     /// <summary>Cover, wide picture, logo and icon for a recomp, by its catalog id; and the same for a console game that has one.</summary>
     public Func<string, (string? Cover, string? Hero, string? Logo, string? Icon)?>? Recomp; public Func<string, string, (string? Cover, string? Hero, string? Logo, string? Icon)?>? Console;
-    public const int Now = 2;
+    public const int Now = 3;
     /// <summary>A picture the player chose. Finding artwork again never replaces it.</summary>
     public async Task Use(string id, string what, string from)
     {
@@ -55,6 +55,10 @@ internal sealed class ArtService
         var name = $"{what}-own-{DateTime.Now:yyMMddHHmmss}"; var rel = (what == "logo" ? Logo(id, data, name) : Store(id, name, data, what == "hero" ? 1920 : 720)) ?? throw new IOException("That picture couldn't be read.");
         var a = index.GetValueOrDefault(id) ?? new(); var n = new Art { Cover = what == "cover" ? rel : a.Cover, Hero = what == "hero" ? rel : a.Hero, Logo = what == "logo" ? rel : a.Logo, Icon = a.Icon, Round = Now }; index[id] = n; dirty = 1; Flush(); Ready?.Invoke(id, n);
     }
+    static bool Shows(Entry e) => !e.Hidden && e.Kind is Kind.Game or Kind.Rom or Kind.Port;
+    public (int Games, int Missing) Count() { var l = lib.All.Where(Shows).ToList(); return (l.Count, l.Count(e => index.GetValueOrDefault(e.Id)?.Cover is null)); }
+    /// <summary>Looks again for every game without a cover, even ones that came up empty lately.</summary>
+    public void Missing() { var l = lib.All.Where(Shows).Where(e => index.GetValueOrDefault(e.Id)?.Cover is null).Select(e => e.Id).ToList(); foreach (var id in l) index.TryRemove(id, out _); Want(l); }
     public void Forget(string id) { index.TryRemove(id, out _); dirty = 1; Want([id]); }
     /// <summary>Other pictures that might suit: from Steam, or libretro for ROMs.</summary>
     public async Task<List<object>> Options(Entry e, string what)
@@ -121,6 +125,9 @@ internal sealed class ArtService
         }
     }
 
+    /// <summary>The console a PC version came from.</summary>
+    public Func<Entry, string?>? OriginOf { get; set; }
+    [GeneratedRegex(@"\b(Recompiled|Recomp|Rebuilt|Decompiled|Decomp|PC Port|Port|Reforged)\b", RegexOptions.IgnoreCase)] private static partial Regex Rebuilt();
     async Task Find(Entry e, Art a)
     {
         if (e.EffectiveKind is Kind.Launcher or Kind.Emulator or Kind.App or Kind.Tool && e.SteamAppId is null) return;
@@ -133,6 +140,13 @@ internal sealed class ArtService
         if (e.Recomp is { } rid && settings.ArtOnline && Recomp?.Invoke(rid) is { } rc)
         {
             if (rc.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(rc.Cover), 720); if (rc.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(rc.Hero), 1920); if (rc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(rc.Logo)); if (a.Cover != null) return;
+        }
+        if (e.Kind == Kind.Port && settings.ArtOnline && OriginOf?.Invoke(e) is { } from)
+        {
+            // Rebuilt by hand, or by something the catalog doesn't know: the original's box. The ribbon on it says it's the PC version.
+            var plain = Rebuilt().Replace(Titles.Clean(e.CustomName ?? e.Name), "").Trim(' ', ':', '-');
+            if (Console?.Invoke(from, plain) is { } pc) { if (pc.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(pc.Cover), 720); if (pc.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(pc.Hero), 1920); if (pc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(pc.Logo)); }
+            await Libretro(e, a, from, plain); if (a.Cover is null) await Grid(e, a); return;
         }
         if (settings.ArtOnline && (Meta?.Invoke(e.Id) ?? Owned.Seeds.GetValueOrDefault(e.Id)) is { } m && (e.Source != "steam" || m.SteamId != null))
         {
@@ -204,16 +218,16 @@ internal sealed class ArtService
         return map;
     })).Value;
 
-    async Task Libretro(Entry e, Art a)
+    async Task Libretro(Entry e, Art a, string? system = null, string? called = null)
     {
-        var sys = lib.Systems.FirstOrDefault(s => s.Id == e.System); if (sys is null) return;
-        var map = await Db(sys.Db); var key = Titles.Key(e.CustomName ?? e.Name);
+        var sys = lib.Systems.FirstOrDefault(s => s.Id == (system ?? e.System)); if (sys is null) return; called ??= e.CustomName ?? e.Name;
+        var map = await Db(sys.Db); var key = Titles.Key(called);
         if (!map.TryGetValue(key, out var names))
         {
             // "Zelda - A Link to the Past" vs "The Legend of Zelda - A Link to the Past": accept a unique long suffix/prefix.
             if (key.Length < 7) return;
             var near = map.Where(kv => kv.Key.Length <= key.Length + 24 && (kv.Key.EndsWith(key) || kv.Key.StartsWith(key))).Take(3).ToList();
-            if (near.Count != 1) { if (Closest(map, e.CustomName ?? e.Name) is not { } hit) return; names = hit; } else names = near[0].Value;
+            if (near.Count != 1) { if (Closest(map, called) is not { } hit) return; names = hit; } else names = near[0].Value;
         }
         var stem = e.Files is { Count: > 0 } ? Path.GetFileNameWithoutExtension(e.Files[0].Path) : "";
         var best = names.OrderByDescending(n => n.Equals(stem, StringComparison.OrdinalIgnoreCase)).ThenByDescending(Titles.Preference).First();
