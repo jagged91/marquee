@@ -29,11 +29,11 @@ internal abstract class OverlayWindow : Window
     protected static SolidColorBrush Rgb(byte r, byte g, byte b, byte a = 255) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
 }
 
+/// <summary>Stands in for the Windows pointer, and only while Windows isn't drawing its own. The size follows the one chosen in Windows.</summary>
 internal sealed class CursorOverlay : OverlayWindow
 {
     const double Pad = 14;
-    int lastX = int.MinValue, lastY;
-    double scale = 1;
+    int lastX = int.MinValue, lastY; bool drawn;
     readonly Path arrow;
     public CursorOverlay() : base(true)
     {
@@ -47,15 +47,18 @@ internal sealed class CursorOverlay : OverlayWindow
         Canvas.SetLeft(arrow, Pad); Canvas.SetTop(arrow, Pad);
         Content = new Canvas { Children = { arrow } };
     }
-    public void Configure(double size) { scale = size; arrow.LayoutTransform = new ScaleTransform(size, size); Width = Height = 90 * size + 30; }
-    public void ShowAt() { lastX = int.MinValue; Show(); Raise(); }
+    public void ShowAt()
+    {
+        var size = Math.Clamp((Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Cursors", "CursorBaseSize", 32) as int? ?? 32) / 32.0, 1, 6) * 0.46;
+        arrow.LayoutTransform = new ScaleTransform(size, size); Width = Height = 60 * size + 30; lastX = int.MinValue; Left = Top = -9000; Show(); Raise();
+    }
     /// <summary>Called from the controller thread; moves without touching WPF layout.</summary>
     public void Track(int x, int y)
     {
-        if (Handle == 0 || (x == lastX && y == lastY)) return;
-        lastX = x; lastY = y;
+        var draw = Win32.PointerMissing(); if (Handle == 0 || (x == lastX && y == lastY && draw == drawn)) return;
+        lastX = x; lastY = y; drawn = draw;
         var off = (int)(Pad * dpi);
-        Win32.SetWindowPos(Handle, -1, x - off, y - off, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
+        Win32.SetWindowPos(Handle, -1, draw ? x - off : -9000, draw ? y - off : -9000, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
     }
     double dpi = 1;
     protected override void OnContentRendered(EventArgs e) { base.OnContentRendered(e); dpi = VisualTreeHelper.GetDpi(this).DpiScaleX; }

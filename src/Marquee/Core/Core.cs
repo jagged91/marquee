@@ -110,7 +110,10 @@ internal sealed class Settings
     public bool SteamController { get; set; } = true;
     public bool StartInConsole { get; set; } = true;
     public double CursorSpeed { get; set; } = 1.0;
-    public double CursorSize { get; set; } = 1.0;
+    /// <summary>Whether a program gets the pointer, by file name. Kept from when the player last chose in the quick menu.</summary>
+    public Dictionary<string, bool> Pointer { get; set; } = [];
+    /// <summary>Clashes with Steam or Windows the player has dealt with or doesn't mind.</summary>
+    public List<string> Settled { get; set; } = [];
     public string Accent { get; set; } = "amber";
     public string BrowserHome { get; set; } = "https://duckduckgo.com/";
     public List<string> ExtraFolders { get; set; } = [];

@@ -5,25 +5,26 @@ import { call, on } from "../bridge";
 import { Ask, Clock, Cover, Hints, Item, Sheet, sourceName, usePad, type HintSpec } from "../components";
 import { focus, restore } from "../nav";
 import { sfx } from "../sfx";
-import { settingsAt, about as hostAbout, notes, art, asleep, byId, fail, jobs, pads, playable, quick, screen, settings, setSettings, status, windows, type Pad, type Win } from "../state";
+import { settingsAt, about as hostAbout, notes, art, asleep, byId, fail, jobs, leaveQuick, pads, playable, quick, screen, settings, setSettings, status, windows, type Pad, type Win } from "../state";
 import { stageText } from "./store";
 
 type Tab = "now" | "notes" | "open" | "pads" | "sound" | "loads" | "power";
 interface Game { hwnd?: string; rejoin?: boolean; keeps?: boolean; can: string[]; states: unknown[] }
-const FACE: Record<Tab, [string, string]> = { now: ["\uE768", "Playing"], open: ["\uE7C4", "Open"], pads: ["\uE7FC", "Controllers"], sound: ["\uE767", "Sound"], loads: ["\uE896", "Downloads"], notes: ["\uEA8F", "Messages"], power: ["\uE7E8", "Power"] };
+const FACE: Record<Tab, [string, string]> = { now: ["\uE768", "Playing"], open: ["\uE7C4", "Windows"], pads: ["\uE7FC", "Controllers"], sound: ["\uE767", "Sound"], loads: ["\uE896", "Downloads"], notes: ["\uEA8F", "Messages"], power: ["\uE7E8", "Power"] };
 
 const Act = ({ icon, title, note, onClick, auto, danger, children, disabled }: { icon?: string; title: string; note?: ComponentChildren; onClick: () => void; auto?: boolean; danger?: boolean; children?: ComponentChildren; disabled?: boolean }) =>
   <button class={`act ${danger ? "danger" : ""}`} data-f data-auto={auto ? "" : undefined} disabled={disabled} onClick={onClick}>{children ?? <i class="fi">{icon}</i>}<b>{title}</b>{note && <small>{note}</small>}</button>;
 
-/** Hold home, from anywhere. The game waits behind it; B goes straight back. */
+/** Press home, from anywhere. The game waits behind it; B goes straight back. */
 export function QuickMenu() {
   const q = quick.value!; const root = useRef<HTMLDivElement>(null); const w = windows.value.find((x) => x.hwnd === q.hwnd), e = q.id ? byId.value.get(q.id) : undefined;
   const loading = Object.values(jobs.value).filter((j) => !j.error && j.stage !== "done");
-  const tabs: Tab[] = [...(w ? ["now" as Tab] : []), ...(windows.value.length > (w ? 1 : 0) ? ["open" as Tab] : []), "pads", "sound", ...(loading.length ? ["loads" as Tab] : []), ...(notes.value.length ? ["notes" as Tab] : []), "power"];
+  const tabs: Tab[] = [...(w ? ["now" as Tab] : []), ...(windows.value.length > 0 ? ["open" as Tab] : []), "pads", "sound", ...(loading.length ? ["loads" as Tab] : []), ...(notes.value.length ? ["notes" as Tab] : []), "power"];
   const [picked, setTab] = useState<Tab>(q.tab ?? tabs[0]); const tab = tabs.includes(picked) ? picked : tabs[0];
   const [sure, setSure] = useState<"" | "restart" | "shutdown" | "signout" | "quit" | "reset" | "rejoin">(""), [win, setWin] = useState<Win | null>(null), [pad, setPad] = useState<Pad | null>(null), [asking, setAsking] = useState(false);
   const [game, setGame] = useState<Game | null>(null), [outs, setOuts] = useState<{ id: string; name: string; current: boolean }[]>([]);
-  const shut = () => { quick.value = null; }, back = () => { shut(); if (q.from && w) call("win.show", { hwnd: w.hwnd }).catch(fail); };
+  const shut = () => { quick.value = null; }, back = leaveQuick, home = () => { shut(); screen.value = { name: "home" }; }, others = windows.value.filter((x) => x.hwnd !== q.hwnd);
+  const show = (x: Win) => { shut(); asleep.value = true; call("win.show", { hwnd: x.hwnd }).catch(fail); };
   const go = (d: number) => { sfx.tab(); setTab(tabs[(tabs.indexOf(tab) + d + tabs.length) % tabs.length]); };
 
   useEffect(() => { call("audio").then(setOuts).catch(() => {}); call("status").then((x) => { status.value = x; }).catch(() => {}); if (e && w) call<Game>("game.menu", { id: e.id }).then(setGame).catch(() => {}); }, [q.id, q.hwnd]);
@@ -33,6 +34,7 @@ export function QuickMenu() {
   usePad((b) => {
     if (b === "b" || b === "menu") { sfx.back(); back(); return true; }
     if (b === "lb" || b === "rb") { go(b === "lb" ? -1 : 1); return true; }
+    if (b === "x" && tab === "open") { const h = (document.activeElement as HTMLElement | null)?.dataset.hwnd, x = windows.value.find((v) => v.hwnd === h); if (x) { sfx.select(); setWin(x); } return true; }
     return !["up", "down", "left", "right", "a"].includes(b);
   });
 
@@ -42,9 +44,9 @@ export function QuickMenu() {
   const power = (what: string) => call("power", { what }).catch(fail);
   const st = status.value, can = (c: string) => game?.can.includes(c);
   const level = (v: number) => { const n = Math.min(100, Math.max(0, v)); sfx.move(); status.value = { ...st, volume: n, muted: false }; if (st.muted) call("mute", { on: false }); call("volume", { level: n }).catch(fail); };
-  const hints: HintSpec = [["a", "Select"], ["lb+rb", "Change tab"], ["b", q.from && w ? "Back to the game" : "Close"]];
+  const hints: HintSpec = [["a", "Select"], ...(tab === "open" ? [["x", "Close it"] as [string, string]] : []), ["lb+rb", "Change tab"], ["b", q.from && w ? (w.game ? "Back to the game" : "Back") : "Close"]];
 
-  const title = tab === "now" ? e?.name ?? w!.title : tab === "open" ? "Open now" : tab === "pads" ? "Controllers" : tab === "sound" ? "Sound" : tab === "loads" ? "Downloads" : tab === "notes" ? "Messages" : "Power";
+  const title = tab === "now" ? e?.name ?? w!.title : tab === "open" ? "Switch to" : tab === "pads" ? "Controllers" : tab === "sound" ? "Sound" : tab === "loads" ? "Downloads" : tab === "notes" ? "Messages" : "Power";
   const about = tab === "now" ? (e ? sourceName(e) : "App") : tab === "pads" ? (pads.value.length ? "Left to right is player 1, 2, 3. Games pick up a new order the next time they start." : "Turn one on and it'll appear here") : tab === "sound" ? outs.find((o) => o.current)?.name : undefined;
 
   return createPortal(<div class={`quick ${w?.shot ? "" : "plain"}`} data-layer ref={root} role="dialog" aria-label="Quick menu" onClick={(ev) => ev.target === ev.currentTarget && back()}>
@@ -54,15 +56,17 @@ export function QuickMenu() {
       <div class="acts" data-row data-scroll="x">
         {tab === "now" && <>
           <Act icon={"\uE768"} title={e && playable(e) ? "Keep playing" : "Go back to it"} onClick={() => { shut(); call("win.show", { hwnd: w!.hwnd }).catch(fail); }} />
+          <Act icon={"\uE80F"} title="Marquee home" onClick={home} />
+          {others.length > 0 && <Act icon={"\uE7C4"} title="Switch window" note={others.length === 1 ? (others[0].entry && byId.value.get(others[0].entry)?.name) || others[0].title : `${others.length} more open`} onClick={() => { sfx.tab(); setTab("open"); }} />}
           {can("save") && <Act icon={"\uE74E"} title="Save here" onClick={() => run("save")} />}
           {can("load") && <Act icon={"\uE7A7"} title="Load last save" onClick={() => run("load")} />}
           {can("fast") && <Act icon={"\uEB9D"} title="Fast forward" note="Again for normal speed" onClick={() => run("fast")} />}
           {can("reset") && <Act icon={"\uE72C"} title="Restart game" onClick={() => setSure("reset")} />}
           {can("menu") && <Act icon={"\uE713"} title="Emulator settings" onClick={() => run("menu")} />}
-          <Act icon={"\uE962"} title="Use a pointer" note="Or back to the game" onClick={() => { shut(); call("win.pointer", { hwnd: w!.hwnd }).catch(fail); }} />
+          <Act icon={"\uE962"} title={w!.pointer ? "Turn the pointer off" : "Turn the pointer on"} note={w!.pointer ? "The controller goes straight to it" : "The left stick moves it"} onClick={() => { shut(); call("win.pointer", { hwnd: w!.hwnd, on: !w!.pointer }).catch(fail); }} />
           <Act icon={"\uE8BB"} title={e && playable(e) ? "Close game" : "Close"} onClick={() => { shut(); call("win.close", { hwnd: w!.hwnd }).catch(fail); }} />
         </>}
-        {tab === "open" && windows.value.map((x) => <button key={x.hwnd} class="act window" data-f onClick={() => setWin(x)}>{x.shot ? <img src={art(x.shot)} alt="" /> : <i class="fi">{"\uE737"}</i>}<b>{(x.entry && byId.value.get(x.entry)?.name) || x.title}</b></button>)}
+        {tab === "open" && [...others, ...(w ? [w] : [])].map((x) => <button key={x.hwnd} class="act window" data-f data-hwnd={x.hwnd} onClick={() => show(x)}>{x.shot ? <img src={art(x.shot)} alt="" /> : <i class="fi">{"\uE737"}</i>}<b>{(x.entry && byId.value.get(x.entry)?.name) || x.title}</b>{x === w && q.from && <small>Where you were</small>}</button>)}{tab === "open" && <Act icon={"\uE80F"} title="Marquee home" onClick={home} />}
         {tab === "pads" && <>
           {stale && <Act icon={"\uE72C"} title="Use these now" note={game?.keeps ? "Restarts from here" : "Restarts the game"} onClick={() => game?.keeps ? rejoin() : setSure("rejoin")} />}
           {pads.value.map((p, i) => <Act key={p.key} title={p.name} note={p.battery < 0 ? "Connected" : p.wireless ? `${p.battery}%` : "Plugged in"} onClick={() => setPad(p)}><span class="seat">{i + 1}</span></Act>)}
@@ -78,7 +82,7 @@ export function QuickMenu() {
         {tab === "loads" && loading.map((j) => <Act key={j.repo} icon={"\uE896"} title={j.name} note={stageText(j)} onClick={() => { shut(); screen.value = { name: "store" }; }} />)}
         {tab === "notes" && <>{notes.value.map((n) => <Act key={n.title} icon={n.do === "update" ? "\uE896" : "\uE946"} title={n.title} note={n.body} onClick={() => { if (n.do !== "update") return; shut(); settingsAt.value = "upkeep"; screen.value = { name: "settings" }; }} />)}<Act icon={"\uE74D"} title="Clear these" onClick={() => call("notes", { clear: true }).then(() => { notes.value = []; })} /></>}
         {tab === "power" && <>
-          <Act icon={"\uE80F"} title="Marquee home" onClick={() => { shut(); screen.value = { name: "home" }; }} /><Act icon={"\uE713"} title="Settings" onClick={() => { shut(); screen.value = { name: "settings" }; }} />
+          <Act icon={"\uE80F"} title="Marquee home" onClick={home} /><Act icon={"\uE713"} title="Settings" onClick={() => { shut(); screen.value = { name: "settings" }; }} />
           <Act icon={"\uE7F4"} title="Desktop" note="Home brings you back" onClick={() => { shut(); call("desktop").catch(fail); }} />
           <Act icon={"\uE708"} title="Sleep" onClick={() => { shut(); power("sleep"); }} /><Act icon={"\uE777"} title="Restart" onClick={() => setSure("restart")} /><Act icon={"\uE7E8"} title="Shut down" onClick={() => setSure("shutdown")} />{hostAbout.value.hibernate && <Act icon={"\uE823"} title="Hibernate" onClick={() => { shut(); power("hibernate"); }} />}<Act icon={"\uE72E"} title="Lock" onClick={() => { shut(); power("lock"); }} /><Act icon={"\uF3B1"} title="Sign out" onClick={() => setSure("signout")} /><Act icon={"\uE8BB"} title="Quit Marquee" onClick={() => setSure("quit")} />
         </>}

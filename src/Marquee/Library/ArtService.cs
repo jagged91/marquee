@@ -109,7 +109,10 @@ internal sealed class ArtService
     async Task Find(Entry e, Art a)
     {
         if (e.EffectiveKind is Kind.Launcher or Kind.Emulator or Kind.App or Kind.Tool && e.SteamAppId is null) return;
-        if (e.Kind == Kind.Rom) { if (settings.ArtOnline) await Libretro(e, a); return; }
+        if (e.Kind == Kind.Rom)
+        {
+            if (settings.ArtOnline) await Libretro(e, a); if (Meta?.Invoke(e.Id) is { } own) { if (own.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(own.Cover), 720); if (own.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(own.Hero), 1920); } return;
+        }
         if (settings.ArtOnline && (Meta?.Invoke(e.Id) ?? Owned.Seeds.GetValueOrDefault(e.Id)) is { } m && (e.Source != "steam" || m.SteamId != null))
         {
             if (m.Cover != null) a.Cover = Store(e.Id, "cover", await Get2(m.Cover), 720); if (m.Hero != null) a.Hero = Store(e.Id, "hero", await Get2(m.Hero), 1920);
@@ -141,6 +144,7 @@ internal sealed class ArtService
 
     static async Task<byte[]?> Get2(string url)
     {
+        if (Path.IsPathRooted(url)) return File.Exists(url) ? await File.ReadAllBytesAsync(url) : null; if (!url.StartsWith("http")) return null;
         using var r = await Net.Http.GetAsync(url); return r.IsSuccessStatusCode ? await r.Content.ReadAsByteArrayAsync() : null;
     }
 

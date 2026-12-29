@@ -25,6 +25,12 @@ internal sealed class MetaService
     public Meta For(Entry e) { var m = all.GetValueOrDefault(e.Id) ?? new Meta(); return e.Edits is null ? m : m.With(e.Edits, true); }
     public void Forget(string id) { if (all.TryRemove(id, out _)) Save(); }
 
+    /// <summary>Fills gaps from somebody's other library.</summary>
+    public void Fold(IEnumerable<(string Id, Meta M)> l) { foreach (var (id, m) in l) { var was = all.GetValueOrDefault(id) ?? new Meta { At = DateTime.Now }; all[id] = was.With(m); } Save(); Changed?.Invoke(); }
+
+    /// <summary>A new source is here: ask again about games that still have no description.</summary>
+    public void Retry() { foreach (var (id, m) in all) if (m.About is null) { var n = m.With(null); n.At = null; n.Deep = false; all[id] = n; } }
+
     volatile bool again;
     /// <summary>Everything that's still blank, in the background, a batch at a time.</summary>
     public async Task Fill()
@@ -55,6 +61,8 @@ internal sealed class MetaService
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("critic scores: " + e.Message); return false; }
     }
 
+    /// <summary>What was brought in from elsewhere stays, under anything newly found.</summary>
+    Meta Kept(Meta m, string id) => all.TryGetValue(id, out var was) ? m.With(was) : m;
     async Task<int> Steam(List<Entry> l)
     {
         var ids = new Dictionary<string, string>();
@@ -64,9 +72,9 @@ internal sealed class MetaService
         foreach (var e in l)
         {
             var m = ids.TryGetValue(e.Id, out var a) && items.TryGetValue(a, out var it) ? await SteamStore.Read(a, it) : new Meta(); if (m.From != null) n++;
-            if (Owned.Seeds.GetValueOrDefault(e.Id) is { } seed) m = m.With(seed);
+            if (Owned.Seeds.GetValueOrDefault(e.Id) is { } seed) m = m.With(seed); if (m.From is null) try { m = m.With(await Gog(e.CustomName ?? e.Name)); } catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("gog: " + x.Message); }
             if (Extra is { } more && m.About is null) try { m = m.With(await more(e)); } catch (Exception x) { Log.Warn("add-on details: " + x.Message); }
-            m.At = DateTime.Now; all[e.Id] = m;
+            m.At = DateTime.Now; all[e.Id] = Kept(m, e.Id);
         }
         return n;
     }
@@ -104,7 +112,7 @@ internal sealed class MetaService
             if (int.TryParse(V(4), out var u)) m.Features = u > 1 ? ["Same screen", "Multiplayer"] : ["Single-player"];
             if (m.Genres != null || m.Developers != null || m.Released != null) { m.From = "libretro"; n++; }
             var label = e.Files?.FirstOrDefault(f => f.Path == e.Version)?.Label ?? e.Files?[0].Label ?? ""; if (Region(label) is { } r) m.Regions = r;
-            all[e.Id] = m;
+            all[e.Id] = Kept(m, e.Id);
         }
         return n;
     }
@@ -116,19 +124,55 @@ internal sealed class MetaService
     {
         var m = all.GetValueOrDefault(e.Id) ?? new Meta();
         if (settings.ArtOnline && m.About is null && !m.Deep && Kind.Playable(e.EffectiveKind))
-            try { if (await Wikipedia(e.CustomName ?? e.Name) is { } w) { m = m.With(w); } var next = m.With(null); next.Deep = m.SteamId is null; next.At ??= DateTime.Now; all[e.Id] = next; Save(); }
+            try { if (e.Kind == Kind.Rom && Extra is { } more) m = m.With(await more(e)); if (await Wikipedia(e.CustomName ?? e.Name) is { } w) { m = m.With(w); } var next = m.With(null); next.Deep = m.SteamId is null; next.At ??= DateTime.Now; all[e.Id] = next; Save(); }
             catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("wikipedia: " + x.Message); }
         return For(e);
     }
+    // ---------- Wikidata: who made it, when, what kind of game ----------
+    static async Task<Meta> Wikidata(string item)
+    {
+        const string api = "https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&"; var j = await Net.Http.GetFromJsonAsync<JsonElement>(api + "props=claims&ids=" + item); var claims = j.GetProperty("entities").GetProperty(item).GetProperty("claims");
+        var ids = new[] { "P178", "P123", "P136", "P179", "P404" }.ToDictionary(p => p, p => Values(claims, p).Select(v => v.ValueKind == JsonValueKind.Object && v.TryGetProperty("id", out var i) ? i.GetString() : null).OfType<string>().Distinct().Take(4).ToList());
+        var all = ids.Values.SelectMany(x => x).Distinct().ToList(); var names = new Dictionary<string, string>();
+        if (all.Count > 0) foreach (var e in (await Net.Http.GetFromJsonAsync<JsonElement>(api + "props=labels&ids=" + string.Join("%7C", all))).GetProperty("entities").EnumerateObject()) if (e.Value.TryGetProperty("labels", out var l) && l.TryGetProperty("en", out var en)) names[e.Name] = en.GetProperty("value").GetString()!;
+        List<string>? N(string p, Func<string, string>? f = null) => ids[p].Where(names.ContainsKey).Select(i => f is null ? names[i] : f(names[i])).Distinct().ToList() is { Count: > 0 } r ? r : null;
+        var m = new Meta { Developers = N("P178"), Publishers = N("P123"), Series = N("P179"), Genres = N("P136", Kindly), Features = N("P404", s => s.ToLowerInvariant() switch { "single-player video game" or "single-player" => "Single-player", "multiplayer video game" or "multiplayer" => "Multiplayer", "co-op mode" or "cooperative gameplay" => "Co-op", _ => char.ToUpperInvariant(s[0]) + s[1..] }) };
+        m.Released = Values(claims, "P577").Select(Day).OfType<string>().Order().FirstOrDefault(); if (Values(claims, "P856").Select(v => v.GetString()).FirstOrDefault(u => u?.StartsWith("http") == true) is { } site) m.Links = [new() { Name = "Website", Url = site }]; return m;
+    }
+    static IEnumerable<JsonElement> Values(JsonElement claims, string p) => !claims.TryGetProperty(p, out var l) ? [] : l.EnumerateArray().Where(c => c.GetProperty("rank").GetString() != "deprecated" && c.GetProperty("mainsnak").TryGetProperty("datavalue", out _)).Select(c => c.GetProperty("mainsnak").GetProperty("datavalue").GetProperty("value"));
+    /// <summary>"+1995-03-11T00:00:00Z" with a precision of day, month or year.</summary>
+    internal static string? Day(JsonElement v) => v.ValueKind == JsonValueKind.Object && v.TryGetProperty("time", out var t) && Regex.Match(t.GetString()!, @"^\+(\d{4})-(\d\d)-(\d\d)") is { Success: true } m ? v.GetProperty("precision").GetInt32() switch { >= 11 => $"{m.Groups[1]}-{m.Groups[2]}-{m.Groups[3]}", 10 => $"{m.Groups[1]}-{m.Groups[2]}", 9 => m.Groups[1].Value, _ => null } : null;
+    /// <summary>"role-playing video game" is "RPG" everywhere else in the library.</summary>
+    internal static string Kindly(string g) { g = Regex.Replace(g, @"\s*(video )?game$", "", RegexOptions.IgnoreCase).Trim(); if (g.Length == 0) return "Game"; g = Genre(g).FirstOrDefault() ?? g; return char.ToUpperInvariant(g[0]) + g[1..]; }
+
+    // ---------- GOG: older PC games that Steam doesn't sell ----------
+    static async Task<Meta?> Gog(string name)
+    {
+        var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://catalog.gog.com/v1/catalog?limit=6&productType=in:game&order=desc:score&query=like:" + Uri.EscapeDataString(name)); await Task.Delay(250); return ReadGog(j, name);
+    }
+    internal static Meta? ReadGog(JsonElement j, string name)
+    {
+        var want = Titles.Key(name); if (!j.TryGetProperty("products", out var l) || l.ValueKind != JsonValueKind.Array) return null;
+        foreach (var p in l.EnumerateArray())
+        {
+            if (Titles.Key(p.GetProperty("title").GetString() ?? "") != want) continue; string? S(string k) => p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
+            List<string>? N(string k) => p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : x.TryGetProperty("name", out var n) ? n.GetString() : null).OfType<string>().Take(6).ToList() is { Count: > 0 } r ? r : null : null;
+            var m = new Meta { From = "GOG", Genres = N("genres"), Developers = N("developers"), Publishers = N("publishers"), Features = N("features"), Released = S("releaseDate")?.Replace('.', '-') is { Length: 10 } d && !d.StartsWith("0") ? d : null, Cover = S("coverVertical"), Community = p.TryGetProperty("reviewsRating", out var r) && r.TryGetInt32(out var n2) && n2 > 0 ? n2 * 2 : null };
+            if (N("screenshots") is { } shots) { m.Shots = [.. shots.Select(x => x.Replace("{formatter}", "1600"))]; m.Hero = m.Shots[0]; } if (S("storeLink") is { } u) m.Links = [new() { Name = "GOG", Url = u }]; return m;
+        }
+        return null;
+    }
     static async Task<Meta?> Wikipedia(string name)
     {
-        var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=5&prop=extracts%7Cdescription%7Cinfo&exintro=1&explaintext=1&exlimit=5&inprop=url&gsrsearch=" + Uri.EscapeDataString(name + " video game"));
+        var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=5&prop=extracts%7Cdescription%7Cinfo%7Cpageprops&ppprop=wikibase_item&exintro=1&explaintext=1&exlimit=5&inprop=url&gsrsearch=" + Uri.EscapeDataString(name + " video game"));
         if (!j.TryGetProperty("query", out var q)) return null; var want = Titles.Key(name);
         foreach (var p in q.GetProperty("pages").EnumerateArray().OrderBy(p => p.GetProperty("index").GetInt32()))
         {
             var title = Regex.Replace(p.GetProperty("title").GetString()!, @"\s*\([^)]*\)$", ""); var about = p.TryGetProperty("extract", out var x) ? x.GetString() ?? "" : ""; var what = p.TryGetProperty("description", out var d) ? d.GetString() ?? "" : "";
             var key = Titles.Key(title); if (key != want && !(want.Length > 9 && (key.EndsWith(want) || want.EndsWith(key) && key.Length > 9)) || !Regex.IsMatch(what + " " + about[..Math.Min(300, about.Length)], @"\bgame\b", RegexOptions.IgnoreCase) || about.Length < 60) continue;
-            return new Meta { About = string.Join("\n\n", about.Split('\n').Take(3)), From = "Wikipedia, CC BY-SA", Links = [new() { Name = "Wikipedia", Url = p.GetProperty("fullurl").GetString()! }] };
+            var m = new Meta { About = string.Join("\n\n", about.Split('\n').Take(3)), From = "Wikipedia, CC BY-SA", Links = [new() { Name = "Wikipedia", Url = p.GetProperty("fullurl").GetString()! }] };
+            if (p.TryGetProperty("pageprops", out var pp) && pp.TryGetProperty("wikibase_item", out var q2) && q2.GetString() is { } item) try { m = m.With(await Wikidata(item)); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("wikidata: " + e.Message); }
+            return m;
         }
         return null;
     }

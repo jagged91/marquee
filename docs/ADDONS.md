@@ -8,6 +8,16 @@ An add-on can change the look, add games, look up details, react to games starti
 
 Settings, Add-ons, Find add-ons lists GitHub projects with the topic `marquee-addon`. You can also type a project's address. A new add-on stays off until you turn it on. If one causes trouble, choose Restart without add-ons under Backups and updates, or start Marquee with `--safe`.
 
+## Playnite extensions
+
+Many extensions made for [Playnite](https://playnite.link) run here too: ones that add games, look up details, react to games or add menu entries. Settings, Add-ons shows the ones in your Playnite, all off. Find add-ons, Made for Playnite lists the rest from Playnite's own add-on database.
+
+- Turning one on starts it with a **copy** of its Playnite settings, sign-ins included. Marquee never writes to Playnite's folder.
+- They run in a separate 32-bit helper program, because that's what they're built for. If one crashes, Marquee keeps going.
+- Their settings windows are desktop windows. The pointer and the on-screen keyboard work in them.
+
+These can't work: Playnite themes, extensions that change Playnite's own screens, and side panels made for its desktop mode. Some extensions are also broken at their source; the IGN one no longer finds anything in Playnite either.
+
 ## Make one
 
 Make a folder in `%LOCALAPPDATA%\Marquee\addons` with an `addon.json`:
@@ -92,4 +102,4 @@ These environment variables describe the game. Scripts you attach to games in Ma
 
 ## Translations
 
-These are part of Marquee, not add-ons. Every phrase is one row in [`ui/src/words.txt`](../ui/src/words.txt): English, Spanish, German, French, Portuguese, separated by `|`. To add a language, add a column and its code in `ui/src/words.ts`. `node tools/words.mjs` in `ui` lists every phrase the interface uses. A phrase without a row stays in English. Corrections are very welcome: no native speaker has checked the current ones.
+These are part of Marquee, not add-ons. Every phrase is one row in [`ui/src/words.txt`](../ui/src/words.txt): English, Spanish, German, French, Portuguese, Italian, Polish, Russian, Chinese, separated by `|`. To add a language, add a column and its code in `ui/src/words.ts`. `node tools/words.mjs` in `ui` lists every phrase the interface uses. A phrase without a row stays in English. Corrections are very welcome: no native speaker has checked the current ones.

@@ -79,11 +79,12 @@ internal sealed class LibraryService
     void DoScan(bool full, CancellationToken ct)
     {
         Progress?.Invoke(new { running = true, full, stage = "stores", games = 0, folders = 0 });
-        var store = Dedupe([.. Stores.All(), .. AddOns?.Games() ?? []]); var stores = Stores.Names;
+        var stock = Stores.All().ToList(); var plain = stock.Where(e => e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet();
+        var extra = (AddOns?.Games() ?? []).Where(e => e.Ext is null || !plain.Contains(Titles.Key(e.Name))).ToList(); var store = Dedupe([.. stock, .. extra]); var stores = Stores.Names;
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in store) if (e.Source == "steam" && e.SteamAppId != null && t.TryGetValue(e.SteamAppId, out var x)) (e.StorePlay, e.StoreLast) = x; }
         // Games you own but haven't installed. One title is one entry, wherever else you may have it.
         var here = store.Where(e => e.Installed && e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet(); var ids = store.Select(e => e.Id).ToHashSet();
-        var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in others.Where(e => e.Installed)) here.Add(Titles.Key(e.Name));
+        var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in extra.Concat(others.Where(e => e.Installed))) here.Add(Titles.Key(e.Name));
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in others) if (e.Source == "steam" && t.TryGetValue(e.SteamAppId!, out var x)) (e.StorePlay, e.StoreLast) = x; } else foreach (var e in others) e.StorePlay = 0;
         others = [.. others.Where(e => e.Installed || !here.Contains(Titles.Key(e.Name))).GroupBy(e => Titles.Key(e.Name)).Select(g => g.OrderByDescending(e => e.Installed).ThenBy(e => Rank(e.Source)).First())];
         lock (gate) Merge([.. store, .. others], e => e.Source is "pc" or "rom" || e.Manual || e.Source == "github");

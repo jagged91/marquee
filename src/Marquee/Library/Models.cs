@@ -8,7 +8,7 @@ internal static class Kind
 
 internal sealed class LaunchSpec
 {
-    /// <summary>exe | uri | aumid | rom | builtin</summary>
+    /// <summary>exe | uri | aumid | rom | none | extension</summary>
     public string Type { get; set; } = "exe";
     public string Target { get; set; } = "";
     public string? Args { get; set; }
@@ -100,6 +100,9 @@ internal sealed class Entry
     /// <summary>What the store says about time played, before Marquee started counting.</summary>
     public long StorePlay { get; set; }
     public DateTime? StoreLast { get; set; }
+    /// <summary>The Playnite extension that brought this game, and its own id for it.</summary>
+    public string? Ext { get; set; }
+    public string? ExtId { get; set; }
     /// <summary>Region or revision variants of the same ROM; the first is the default.</summary>
     public List<RomFile>? Files { get; set; }
 

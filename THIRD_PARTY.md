@@ -34,8 +34,11 @@ Libraries and fonts:
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | MIT |
 | [Microsoft WebView2 SDK](https://developer.microsoft.com/microsoft-edge/webview2/) | BSD-style |
 | [Preact](https://preactjs.com) and Signals | MIT |
+| [Playnite SDK](https://www.nuget.org/packages/PlayniteSDK) | MIT |
+| [LiteDB](https://github.com/mbdavid/LiteDB), [Json.NET](https://github.com/JamesNK/Newtonsoft.Json), [YamlDotNet](https://github.com/aaubry/YamlDotNet) | MIT |
+| [SQLite](https://sqlite.org) through [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Public domain, Apache 2.0 |
 | [Big Shoulders](https://github.com/xotypeco/big_shoulders), [Instrument Sans](https://github.com/Instrument/instrument-sans) | SIL OFL 1.1 |
 
-Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam. None is included here.
+Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam. None is included here. Game details are fetched from Steam, GOG, Wikipedia (CC BY-SA) and [Wikidata](https://www.wikidata.org) (CC0).
 
 Steam Big Picture, Playnite, GameConsoleMode, CouchMode, RecompLauncher and AmericasLauncher were looked at for ideas. No code from them is included.

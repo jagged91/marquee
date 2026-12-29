@@ -10,14 +10,15 @@ export interface Facts { genres?: string[]; tags?: string[]; features?: string[]
 export interface Hooks { before?: string | null; started?: string | null; after?: string | null }
 export interface CustomEmulator { exe: string; name: string; args: string; systems: string[] }
 export interface Note { at: string; title: string; body?: string; do?: string }
-export interface AddOn { id: string; name: string; about?: string; author?: string; version?: string; repo?: string; on: boolean; theme?: string; runs: boolean; actions: { title: string; for: "game" | "app" }[] }
+export interface AddOn { id: string; name: string; about?: string; author?: string; version?: string; repo?: string; on: boolean; theme?: string; runs: boolean; extension: boolean; mine: boolean; trouble?: string; known: boolean; settings: boolean; actions: { title: string; for: "game" | "app" }[] }
 export interface Sys { id: string; short: string; name: string; maker: string; year: number; color: string; classic?: boolean }
-export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; game: boolean }
+export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; game: boolean; pointer: boolean }
+export interface Clash { id: string; title: string; body: string; fix: "steam" | "steam-interface" | "gamebar" | "gaming" }
 export interface Pad { key: string; name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
   showUninstalled: boolean; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   theme: string; cardSize: number; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
 /** Null follows the setting for all games. */
@@ -70,6 +71,10 @@ export const noEmulator = signal<{ entry: Entry; system: string } | null>(null);
 
 /** The quick menu: which window it's about, and whether closing it goes back there. */
 export const quick = signal<{ hwnd?: string; id?: string; title?: string; from: boolean; tab?: "pads" } | null>(null);
+/** Closes the quick menu, and goes back to the game if it was opened from one. */
+export const leaveQuick = () => { const q = quick.value; quick.value = null; if (q?.from && windows.value.some((w) => w.hwnd === q.hwnd)) call("win.show", { hwnd: q.hwnd }).catch(fail); };
+/** Settings elsewhere that fight over the home button. Null while the player isn't being asked. */
+export const clashes = signal<Clash[] | null>(null);
 /** More than one copy of an emulator Marquee doesn't choose between. */
 export const chooseEmulator = signal<{ entry: Entry; system: string } | null>(null);
 export const working = signal("");
@@ -124,14 +129,16 @@ async function reload() {
 export async function boot() {
   const b = await call("boot");
   speak(b.settings.language); settings.value = b.settings; systems.value = b.systems; pads.value = b.pads; status.value = b.status; windows.value = b.windows; scan.value = { running: b.scanning }; about.value = { version: b.version, admin: b.admin, safe: b.safe, hibernate: b.hibernate, hdr: b.hdr ?? null }; notes.value = b.notes;
-  await loadAddons().catch(() => {}); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
+  await loadAddons().catch(() => {}); on("addons", () => { loadAddons().catch(() => {}); }); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
   apply(); await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
   on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
   on("started", (d) => { music.pause(); if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
   on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });
-  on("working", (t: string) => { working.value = t; }); on("quick", (d) => { asleep.value = false; if (quick.value) { quick.value = null; return; } sfx.select(); quick.value = d; });
+  on("working", (t: string) => { working.value = t; }); on("quick", (d) => { asleep.value = false; if (!settings.value.welcomeDone) return; if (quick.value) { sfx.back(); leaveQuick(); return; } sfx.select(); quick.value = d; });
+  // Windows can hand Marquee the screen without anyone pressing home, for example when an app closes.
+  on("front", (yes: boolean) => { asleep.value = !yes; if (yes && !starting.value) music.play(); else if (!yes) music.pause(); });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
   on("home", () => { asleep.value = false; music.play(); starting.value = null; quick.value = null; });
   on("leaving", () => { asleep.value = true; music.pause(); quick.value = null; });

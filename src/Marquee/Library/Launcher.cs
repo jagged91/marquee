@@ -58,6 +58,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
                 s.RootPid = ActivateApp(e.Launch.Target, e.ExtraArgs);
                 break;
             case "rom": LaunchRom(e, variant, slot, s); break;
+            case "extension": Extension(e, s); break;
             default:
                 if (!File.Exists(e.Launch.Target)) throw new LaunchException($"{Path.GetFileName(e.Launch.Target)} is gone. It may have been moved or uninstalled.");
                 if (e.InstallDir != null && Kind.Playable(e.EffectiveKind)) s.Dirs.Add(e.InstallDir);
@@ -81,25 +82,25 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
     void Before(Entry e, Session s, string? emulator)
     {
         if (emulator is null) return; var game = Kind.Playable(e.EffectiveKind); if (!game && e.Hooks is null) return;
-        s.Facts = Around.Facts(e, "before", null, emulator); AddOns?.Tell("gameStarting", s.Facts); if (AddOns?.On.Any(a => a.Events.ContainsKey("gameStarting")) == true) Thread.Sleep(300);
+        s.Facts = Around.Facts(e, "before", null, emulator); if (AddOns?.Tell("gameStarting", s.Facts, s) == false) throw new LaunchException("An add-on stopped this game from starting."); if (AddOns?.On.Any(a => a.Events.ContainsKey("gameStarting")) == true) Thread.Sleep(300);
         Around.Run(Scripts(e, emulator.Length > 0 ? emulator : null, h => h.Before), s.Facts, true);
         if (e.Hdr == true && Around.Hdr == false) { Around.SetHdr(true); s.HdrOn = true; Thread.Sleep(1200); }
     }
     /// <summary>The game's own window is up.</summary>
-    public void Began(Session s) { if (s.Facts is not { } f) return; f = new(f) { ["EVENT"] = "started" }; Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.Started), f, false); AddOns?.Tell("gameStarted", f); }
+    public void Began(Session s) { if (s.Facts is not { } f) return; f = new(f) { ["EVENT"] = "started" }; Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.Started), f, false); AddOns?.Tell("gameStarted", f, s); }
     public void Over(Session s, long seconds)
     {
         if (s.HdrOn) Around.SetHdr(false); if (s.Facts is not { } f) return; f = new(f) { ["EVENT"] = "after", ["SECONDS"] = seconds.ToString() };
-        Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.After), f, false); AddOns?.Tell("gameStopped", f);
+        Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.After), f, false); AddOns?.Tell("gameStopped", f, s, seconds);
         if (settings.CloseLaunchers && !s.ClientWasOpen && seconds > 30) _ = Task.Run(async () => { await Task.Delay(8000); if (!wm.Sessions.Any(o => o.Entry.Source == s.Entry.Source)) Around.CloseClient(s.Entry.Source); }); // time to upload saves
     }
 
     /// <summary>Set MARQUEE_TEST_SAFE while testing on a real library: only ROMs and hand-added entries start, and stores are left alone.</summary>
     static void Guard(Entry e) { if (Environment.GetEnvironmentVariable("MARQUEE_TEST_SAFE") == "1" && e.Kind != Kind.Rom && !e.Manual) { Log.Info($"test: would start '{e.Name}'"); throw new LaunchException("Blocked while testing."); } }
-    public void Install(Entry e) { Guard(e); Open(e.InstallUri ?? throw new LaunchException("Marquee doesn't know where to install this from.")); Expecting = DateTime.Now; Log.Info($"asked {e.Source} to install '{e.Name}'"); }
+    public void Install(Entry e) { Guard(e); if (e.Ext != null) Ask(e, "install"); else Open(e.InstallUri ?? throw new LaunchException("Marquee doesn't know where to install this from.")); Expecting = DateTime.Now; Log.Info($"asked {e.Source} to install '{e.Name}'"); }
     public void Uninstall(Entry e)
     {
-        Guard(e);
+        Guard(e); if (e.Ext != null && Stores.Uninstaller(e) is null) { Ask(e, "uninstall"); Expecting = DateTime.Now; return; }
         var u = Stores.Uninstaller(e) ?? throw new LaunchException("Windows doesn't list an uninstaller for this. You can delete its folder in Files."); Expecting = DateTime.Now; Log.Info($"uninstalling '{e.Name}'");
         if (Uri.TryCreate(u, UriKind.Absolute, out var link) && !link.IsFile) { Open(u); return; }
         var m = System.Text.RegularExpressions.Regex.Match(u, "^\"([^\"]+)\"\\s*(.*)$|^(.+?\\.exe)\\s*(.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase); if (!m.Success) throw new LaunchException("Its uninstaller can't be started from here.");
@@ -117,6 +118,13 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         foreach (var (k, v) in new (string, string?)[] { ("{InstallDir}", e.InstallDir), ("{InstallDirName}", e.InstallDir is null ? null : Path.GetFileName(e.InstallDir.TrimEnd('\\'))), ("{ImagePath}", rom), ("{ImageNameNoExt}", Path.GetFileNameWithoutExtension(rom)), ("{ImageName}", Path.GetFileName(rom)), ("{ImageDir}", Path.GetDirectoryName(rom)), ("{Name}", e.CustomName ?? e.Name), ("{Platform}", e.System ?? "pc_windows"), ("{GameId}", e.SteamAppId ?? e.Id), ("{DatabaseId}", e.Id), ("{MarqueeDir}", Paths.App.TrimEnd('\\')), ("{PlayniteDir}", Paths.App.TrimEnd('\\')), ("{EmulatorDir}", emulatorDir) }) t = t.Replace(k, v ?? "");
         return t;
     }
+    /// <summary>Its extension either says what to start, or starts the game itself.</summary>
+    void Extension(Entry e, Session s)
+    {
+        var r = Ask(e, "play"); string? V(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.GetString() is { Length: > 0 } t ? t : null; if (e.InstallDir != null) s.Dirs.Add(e.InstallDir); if (V("watch") is { } w && Directory.Exists(w)) s.Dirs.Add(w);
+        switch (V("type")) { case "url": Open(V("target") ?? ""); break; case "own": s.RootPid = r.TryGetProperty("pid", out var pid) ? (uint)Math.Max(0, pid.GetInt32()) : 0; break; default: Run(s, V("target") is { } t && File.Exists(t) ? t : throw new LaunchException("The add-on named a program that isn't there."), V("args") ?? "", V("dir")); break; }
+    }
+    System.Text.Json.JsonElement Ask(Entry e, string what) { try { return AddOns!.Playnite.Ask(e.Ext!, what, AddOns.Describe(e), seconds: 60).GetAwaiter().GetResult(); } catch (IOException x) { throw new LaunchException(x.Message); } }
     void Act(Entry e, PlayAction a, Session s)
     {
         if (e.InstallDir != null) s.Dirs.Add(e.InstallDir); var target = Expand(a.Target, e);

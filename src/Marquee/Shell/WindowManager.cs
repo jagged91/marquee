@@ -41,6 +41,8 @@ internal sealed class Win
     public nint Hwnd; public uint Pid; public string Title = "", Exe = "";
     public Session? Session; public bool Preexisting, Arranged, Changed; public nint Style; public Win32.WINDOWPLACEMENT Placement;
     public Mode? Override; public DateTime FirstSeen = DateTime.Now, LastActive; public string? Shot; public bool WarnedElevated;
+    /// <summary>Should cover the screen. Checked again a few times, because some programs put their old size back once they finish loading.</summary>
+    public bool Fill; public int Checks; public DateTime FilledAt;
 }
 
 /// <summary>
@@ -71,6 +73,8 @@ internal sealed class WindowManager : IDisposable
     /// <summary>The game has a window, whether or not it took focus. Raised once.</summary>
     public event Action<Session>? SessionShown;
     public event Action? NothingLeft;
+    /// <summary>Marquee itself came to the front or left it, whoever caused that.</summary>
+    public event Action<bool>? FrontChanged; bool front = true, homeSeen;
     public event Action<Win>? ElevatedWindow;
 
     public WindowManager(Settings s) { settings = s; timer = new(_ => Beat(), null, Timeout.Infinite, Timeout.Infinite); }
@@ -129,18 +133,20 @@ internal sealed class WindowManager : IDisposable
                     w.Title = Win32.Title(h);
                     if (w.Session is null && sessions.FirstOrDefault(s => s.Pids.Contains(w.Pid)) is { } owner) w.Session = owner;
                     if (h == fg) w.LastActive = DateTime.Now;
-                    if (Active && !w.Arranged && !w.Preexisting && DateTime.Now - w.FirstSeen > TimeSpan.FromMilliseconds(500) && !Win32.IsHungAppWindow(h)) { w.Arranged = true; arrange.Add(w); }
+                    if (Active && !w.Arranged && (!w.Preexisting || h == fg && homeSeen) && DateTime.Now - w.FirstSeen > TimeSpan.FromMilliseconds(500) && !Win32.IsHungAppWindow(h)) { w.Arranged = true; arrange.Add(w); }
                 }
                 var alive = now.ToHashSet();
                 foreach (var h in wins.Keys.Where(h => !alive.Contains(h) && !Win32.IsWindow(h)).ToList()) wins.Remove(h);
                 // Hidden (tray-minimised) windows drop off the switcher but keep their saved layout.
             }
+            homeSeen |= fg == Home; if (fg != 0 && fg == Home != front) { front = !front; FrontChanged?.Invoke(front); }
             foreach (var w in arrange) Arrange(w);
+            if (Active && Find(fg) is { Fill: true, Checks: < 4 } f && DateTime.Now - f.FilledAt > TimeSpan.FromSeconds(1)) { f.Checks++; f.FilledAt = DateTime.Now; if (!Covers(fg)) Fill(f); }
             FollowLaunch();
             foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
             if (Active && fg != Home) CheckForeground(fg);
-            var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}"));
+            var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}{w.Override}"));
             if (sig != lastSig) { lastSig = sig; Changed?.Invoke(); }
         }
         catch (Exception e) { Log.Error("window manager", e); }
@@ -222,21 +228,42 @@ internal sealed class WindowManager : IDisposable
             Win32.SetWindowLongPtr(w.Hwnd, Win32.GWL_STYLE, (nint)(style & ~(Win32.WS_CAPTION | Win32.WS_THICKFRAME | Win32.WS_MAXIMIZEBOX | Win32.WS_MINIMIZEBOX | Win32.WS_SYSMENU)));
             Win32.SetWindowPos(w.Hwnd, 0, mon.L, mon.T, mon.W, mon.H, Win32.SWP_FRAMECHANGED | Win32.SWP_NOZORDER | Win32.SWP_ASYNC);
         }
-        else if (!game && resizable && !dialog && settings.FullscreenApps)
+        else if (resizable && !dialog && (game ? w.Session?.Entry.Borderless ?? settings.BorderlessGames : settings.FullscreenApps))
         {
-            w.Changed = true;
-            if (Win32.IsZoomed(w.Hwnd)) Win32.ShowWindowAsync(w.Hwnd, Win32.SW_RESTORE);
-            // Resizable windows carry an invisible border; push it off screen so no desktop shows around the edge.
-            Win32.GetWindowRect(w.Hwnd, out r);
-            int dl = 0, dr = 0, db = 0;
-            if (Win32.DwmGetWindowRect(w.Hwnd, 9, out var v, 16) == 0 && v.W > 0) { dl = Math.Clamp(v.L - r.L, 0, 20); dr = Math.Clamp(r.R - v.R, 0, 20); db = Math.Clamp(r.B - v.B, 0, 20); }
-            Win32.SetWindowPos(w.Hwnd, 0, mon.L - dl, mon.T, mon.W + dl + dr, mon.H + db, Win32.SWP_NOZORDER | Win32.SWP_ASYNC);
+            w.Changed = w.Fill = true; w.Checks = 0; w.FilledAt = DateTime.Now; Fill(w);
         }
         else if (!resizable || dialog)
             Win32.SetWindowPos(w.Hwnd, 0, mon.L + (mon.W - r.W) / 2, mon.T + (mon.H - r.H) / 2, 0, 0, Win32.SWP_NOZORDER | Win32.SWP_NOSIZE | Win32.SWP_ASYNC);
         if (w.Changed) SaveLayout();
         Log.Info($"arranged '{w.Title}' game={game} resizable={resizable} dialog={dialog}");
         Win32.ForceForeground(w.Hwnd);
+    }
+
+    static bool Covers(nint h) { var m = Win32.MonitorRect(h); return Win32.GetWindowRect(h, out var r) && r.L <= m.L + 1 && r.T <= m.T + 1 && r.R >= m.R - 1 && r.B >= m.B - 1; }
+    /// <summary>Maximizes a window, then grows it over the strip Windows keeps free for the taskbar.</summary>
+    void Fill(Win w)
+    {
+        var h = w.Hwnd; var mon = Win32.MonitorRect(Home != 0 ? Home : h);
+        if (Win32.MonitorFromWindow(h, 2) != Win32.MonitorFromWindow(Home != 0 ? Home : h, 2)) { if (Win32.IsZoomed(h)) { Win32.ShowWindowAsync(h, Win32.SW_RESTORE); Thread.Sleep(120); } Win32.SetWindowPos(h, 0, mon.L + 40, mon.T + 40, 0, 0, Win32.SWP_NOZORDER | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE); }
+        if (((long)Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & Win32.WS_MAXIMIZEBOX) != 0)
+        {
+            if (!Win32.IsZoomed(h)) { Win32.ShowWindowAsync(h, Win32.SW_MAXIMIZE); for (var i = 0; i < 20 && !Win32.IsZoomed(h); i++) Thread.Sleep(25); }
+            if (Win32.IsZoomed(h))
+            {
+                var work = Win32.WorkRect(h); if (Covers(h) || !Win32.GetWindowRect(h, out var z)) return;
+                int l = z.L - (work.L - mon.L), t = z.T - (work.T - mon.T);
+                // Windows won't let a maximized window grow over that strip, so for a moment it isn't one.
+                var style = (long)Win32.GetWindowLongPtr(h, Win32.GWL_STYLE);
+                Win32.SetWindowLongPtr(h, Win32.GWL_STYLE, (nint)(style & ~Win32.WS_MAXIMIZE));
+                Win32.SetWindowPos(h, 0, l, t, z.R + (mon.R - work.R) - l, z.B + (mon.B - work.B) - t, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
+                for (var i = 0; i < 20 && !Covers(h); i++) Thread.Sleep(15);
+                Win32.SetWindowLongPtr(h, Win32.GWL_STYLE, (nint)((long)Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) | Win32.WS_MAXIMIZE)); return;
+            }
+        }
+        // It can be resized but not maximized. It carries an invisible border; push that off screen so no desktop shows around the edge.
+        Win32.GetWindowRect(h, out var r); int dl = 0, dr = 0, db = 0;
+        if (Win32.DwmGetWindowRect(h, 9, out var v, 16) == 0 && v.W > 0) { dl = Math.Clamp(v.L - r.L, 0, 20); dr = Math.Clamp(r.R - v.R, 0, 20); db = Math.Clamp(r.B - v.B, 0, 20); }
+        Win32.SetWindowPos(h, 0, mon.L - dl, mon.T, mon.W + dl + dr, mon.H + db, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
     }
 
     /// <summary>Puts every window we touched back to its original frame and position.</summary>
@@ -246,7 +273,7 @@ internal sealed class WindowManager : IDisposable
         foreach (var w in touched)
         {
             PutBack(w.Hwnd, w.Pid, w.Style, w.Placement);
-            w.Changed = w.Arranged = false; w.Preexisting = true;
+            w.Changed = w.Arranged = w.Fill = false; w.Preexisting = true;
         }
         SaveLayout();
     }
@@ -283,7 +310,7 @@ internal sealed class WindowManager : IDisposable
     public bool Activate(nint h)
     {
         if (Find(h) is not { } w || !Win32.IsWindow(h)) return false;
-        w.Arranged = true; w.LastActive = DateTime.Now;
+        w.Arranged = true; w.LastActive = DateTime.Now; w.Checks = 0;
         if (Win32.IsIconic(h)) { Win32.ShowWindowAsync(h, Win32.SW_RESTORE); Thread.Sleep(120); }
         Arrange(w);
         return Win32.GetForegroundWindow() == h;
@@ -341,6 +368,8 @@ internal sealed class WindowManager : IDisposable
                 using var full = new Bitmap(r.W, r.H); bool ok;
                 using (var g = Graphics.FromImage(full)) { var dc = g.GetHdc(); ok = Win32.PrintWindow(w.Hwnd, dc, 2); g.ReleaseHdc(dc); }
                 // Some windows hand back solid black; the icon tile looks better than that.
+                // A program that leaves scaling to Windows draws itself small; only that part of the picture counts.
+                if (ok && Win32.GetDpiForWindow(w.Hwnd) is > 0 and var own && Win32.GetDpiForWindow(Home) is var ours && own < ours) { using var part = full.Clone(new Rectangle(0, 0, (int)(r.W * own / ours), (int)(r.H * own / ours)), full.PixelFormat); SaveShot(w, part); continue; }
                 if (ok && Enumerable.Range(1, 60).Any(i => full.GetPixel(r.W * (i % 8 + 1) / 10, r.H * (i / 8 + 1) / 10) is { R: > 12 } or { G: > 12 } or { B: > 12 })) SaveShot(w, full);
             }
             catch (Exception e) { Log.Warn("snapshot: " + e.Message); }
@@ -357,25 +386,30 @@ internal sealed class WindowManager : IDisposable
         modeFor = fg; modeAt = Environment.TickCount64;
         return modeCache = Decide(fg);
     }
+    /// <summary>Programs that read the controller themselves, so a pointer would only be in the way.</summary>
+    static readonly HashSet<string> PadApps = new(StringComparer.OrdinalIgnoreCase) { "kodi.exe", "Plex HTPC.exe", "Playnite.FullscreenApp.exe", "BigBox.exe", "EmulationStation.exe", "ES-DE.exe", "retrobat.exe", "pegasus-fe.exe", "Moonlight.exe", "chiaki.exe", "chiaki-ng.exe", "GeForceNOW.exe", "retroarch.exe" };
+    public static bool IsBigPicture(Win w) => Path.GetFileName(w.Exe).StartsWith("steam", StringComparison.OrdinalIgnoreCase) && w.Title.Contains("Big Picture");
+    public Mode ModeFor(nint h) => Decide(h);
     Mode Decide(nint fg)
     {
         var w = Find(fg);
         if (w?.Override is { } o) return o;
+        if (w is null && (SkipClass.Contains(Win32.ClassName(fg)) || SkipExe.Contains(Path.GetFileName(ExeOf(fg))))) return modeCache; // a notification or an overlay in passing
         var entry = w?.Session?.Entry ?? (w is null ? null : FindGameByExe(w.Exe));
         if (entry is null) { var pid = Win32.Pid(fg); lock (gate) entry = sessions.FirstOrDefault(s => s.Pids.Contains(pid))?.Entry; }
-        if (entry is null) return Mode.Mouse;
-        if (entry.Input == "mouse") return Mode.Mouse;
+        if (entry?.Input == "mouse") return Mode.Mouse;
         var small = Win32.ClassName(fg) == "#32770";
         if (!small && Win32.GetWindowRect(fg, out var r)) { var m = Win32.MonitorRect(fg); small = (long)r.W * r.H < (long)m.W * m.H * 45 / 100; }
         if (small) return Mode.Mouse; // config dialogs and pre-launch windows of games still need pointing at
+        if (w != null)
+        {
+            var exe = Path.GetFileName(w.Exe); if (settings.Pointer.TryGetValue(exe.ToLowerInvariant(), out var chose)) return chose ? Mode.Mouse : Mode.Game;
+            if (PadApps.Contains(exe) || IsBigPicture(w)) return Mode.Game;
+        }
+        if (entry is null) return Mode.Mouse;
         return entry.Input == "pad" || Kind.Playable(entry.EffectiveKind) ? Mode.Game : Mode.Mouse;
     }
-    public Mode ToggleMouse()
-    {
-        var w = Find(Win32.GetForegroundWindow()); if (w is null) return ModeNow();
-        w.Override = ModeNow() == Mode.Mouse ? Mode.Game : Mode.Mouse; modeFor = 0;
-        return w.Override.Value;
-    }
+    public Win? SetMouse(nint h, bool on) { if (Find(h) is not { } w) return null; w.Override = on ? Mode.Mouse : Mode.Game; modeFor = 0; return w; }
 
     // ---------- sessions ----------
     public void Track(Session s) { lock (gate) sessions.Add(s); awaiting = s; TrackSessions(); }

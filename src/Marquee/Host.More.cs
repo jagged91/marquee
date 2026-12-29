@@ -5,6 +5,7 @@ using System.Windows;
 using Marquee.Core;
 using Marquee.Library;
 using Marquee.Shell;
+using Marquee.Store;
 
 namespace Marquee;
 
@@ -97,6 +98,35 @@ internal sealed partial class Host
         static List<string>? Names(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).Distinct().ToList() is { Count: > 0 } l ? l : null : null;
     }
 
+    PlayniteImport? importer; PlayniteImport import => importer ??= new(lib, meta, art, settings, addons.Playnite);
+    /// <summary>An extension changed a game, wants one started, or put up a window.</summary>
+    void Heard(string ev, JsonElement p)
+    {
+        string? V(string k) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        switch (ev)
+        {
+            case "changed" when V("id") is { } id && lib.Get(id) != null: { var set = Changes(p.GetProperty("set"), settings); lib.Update(id, e => SetFields(e, set, settings)); break; }
+            case "import" when V("from") is var from && p.TryGetProperty("game", out var g): if (PlayniteHost.Entry(addons.Playnite.On.FirstOrDefault(a => a.Name == from)?.Id ?? PlayniteHost.Prefix, from ?? "Add-on", g, true) is { } made) lib.Add(made); break;
+            case "note" when V("title") is { } t: Tell(t); if (!wm.Sessions.Any(s => s.IsGame)) Say(t, null, 5); break;
+            case "play" when V("id") is { } id: GoHome(); shell.Emit("start", new { id }); break;
+            case "show" when V("id") is { } id: GoHome(); shell.Emit("show", new { id }); break;
+            case "scan": _ = Scan(false); break;
+            case "ready": shell.Emit("addons"); break;
+            case "window" when V("hwnd") is { } h && wm.Active && !wm.Sessions.Any(s => s.IsGame): _ = Task.Run(async () => { await Task.Delay(400); Back(nint.Parse(h)); }); break;
+        }
+    }
+    /// <summary>Playnite keeps facts and the player's own things side by side. Here corrections to facts go under "edits".</summary>
+    internal static JsonElement Changes(JsonElement set, Settings settings)
+    {
+        var top = new Dictionary<string, object?>(); var facts = new Dictionary<string, object?>();
+        foreach (var f in set.EnumerateObject())
+        {
+            var blank = f.Value.ValueKind == JsonValueKind.Null || f.Value.ValueKind == JsonValueKind.Array && f.Value.GetArrayLength() == 0; if (f.Name is "name" or "fav" or "hidden" or "notes" or "score" or "status" or "lists") top[f.Name] = f.Value; else if (!blank) facts[f.Name] = f.Name == "about" ? PlayniteHost.Plain(f.Value.GetString()) : f.Value;
+            if (f.Name == "status" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is { Length: > 0 } s) { var mine = PlayniteImport.Status(s, settings.Statuses); top["status"] = mine; if (mine != null && !settings.Statuses.Contains(mine)) { settings.Statuses.Add(mine); settings.Save(); } }
+        }
+        if (facts.Count > 0) top["edits"] = facts; return JsonSerializer.SerializeToElement(top, Json.Opt);
+    }
+
     static readonly object Unknown = new();
     async Task<object?> More(string m, JsonElement p)
     {
@@ -110,7 +140,7 @@ internal sealed partial class Host
             case "entry.page":
             {
                 var e = E(); var d = await meta.Deep(e); var plays = Around.Plays.Where(x => x.Id == e.Id).ToList();
-                return new { d.About, d.From, d.Links, facts = Facts(d), notes = e.Notes, e.SortName, edited = e.Edits is null ? [] : typeof(Meta).GetProperties().Where(x => x.GetValue(e.Edits) is not (null or false)).Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]), e.Actions, e.Hooks, e.SkipSharedHooks, e.Hdr, e.Watch, dir = e.InstallDir, count = e.PlayCount, recent = plays.TakeLast(5).Reverse(), manual = Manual(e), canUninstall = e.Installed && e.Kind != Kind.Rom && e.Source != "github" && Stores.Uninstaller(e) != null };
+                return new { d.About, d.From, d.Links, facts = Facts(d), notes = e.Notes, e.SortName, edited = e.Edits is null ? [] : typeof(Meta).GetProperties().Where(x => x.GetValue(e.Edits) is not (null or false)).Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]), e.Actions, e.Hooks, e.SkipSharedHooks, e.Hdr, e.Watch, dir = e.InstallDir, count = e.PlayCount, recent = plays.TakeLast(5).Reverse(), manual = Manual(e), canUninstall = e.Installed && e.Kind != Kind.Rom && e.Source != "github" && (e.Ext != null || Stores.Uninstaller(e) != null) };
             }
             case "entry.shots": return settings.ArtOnline ? (await ArtService.Local(meta.For(E()).Shots?.Take(8) ?? [])).OfType<string>().ToList() : [];
             case "entry.setmany": { var ids = L("ids"); var set = p.GetProperty("set"); lib.UpdateMany(ids, e => SetFields(e, set, settings)); return true; }
@@ -151,10 +181,18 @@ internal sealed partial class Host
             }
             case "notes": if (F("clear")) lock (notes) notes.Clear(); return notes;
 
-            case "addons": return addons.All.Select(a => new { a.Id, a.Name, a.About, a.Author, a.Version, a.Repo, on = settings.AddOns.Contains(a.Id), theme = AddOns.Safe ? null : a.Theme is null ? null : $"https://addons.marquee/{Uri.EscapeDataString(a.Id)}/{a.Theme.Replace('\\', '/')}", runs = a.Library != null || a.Details != null || a.Events.Count > 0 || a.Actions.Count > 0, actions = a.Actions.Select(x => new { x.Title, x.For }) });
-            case "addons.set": { var id = S("id"); settings.AddOns.Remove(id); if (F("on")) settings.AddOns.Add(id); settings.Save(); _ = Scan(false); return true; }
+            case "addons": return addons.Everything.Select(a => new { extension = a.Extension != null, a.Mine, a.Trouble, a.Known, settings = a.HasSettings, details = a.Extension == "MetadataProvider" || a.Details != null, a.Id, a.Name, a.About, a.Author, a.Version, a.Repo, on = settings.AddOns.Contains(a.Id), theme = AddOns.Safe ? null : a.Theme is null ? null : $"https://addons.marquee/{Uri.EscapeDataString(a.Id)}/{a.Theme.Replace('\\', '/')}", runs = a.Extension != null || a.Library != null || a.Details != null || a.Events.Count > 0 || a.Actions.Count > 0, actions = a.Actions.Select(x => new { x.Title, x.For }) });
+            case "addons.set": { var id = S("id"); settings.AddOns.Remove(id); if (F("on")) settings.AddOns.Add(id); settings.Save(); if (id.StartsWith(PlayniteHost.Prefix)) { await addons.Playnite.Settle(); if (addons.Playnite.All().FirstOrDefault(a => a.Id == id) is { Extension: "MetadataProvider" } && F("on")) meta.Retry(); } _ = Scan(false); return true; }
+            case "addons.menu": { var e = E(); var l = new List<object>(); foreach (var a in addons.Playnite.On) try { foreach (var t in (await addons.Playnite.Ask(a.Id, "menu", addons.Describe(e), seconds: 8)).EnumerateArray()) l.Add(new { id = a.Id, name = a.Name, title = t.GetString() }); } catch (Exception x) when (x is IOException or InvalidOperationException) { Log.Warn($"playnite {a.Id}: {x.Message}"); } return l; }
+            case "addons.settings": return (await addons.Playnite.Ask(S("id"), "settings")).ValueKind == JsonValueKind.True;
+            case "addons.playnite": return (await PlayniteShelf.All()).Where(i => i.Type == S("type")).Select(i => new { i.Id, i.Name, i.About, i.Author });
+            case "addons.playnite.install": return await PlayniteShelf.Install(S("id"));
+            case "playnite.here": return PlayniteImport.Here;
+            case "playnite.look": return await import.Look();
+            case "playnite.import": { var r = await import.Go(F("pictures"), F("add")); shell.Emit("library"); return r; }
             case "addons.install": return (await store.FetchAddOn(S("repo"), addons)).Id;
-            case "addons.remove": { var a = addons.All.FirstOrDefault(x => x.Id == S("id")) ?? throw new IOException("That add-on is already gone."); settings.AddOns.Remove(a.Id); settings.Save(); FileServiceRecycle(a.Dir); _ = Scan(false); return true; }
+            case "addons.remove": { var a = addons.Everything.FirstOrDefault(x => x.Id == S("id")) ?? throw new IOException("That add-on is already gone."); if (!a.Mine) throw new IOException("This one belongs to Playnite. Remove it there."); settings.AddOns.Remove(a.Id); settings.Save(); if (a.Extension != null) await addons.Playnite.Settle(); FileServiceRecycle(a.Dir); _ = Scan(false); return true; }
+            case "addons.do" when S("id").StartsWith(PlayniteHost.Prefix): await addons.Playnite.Ask(S("id"), "do", O("entry") is { } eg && lib.Get(eg) is { } g ? addons.Describe(g) : null, new { title = S("title") }); return true;
             case "addons.do": addons.Do(S("id"), p.GetProperty("action").GetInt32(), O("entry") is { } en ? lib.Get(en) : null); return true;
 
             case "backups": return Upkeep.List(settings).Select(f => new { name = f.Name, at = f.LastWriteTime, size = f.Length });

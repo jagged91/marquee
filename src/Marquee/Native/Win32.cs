@@ -17,6 +17,7 @@ internal static partial class Win32
 
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const long WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MAXIMIZEBOX = 0x10000, WS_MINIMIZEBOX = 0x20000, WS_SYSMENU = 0x80000, WS_POPUP = 0x80000000, WS_CHILD = 0x40000000;
+    public const long WS_MAXIMIZE = 0x1000000;
     public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_TOPMOST = 8;
     public const int SW_HIDE = 0, SW_MAXIMIZE = 3, SW_SHOWNOACTIVATE = 4, SW_MINIMIZE = 6, SW_RESTORE = 9;
     public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20, SWP_NOOWNERZORDER = 0x200, SWP_ASYNC = 0x4000;
@@ -35,7 +36,15 @@ internal static partial class Win32
     [DllImport("user32", EntryPoint = "GetWindowLongPtrW")] public static extern nint GetWindowLongPtr(nint h, int i);
     [DllImport("user32", EntryPoint = "SetWindowLongPtrW")] public static extern nint SetWindowLongPtr(nint h, int i, nint v);
     [DllImport("user32")] public static extern nint GetWindow(nint h, uint cmd);
-    [DllImport("user32")] public static extern nint GetForegroundWindow();
+    [DllImport("user32", EntryPoint = "GetForegroundWindow")] static extern nint RealForeground();
+    /// <summary>Tests run on a desktop nobody sees, where Windows has no foreground window. There the highest ordinary window stands in for it.</summary>
+    static readonly bool testing = Environment.GetEnvironmentVariable("MARQUEE_TEST_SAFE") == "1";
+    public static nint GetForegroundWindow()
+    {
+        var real = RealForeground(); if (!testing || real != 0) return real;
+        nint top = 0; EnumWindows((h, _) => { if (!IsWindowVisible(h) || IsIconic(h) || ((long)GetWindowLongPtr(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0 || !GetWindowRect(h, out var r) || r.W < 50) return true; top = h; return false; }, 0);
+        return top;
+    }
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint h);
     [DllImport("user32")] public static extern bool BringWindowToTop(nint h);
     [DllImport("user32")] public static extern bool ShowWindowAsync(nint h, int cmd);
@@ -52,6 +61,12 @@ internal static partial class Win32
     [DllImport("user32")] public static extern bool GetMonitorInfo(nint m, ref MONITORINFO i);
     [DllImport("user32")] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
+    [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int Size; public uint Flags; public nint Cursor; public POINT At; }
+    [DllImport("user32")] static extern bool GetCursorInfo(ref CURSORINFO i);
+    [DllImport("user32")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32")] public static extern uint GetDpiForWindow(nint h);
+    /// <summary>True when nobody draws a pointer: Windows holds it back until a mouse is used. An app that hides it on purpose doesn't count.</summary>
+    public static bool PointerMissing() { var i = new CURSORINFO { Size = Marshal.SizeOf<CURSORINFO>() }; return !GetCursorInfo(ref i) || (i.Flags & 2) != 0 || i.Flags == 0 && GetSystemMetrics(19) == 0; }
     [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
     [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(nint h, int a, out int v, int size);
     [DllImport("dwmapi", EntryPoint = "DwmGetWindowAttribute")] public static extern int DwmGetWindowRect(nint h, int a, out RECT v, int size);
@@ -102,6 +117,8 @@ internal static partial class Win32
         GetMonitorInfo(MonitorFromWindow(hwnd, 1), ref mi);
         return mi.Monitor;
     }
+    /// <summary>The part of the screen Windows maximizes into. It leaves room for the taskbar even while that's hidden.</summary>
+    public static RECT WorkRect(nint hwnd) { var mi = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() }; GetMonitorInfo(MonitorFromWindow(hwnd, 1), ref mi); return mi.Work; }
 
     // ---- input ----
     static readonly int InputSize = Marshal.SizeOf<INPUT>();
@@ -136,7 +153,7 @@ internal static partial class Win32
         if (GetForegroundWindow() == h) return true;
         uint me = GetCurrentThreadId(), fg = GetWindowThreadProcessId(GetForegroundWindow(), out _);
         var attached = fg != 0 && fg != me && AttachThreadInput(me, fg, true);
-        BringWindowToTop(h); SetForegroundWindow(h);
+        BringWindowToTop(h); SetForegroundWindow(h); if (testing) { SetWindowPos(h, -1, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); SetWindowPos(h, -2, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
         if (attached) AttachThreadInput(me, fg, false);
         return GetForegroundWindow() == h;
     }

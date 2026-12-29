@@ -20,6 +20,9 @@ export function call<T = any>(m: string, p?: object): Promise<T> {
   const id = next++;
   return new Promise<T>((ok, no) => { waiting.set(id, { ok, no }); host.postMessage({ id, m, p }); });
 }
+/** The host keeps a log; this is the only way to find out later what went wrong in here. */
+export const report = (e: unknown) => { call("ui.error", { text: String((e as Error)?.stack ?? e).slice(0, 4000) }).catch(() => {}); };
+window.addEventListener("error", (e) => report(e.error ?? e.message)); window.addEventListener("unhandledrejection", (e) => report(e.reason));
 export function on(ev: string, f: (d: any) => void) {
   if (!subs.has(ev)) subs.set(ev, new Set());
   subs.get(ev)!.add(f);

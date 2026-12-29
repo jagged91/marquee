@@ -1,9 +1,9 @@
 import "@fontsource-variable/big-shoulders/wght.css";
 import "@fontsource-variable/instrument-sans/wght.css";
-import { render } from "preact";
+import { Component, render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { call, on } from "./bridge";
-import { Bulbs, Clock, Cover, Glyph, Hints, usePad, type HintSpec } from "./components";
+import { call, on, report } from "./bridge";
+import { Bulbs, Clock, Cover, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
 import { focusFirst } from "./nav";
 import { sfx } from "./sfx";
 import { marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, type Entry, type Screen } from "./state";
@@ -14,6 +14,7 @@ import { Stats } from "./screens/stats";
 import { Asking, GamePage } from "./screens/game";
 import { QuickMenu } from "./screens/quick";
 import { Settings } from "./screens/settings";
+import { Clashes, lookForClashes } from "./screens/clashes";
 import "./styles.css";
 
 const TABS = [["home", "Home"], ["games", "Games"], ["systems", "Systems"], ["apps", "Apps"], ["store", "Store"], ["files", "Files"], ["settings", "Settings"]] as const;
@@ -34,15 +35,21 @@ function Starting({ e }: { e: Entry }) { return <div class="starting" data-layer
 
 function Welcome() {
   const go = (full: boolean) => { setSettings({ welcomeDone: true }); if (full) call("scan", { full: true }); };
-  return <div class="welcome" data-layer><h1>Marquee</h1><p>Every game on this PC, in one place, from the couch.</p><div class="keys"><span><Glyph b="a" />Play</span><span><Glyph b="x" />Options</span><span><Glyph b="y" />Search</span><span><b class="homebtn" />Home, from anywhere</span><span><b class="homebtn" />Hold for the quick menu</span></div><p class="small">When an app needs a mouse, a pointer appears. Left stick moves it, <Glyph b="a" /> clicks, <Glyph b="y" /> opens a keyboard.</p><div><button class="big" data-f data-auto onClick={() => go(true)}>Find my games</button><button class="big ghost" data-f onClick={() => go(false)}>Look around first</button></div></div>;
+  return <div class="welcome" data-layer><h1>Marquee</h1><p>Every game on this PC, in one place, from the couch.</p><div class="keys"><span><Glyph b="a" />Play</span><span><Glyph b="x" />Options</span><span><Glyph b="y" />Search</span><span><b class="homebtn" />Quick menu, from anywhere</span></div><p class="small">When an app needs a mouse, a pointer appears. Left stick moves it, <Glyph b="a" /> clicks, <Glyph b="y" /> opens a keyboard.</p><div><button class="big" data-f data-auto onClick={() => go(true)}>Find my games</button><button class="big ghost" data-f onClick={() => go(false)}>Look around first</button></div></div>;
 }
 
+/** One broken screen shouldn't take the rest with it. */
+class Safe extends Component<{ children: ComponentChildren }, { bad: boolean }> {
+  state = { bad: false }; componentDidCatch(e: unknown) { report(e); this.setState({ bad: true }); }
+  render() { return this.state.bad ? <Empty title="This page didn't load" body="The rest of Marquee still works. A report from Settings, under This PC, helps to fix it."><button class="big" data-f data-auto onClick={() => this.setState({ bad: false })}>Try again</button></Empty> : this.props.children; }
+}
 function App() {
   const [search, setSearch] = useState(false); const main = useRef<HTMLElement>(null); const sc = screen.value; const key = sc.name === "system" ? "system:" + sc.id : sc.name;
   const go = (n: Screen["name"]) => { if (n === screen.value.name) return; sfx.tab(); screen.value = { name: n } as Screen; };
   const shift = (d: number) => { const at = TABS.findIndex(([id]) => id === ((screen.value.name === "system" ? "systems" : screen.value.name === "stats" ? "home" : screen.value.name))); go(TABS[(at + d + TABS.length) % TABS.length][0]); };
   useLayoutEffect(() => { main.current!.scrollTop = 0; hero.value = null; requestAnimationFrame(() => focusFirst()); }, [key]);
   useEffect(() => on("home", () => { setSearch(false); options.value = null; page.value = null; asking.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
+  useEffect(() => { if (settings.value.welcomeDone) lookForClashes(); }, [settings.value.welcomeDone, windows.value.some((w) => /^steam/i.test(w.exe) && w.title.includes("Big Picture"))]);
   usePad((b) => {
     if (starting.value) { if (b === "b") { sfx.back(); starting.value = null; call("launch.leave"); } return true; }
     if (!settings.value.welcomeDone) return false;
@@ -55,8 +62,8 @@ function App() {
     return false;
   }, []);
   const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
-  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</div></main><Hints items={hints} /></div>
-    <StoreDetail />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
+  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
+    <StoreDetail />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
 function Root() { return ready.value ? <App /> : <div class="splash"><h1>Marquee</h1><Bulbs /></div>; }

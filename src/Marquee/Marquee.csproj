@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\marquee.ico</ApplicationIcon>
     <AssemblyName>Marquee</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <Product>Marquee</Product>
     <Description>Marquee - console mode for Windows PCs</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -26,4 +26,17 @@
     <Resource Include="Assets\marquee.ico" />
     <InternalsVisibleTo Include="Marquee.Tests" />
   </ItemGroup>
+  <!-- The program that runs Playnite's extensions is 32-bit .NET Framework, so it's built apart and shipped in a folder of its own. -->
+  <Target Name="PlayniteHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup><_Theirs>SelfContained;RuntimeIdentifier;TargetFramework;PublishDir;OutputPath;OutDir;_IsPublishing;NoBuild</_Theirs></PropertyGroup>
+    <MSBuild Projects="..\Marquee.Playnite\Marquee.Playnite.csproj" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="$(_Theirs)" />
+    <MSBuild Projects="..\Marquee.Playnite\Marquee.Playnite.csproj" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="$(_Theirs)"><Output TaskParameter="TargetOutputs" ItemName="_Helper" /></MSBuild>
+    <PropertyGroup><_HelperDir>@(_Helper->'%(RootDir)%(Directory)')</_HelperDir></PropertyGroup>
+    <ItemGroup><_HelperFile Include="$(_HelperDir)**\*" Exclude="$(_HelperDir)runtimes\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(_HelperFile)" DestinationFolder="$(OutDir)playnite\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PlayniteHostPublish" AfterTargets="Publish">
+    <ItemGroup><_Shipped Include="$(OutDir)playnite\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(_Shipped)" DestinationFolder="$(PublishDir)playnite\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

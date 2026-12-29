@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Marquee.Core;
+using Marquee.Shell;
 
 namespace Marquee.Library;
 
@@ -25,6 +26,14 @@ internal sealed class AddOn
     public List<AddOnAction> Actions { get; set; } = [];
     public string? Repo { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string Dir { get; set; } = "";
+    /// <summary>What kind of Playnite extension this is, or null for one of Marquee's own.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Extension { get; set; }
+    /// <summary>For Playnite extensions: installed through Marquee, so Marquee may remove it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Mine { get; set; } = true;
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasSettings { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? Trouble { get; set; }
+    /// <summary>Reads a store that Marquee reads by itself.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Known { get; set; }
 }
 internal sealed class AddOnAction { public string Title { get; set; } = ""; public string Command { get; set; } = ""; /// <summary>game | app</summary>
     public string For { get; set; } = "game"; }
@@ -37,16 +46,18 @@ internal sealed class AddOns(Settings settings)
 {
     public static string Root => Path.Combine(Paths.Data, "addons");
     public static bool Safe;
+    public PlayniteHost Playnite { get; } = new(settings); public Func<Entry, object> Describe = e => new { id = e.Id, name = e.Name };
     public List<AddOn> All
     {
         get
         {
-            var l = new List<AddOn>(); if (!Directory.Exists(Root)) return l;
-            foreach (var d in Directory.GetDirectories(Root))
+            var l = new List<AddOn>();
+            if (Directory.Exists(Root)) foreach (var d in Directory.GetDirectories(Root))
                 if (Json.Load<AddOn>(Path.Combine(d, "addon.json")) is { } a) { a.Id = Path.GetFileName(d); a.Dir = d; if (a.Name.Length == 0) a.Name = a.Id; if (a.Theme != null && !Inside(d, a.Theme)) a.Theme = null; l.Add(a); }
             return l;
         }
     }
+    public IEnumerable<AddOn> Everything => [.. All, .. Playnite.All()];
     static bool Inside(string dir, string rel) { var p = Path.GetFullPath(Path.Combine(dir, rel)); return Util.Under(p, dir) && File.Exists(p); }
     public IEnumerable<AddOn> On => Safe ? [] : All.Where(a => settings.AddOns.Contains(a.Id));
 
@@ -83,15 +94,24 @@ internal sealed class AddOns(Settings settings)
                 }
             }
             catch (Exception e) when (e is JsonException or IOException or System.ComponentModel.Win32Exception) { Log.Warn($"add-on {a.Id}: {e.Message}"); }
-        return all;
+        all.AddRange(Playnite.Library().GetAwaiter().GetResult()); return all;
     }
-    public async Task<Meta?> Details(Entry e)
+    /// <summary>The first of Marquee's own add-ons that knows the game, with gaps filled by Playnite extensions.</summary>
+    public async Task<Meta?> Details(Entry e) { var m = await Mine(e); return await Playnite.Details(e, Describe(e)) is { } p ? m is null ? p : m.With(p) : m; }
+    async Task<Meta?> Mine(Entry e)
     {
         foreach (var a in On.Where(a => a.Details != null))
             if (await Ask(a, a.Details!, Json.Write(new { id = e.Id, name = e.CustomName ?? e.Name, system = e.System, source = e.Source }), 30) is { Length: > 2 } t && Json.Read<Meta>(t) is { } m) { m.From ??= a.Name; return m; }
         return null;
     }
     public void Tell(string ev, Dictionary<string, string> facts) { foreach (var a in On) if (a.Events.TryGetValue(ev, out var c)) try { using var _ = Start(a, c, facts, false); } catch (Exception e) { Log.Warn($"add-on {a.Id} {ev}: {e.Message}"); } }
+    /// <summary>For moments in a game. Returns false when an extension says it shouldn't start.</summary>
+    public bool Tell(string ev, Dictionary<string, string> facts, Session s, long seconds = 0)
+    {
+        Tell(ev, facts); if (Playnite.Pid is null) return true; var ask = Playnite.Tell(ev, Describe(s.Entry), new { rom = facts.GetValueOrDefault("GAME_ROM"), pid = (int)s.RootPid, seconds }, ev == "gameStarting" ? 45 : 20);
+        if (ev != "gameStarting") { _ = ask.ContinueWith(t => Log.Warn("playnite: " + t.Exception!.GetBaseException().Message), TaskContinuationOptions.OnlyOnFaulted); return true; }
+        try { return !(ask.GetAwaiter().GetResult() is { ValueKind: JsonValueKind.Object } r && r.TryGetProperty("cancel", out var c) && c.GetBoolean()); } catch (IOException e) { Log.Warn("playnite: " + e.Message); return true; }
+    }
     public void Do(string id, int action, Entry? e) { var a = On.FirstOrDefault(x => x.Id == id) ?? throw new IOException("That add-on is switched off."); using var _ = Start(a, a.Actions[action].Command, e is null ? new() { ["EVENT"] = "action" } : Around.Facts(e, "action"), false); }
 
     /// <summary>Unpacks a downloaded archive into place. The folder name comes from the project, never from the archive.</summary>
@@ -101,5 +121,5 @@ internal sealed class AddOns(Settings settings)
         var a = Json.Load<AddOn>(at) ?? throw new IOException("Its addon.json can't be read."); var id = repo.Replace('/', '.').ToLowerInvariant(); var to = Path.Combine(Root, id); Directory.CreateDirectory(Root);
         if (Directory.Exists(to)) Directory.Delete(to, true); CopyAll(Path.GetDirectoryName(at)!, to); a.Repo = repo; Json.Save(Path.Combine(to, "addon.json"), a, true); a.Id = id; a.Dir = to; return a;
     }
-    static void CopyAll(string from, string to) { foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) { var t = Path.Combine(to, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t, true); } }
+    internal static void CopyAll(string from, string to) { foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) { var t = Path.Combine(to, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t, true); } }
 }

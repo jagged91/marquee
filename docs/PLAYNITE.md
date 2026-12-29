@@ -1,6 +1,6 @@
 # Marquee and Playnite
 
-[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Marquee only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026. Marquee shares no code with it.
+[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Marquee only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026. Marquee's helper for Playnite extensions uses Playnite's public SDK.
 
 ## Where each feature is
 
@@ -11,7 +11,7 @@
 | Play time from stores | Steam, GOG and itch.io. Settings, Library. |
 | Add games by hand, scan folders | Settings, Library: pick a program, scan extra folders, or add just a name. |
 | Exclusion list | Remove a game from its Options. Bring it back in Settings, Library. |
-| Descriptions, genres, scores, links and the rest | Looked up on Steam, or on Wikipedia for console games. Press X on a game, then About this game. |
+| Descriptions, genres, scores, links and the rest | Looked up on Steam, GOG, Wikipedia and Wikidata, or with a Playnite extension such as IGDB. Press X on a game, then About this game. |
 | Edit any field | Options, Edit details. Your changes always win over what was found, and can be undone. |
 | Covers, backgrounds, icons | Options, Artwork: pick from what was found, or use your own picture. |
 | Completion status, favorites, hidden, notes, user score | On the game's page and in Options. You can rename the statuses. |
@@ -29,12 +29,12 @@
 | Built-in and custom emulators | [Set up for you](EMULATORS.md), or add your own in Settings, Emulators. |
 | HDR per game | Options, Turn on HDR. |
 | Close store apps after a game | Settings, Starting games. |
-| Themes and extensions | [Add-ons](ADDONS.md). |
+| Themes and extensions | [Add-ons](ADDONS.md), including [many Playnite extensions](ADDONS.md#playnite-extensions). |
 | `playnite://` links and command line | `marquee://start/<id>`, `marquee://show/<id>` and `--start <id>`. Links are off until you turn them on. |
 | Desktop shortcuts | Options, Put a shortcut on the desktop. |
 | Backups, updates, safe mode, diagnostics | Settings, Backups and updates. |
 | Portable copy | Start with `--data <folder>`. |
-| Languages | English, Spanish, German, French, Brazilian Portuguese. |
+| Languages | English, Spanish, German, French, Brazilian Portuguese, Italian, Polish, Russian, Simplified Chinese. |
 | Full-screen settings | Settings, Look and sound: theme, text and cover size, names, clock, battery, backgrounds, music and volumes. |
 
 ## Different on purpose
@@ -44,10 +44,12 @@
 - **No icons, custom sort names per field or HTML descriptions.** They don't help from three metres away.
 - **Library lookups need no accounts or keys.** The exception is the full Steam list, where you sign in once on Steam's own page.
 
+## Moving over
+
+Settings, Library, **Bring in your Playnite library** copies play time, favorites, hidden games, notes, lists, statuses, descriptions and covers. It shows what it found first, makes a backup, and only fills gaps: anything you've set in Marquee stays. Playnite isn't changed, and you can run it again later.
+
 ## What Playnite still does better
 
-- **Extensions.** Playnite has hundreds. They're written for Playnite and don't run here, and nobody has published a Marquee add-on yet.
-- **Metadata sources.** IGDB and others are available there. Marquee uses Steam and Wikipedia, so obscure games may have no details.
-- **Languages.** Playnite has many more.
-- **Moving over.** Marquee doesn't import a Playnite library. Play time comes from the stores, not from Playnite.
+- **Extensions.** Many run in Marquee, but not all: themes, side panels and anything that changes Playnite's own screens can't. Only a few have been tried here.
+- **Languages.** Playnite has many more, checked by people who speak them.
 - **Years of use.** Marquee is new. The [README](../README.md#not-tested-yet) lists what hasn't been tested.

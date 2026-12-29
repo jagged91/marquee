@@ -29,7 +29,7 @@ Works with **RetroArch, PCSX2, DuckStation, Dolphin, Cemu, xemu and RPCS3**.
 - **You can turn it off**, for everything in the quick menu or Settings, or per game.
 
 If a controller drops out and comes back, RetroArch gets everyone back in their seats within a few seconds; you'll see it
-leave and return to full screen. If the controllers really changed, hold Home and pick **Use these now**. In the RetroArch
+leave and return to full screen. If the controllers really changed, press Home and pick **Use these now**. In the RetroArch
 that Marquee runs, that saves, restarts and carries on from the same moment. Other emulators have to start the game again.
 
 Limits:

@@ -93,6 +93,7 @@ internal sealed unsafe class Controllers : IDisposable
     void Add(SDL_JoystickID id)
     {
         if (pads.ContainsKey(id)) return;
+        if (Environment.GetEnvironmentVariable("MARQUEE_TEST_SAFE") == "1" && !SDL_IsJoystickVirtual(id)) return; // someone may be playing with it while tests run
         var g = SDL_OpenGamepad(id);
         if (g == null) { Log.Warn("open gamepad: " + SDL_GetError()); return; }
         var path = SDL_GetGamepadPath(g) ?? $"pad-{(uint)id}"; var serial = SDL_GetGamepadSerial(g); if (serial is null || serial.Trim('0', ' ', ':', '-').Length < 4) serial = null;
