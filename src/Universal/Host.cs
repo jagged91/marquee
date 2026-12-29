@@ -55,7 +55,7 @@ internal sealed partial class Host : IDisposable
         pads.DevicesChanged += () => { shell.Emit("pads", pads.Connected); _ = PadsMoved(); };
         router.UiButton += (b, rep) => shell.Emit("pad", new { b, rep }); router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b)); keyboard.Into = (text, key) => { if (wm.ModeNow() != Mode.Pane) return false; addons.Playnite.Pad(text is null ? "key" : "type", text ?? key.ToString()); return true; }; router.PaneButton += (b, _) => addons.Playnite.Pad(b);
         router.Home += HomeButton; router.Chord += Chord; router.CursorMoved += cursor.Track; router.ToggleKeyboard += () => Ui(ToggleKeyboard);
-        router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else cursor.Hide(); });
+        router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else { cursor.Away(); var at = Win32.GetForegroundWindow(); if (wm.ModeNow() == Mode.Game) Park(at); } });
         router.AppButton += b => browser is { } w && Win32.GetForegroundWindow() == w.Handle && w.Dispatcher.Invoke(() => w.Pad(b));
         keyboard.Closed_ += () => shell.Emit("keyboard", false); keyboard.Opened += () => shell.Emit("keyboard", true);
         _ = Task.Run(() => new PadSetup().Restore()); // in case the PC went down mid-game
@@ -75,11 +75,15 @@ internal sealed partial class Host : IDisposable
     {
         Ui(() =>
         {
+            // Already here: a game that ended a moment ago mustn't close what the player has opened since.
+            if (wm.Active && Win32.GetForegroundWindow() == shell.Handle) { shell.Emit("home", new { here = true }); return; }
             wm.StopWaiting(); keyboard.Dismiss(); var fromDesktop = !wm.Active; wm.Active = true; restored = false; shell.SetBusy(false);
             Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("home", new { fromDesktop });
         });
     }
-    void Back(nint h) { Ui(keyboard.Dismiss); shell.Emit("leaving"); wm.Activate(h); Ui(() => shell.SetBusy(true)); }
+    void Back(nint h) { Ui(keyboard.Dismiss); shell.Emit("leaving"); wm.Activate(h); if (wm.Find(h)?.Override == Mode.Game) Park(h); Ui(() => shell.SetBusy(true)); }
+    /// <summary>The real pointer stays wherever it was last put, on top of the game. The corner is out of the way.</summary>
+    void Park(nint h) { if (!wm.Active || h == shell.Handle || Win32.GetForegroundWindow() != h) return; var m = Win32.MonitorRect(h); Win32.SetCursorPos(m.R - 1, m.B - 1); }
     void Chord(Btn b)
     {
         if (!wm.Active) return;
@@ -97,13 +101,18 @@ internal sealed partial class Host : IDisposable
         }
     }
     /// <summary>The home button: the game steps back and everything you might want mid-game is one press away. From says whether closing the menu returns to it.</summary>
-    void QuickMenu()
+    TaskCompletionSource? quickReady; bool opening;
+    async void QuickMenu()
     {
+        if (opening) return;
         var fg = Win32.GetForegroundWindow(); var away = fg != shell.Handle; var list = wm.List();
         var w = (away ? wm.Find(fg) : null) ?? list.Where(x => x.LastActive != default || x.Session?.IsGame == true).OrderByDescending(x => x.Session?.IsGame == true).ThenByDescending(x => x.LastActive).FirstOrDefault();
-        if (away) { if (wm.Active) wm.Snapshot(); GoHome(); }
+        var behind = away && wm.Active ? wm.Snapshot(true) : null; opening = away; var ready = quickReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui(hud.Hide); pads.Rumble(0x2000, 0x3000, 40);
-        shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : null });
+        shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, behind, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : null });
+        if (!away) return;
+        await Task.WhenAny(ready.Task, Task.Delay(700)); opening = false; if (w is null) { GoHome(); return; }
+        Ui(() => { wm.StopWaiting(); keyboard.Dismiss(); wm.Active = true; restored = false; shell.SetBusy(false); Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("front", true); });
     }
     List<string> Players()
     {
@@ -235,7 +244,7 @@ internal sealed partial class Host : IDisposable
     }
 
     // ---------- answers for the UI ----------
-    object Windows() => wm.List().Select(w => new { hwnd = w.Hwnd.ToString(), title = w.Title, exe = Path.GetFileNameWithoutExtension(w.Exe), entry = w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, shot = w.Shot is null ? null : "shots/" + w.Shot, game = w.Session?.IsGame ?? false, pointer = wm.ModeFor(w.Hwnd) == Mode.Mouse }).ToList();
+    object Windows() => wm.List().Select(w => new { hwnd = w.Hwnd.ToString(), title = w.Title, exe = Path.GetFileNameWithoutExtension(w.Exe), entry = w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, shot = w.Shot is null ? null : "shots/" + w.Shot, icon = w.Shot is null && w.Icon is { } ic ? "shots/" + ic : null, game = w.Session?.IsGame ?? false, pointer = wm.ModeFor(w.Hwnd) == Mode.Mouse }).ToList();
     object Shape(Entry e)
     {
         var a = art.Get(e.Id); var d = meta.For(e);
@@ -313,6 +322,7 @@ internal sealed partial class Host : IDisposable
             case "settings.set": SetSettings(p); if (p.TryGetProperty("discordStatus", out _) || p.TryGetProperty("discordApp", out _)) ShowPlaying(); return settings;
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
+            case "quick.ready": quickReady?.TrySetResult(); return true;
             case "capture": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); await Task.Delay(900); await TakePicture(h); return true; }
             case "capture.video": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); if (Win32.GetForegroundWindow() != h) throw new IOException("The game didn't come back to the front."); await Task.Delay(500); Chords((ushort)(F("last") ? 0x47 : 0x52)); return true; }
             case "captures": return await Task.Run(Captures.All);

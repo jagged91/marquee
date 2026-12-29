@@ -4,14 +4,14 @@ import { Component, render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, on, report } from "./bridge";
 import { Clock, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
-import { focusFirst } from "./nav";
+import { current, focusFirst } from "./nav";
 import { Mark } from "./icons";
 import { Intro, intro } from "./intro";
 import { Air, keepSmooth, level } from "./fx";
 import { Starting } from "./start";
 import { useTint } from "./themes";
 import { music, sfx } from "./sfx";
-import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, remote, type Screen } from "./state";
+import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, remote, veil, type Screen } from "./state";
 import { Apps, focusedEntry, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
 import { NoEmulator, Store, StoreDetail, stageText } from "./screens/store";
 import { RecompDetail, Recomps, RecompSetup, recompStage } from "./screens/recomps";
@@ -61,7 +61,8 @@ function App() {
   const go = (n: Screen["name"]) => { if (n === screen.value.name) return; sfx.tab(); screen.value = { name: n } as Screen; };
   const shift = (d: number) => { const at = TABS.findIndex(([id]) => id === ((screen.value.name === "system" ? "systems" : UNDER.includes(screen.value.name) ? "apps" : screen.value.name))); go(TABS[(at + d + TABS.length) % TABS.length][0]); };
   useLayoutEffect(() => { main.current!.scrollTop = 0; hero.value = null; requestAnimationFrame(() => focusFirst()); }, [key]);
-  useEffect(() => on("home", () => { setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
+  useEffect(() => on("quick", (d) => { if (!d.from) return; setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; }), []);
+  useEffect(() => on("home", (d) => { if (d?.here) return; setTimeout(() => { if (!current()) focusFirst(); }, 60); setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
   useEffect(keepSmooth, []); useRest(); const [deep, setDeep] = useState(false);
   useEffect(() => { if (settings.value.welcomeDone) lookForClashes(); }, [settings.value.welcomeDone, windows.value.some((w) => /^steam/i.test(w.exe) && w.title.includes("Big Picture"))]);
   usePad((b) => {
@@ -78,7 +79,7 @@ function App() {
   const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "captures" ? [["a", "Open"], ["x", "Options"], ["b", "Back"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "recomps" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
   return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name} data-deep={deep && sc.name === "home" ? "" : undefined}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main" onScroll={(ev) => { const d = ev.currentTarget.scrollTop > innerHeight * 0.12; if (d !== deep) setDeep(d); }}><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "recomps" ? <Recomps /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : sc.name === "captures" ? <Captures /> : sc.name === "trophies" ? <Trophies /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
     <StoreDetail /><RecompDetail /><RecompSetup />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting key={starting.value.id} e={starting.value} note={working.value} />}
-    {resting.value && <Rest />}
+    {veil.value && <div class="veil" style={{ backgroundImage: veil.value === "none" ? undefined : `url(${veil.value})` }} />}{resting.value && <Rest />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
 function Root() { return <>{ready.value ? <App /> : !opening.value && <div class="splash"><Wordmark /></div>}{opening.value && <Intro key="open" src={opening.value} onDone={() => { opening.value = null; if (!asleep.value) music.play(); setTimeout(() => focusFirst(), 0); }} />}{intro.value && <Intro key="try" src={intro.value} onDone={() => { intro.value = null; }} />}</>; }

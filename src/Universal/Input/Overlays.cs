@@ -50,12 +50,13 @@ internal sealed class CursorOverlay : OverlayWindow
     public void ShowAt()
     {
         var size = Math.Clamp((Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Cursors", "CursorBaseSize", 32) as int? ?? 32) / 32.0, 1, 6) * 0.46;
-        arrow.LayoutTransform = new ScaleTransform(size, size); Width = Height = 60 * size + 30; lastX = int.MinValue; Left = Top = -9000; Show(); Raise();
+        arrow.LayoutTransform = new ScaleTransform(size, size); Width = Height = 60 * size + 30; lastX = int.MinValue; Left = Top = -9000; Show(); Raise(); on = true;
     }
+    volatile bool on; public void Away() { on = false; Hide(); }
     /// <summary>Called from the controller thread; moves without touching WPF layout.</summary>
     public void Track(int x, int y)
     {
-        var draw = Win32.PointerMissing(); if (Handle == 0 || (x == lastX && y == lastY && draw == drawn)) return;
+        var draw = Win32.PointerMissing(); if (!on || Handle == 0 || (x == lastX && y == lastY && draw == drawn)) return;
         lastX = x; lastY = y; drawn = draw;
         var off = (int)(Pad * dpi);
         Win32.SetWindowPos(Handle, -1, draw ? x - off : -9000, draw ? y - off : -9000, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);

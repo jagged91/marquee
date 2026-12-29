@@ -12,7 +12,7 @@ export interface CustomEmulator { exe: string; name: string; args: string; syste
 export interface Note { at: string; title: string; body?: string; do?: string }
 export interface AddOn { id: string; name: string; about?: string; author?: string; version?: string; repo?: string; on: boolean; theme?: string; runs: boolean; extension: boolean; mine: boolean; trouble?: string; known: boolean; settings: boolean; actions: { title: string; for: "game" | "app" }[] }
 export interface Sys { id: string; short: string; name: string; maker: string; year: number; color: string; classic?: boolean }
-export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; game: boolean; pointer: boolean }
+export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; icon?: string; game: boolean; pointer: boolean }
 export interface Clash { id: string; title: string; body: string; fix: "steam" | "steam-interface" | "gamebar" | "gaming" }
 export interface Pad { key: string; name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
@@ -79,6 +79,9 @@ export const noEmulator = signal<{ entry: Entry; system: string } | null>(null);
 /** The quick menu: which window it's about, and whether closing it goes back there. */
 export const quick = signal<{ hwnd?: string; id?: string; title?: string; from: boolean; tab?: "pads" } | null>(null);
 /** Closes the quick menu, and goes back to the game if it was opened from one. */
+/** The game as it looked when the menu opened. It stays up until the game itself is back, so Home never shows in between. */
+export const veil = signal<string | null>(null); let lifting = 0;
+export const liftVeil = (ms: number) => { clearTimeout(lifting); if (ms) lifting = window.setTimeout(() => { veil.value = null; }, ms); else veil.value = null; };
 export const leaveQuick = () => { const q = quick.value; quick.value = null; if (q?.from && windows.value.some((w) => w.hwnd === q.hwnd)) call("win.show", { hwnd: q.hwnd }).catch(fail); };
 /** Settings elsewhere that fight over the home button. Null while the player isn't being asked. */
 export const clashes = signal<Clash[] | null>(null);
@@ -159,11 +162,17 @@ export async function boot() {
   on("rehearse", (d) => { starting.value = byId.value.get(d.id) ?? d.entry ?? null; });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
   on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });
-  on("working", (t: string) => { working.value = t; }); on("quick", (d) => { asleep.value = false; if (!settings.value.welcomeDone) return; if (quick.value) { sfx.back(); leaveQuick(); return; } sfx.select(); quick.value = d; });
+  on("working", (t: string) => { working.value = t; }); on("quick", async (d) => {
+    if (!settings.value.welcomeDone) { call("quick.ready").catch(() => {}); return; } if (quick.value && !asleep.value) { sfx.back(); leaveQuick(); return; }
+    document.body.classList.remove("mouse"); starting.value = null; sfx.select(); clearTimeout(lifting); if (!d.from) { asleep.value = false; veil.value = null; quick.value = d; return; }
+    // Everything is drawn behind the game first. Only then does Universal come forward.
+    veil.value = d.behind ? art(d.behind)! : "none"; quick.value = null; quick.value = d; if (d.behind) { const i = new Image(); i.src = art(d.behind)!; await i.decode().catch(() => {}); }
+    requestAnimationFrame(() => requestAnimationFrame(() => { call("quick.ready").catch(() => {}); }));
+  });
   // Windows can hand Universal the screen without anyone pressing home, for example when an app closes.
-  on("front", (yes: boolean) => { asleep.value = !yes; if (yes && !starting.value) music.play(); else if (!yes) music.pause(); });
+  on("front", (yes: boolean) => { asleep.value = !yes; if (yes && !starting.value) music.play(); else if (!yes) { music.pause(); if (veil.value && !quick.value) liftVeil(300); } });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
-  on("home", () => { asleep.value = false; music.play(); starting.value = null; quick.value = null; });
-  on("leaving", () => { asleep.value = true; music.pause(); quick.value = null; });
+  on("home", () => { asleep.value = false; document.body.classList.remove("mouse"); music.play(); starting.value = null; quick.value = null; liftVeil(0); });
+  on("leaving", () => { asleep.value = true; music.pause(); quick.value = null; if (veil.value) liftVeil(2500); });
   setInterval(async () => { if (!asleep.value) status.value = await call("status"); }, 15_000);
 }

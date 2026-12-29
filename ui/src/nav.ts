@@ -7,11 +7,14 @@ import { sfx } from "./sfx";
  */
 export type Button = "up" | "down" | "left" | "right" | "a" | "b" | "x" | "y" | "lb" | "rb" | "lt" | "rt" | "view" | "menu" | "l3" | "r3";
 type Handler = (b: Button, repeat: boolean) => boolean | void;
-const handlers: Handler[] = [];
+const handlers: { id: number; h: Handler }[] = []; let nextId = 1;
+/** An open sheet keeps the controller to itself: handlers from before it opened don't hear anything until it closes. */
+const floors: number[] = [];
+export function pushFloor() { const id = nextId++; floors.push(id); return () => { const i = floors.indexOf(id); if (i >= 0) floors.splice(i, 1); }; }
 const rowMemory = new WeakMap<Element, HTMLElement>();
 const layerMemory = new WeakMap<Element, HTMLElement>();
 
-export function pushHandler(h: Handler) { handlers.push(h); return () => { const i = handlers.indexOf(h); if (i >= 0) handlers.splice(i, 1); }; }
+export function pushHandler(h: Handler) { const me = { id: nextId++, h }; handlers.push(me); return () => { const i = handlers.indexOf(me); if (i >= 0) handlers.splice(i, 1); }; }
 
 export const layer = (): HTMLElement => { const l = document.querySelectorAll<HTMLElement>("[data-layer]"); return l[l.length - 1] ?? document.body; };
 const visible = (e: HTMLElement) => e.offsetParent !== null && !e.hasAttribute("disabled");
@@ -88,7 +91,7 @@ export function move(dir: "up" | "down" | "left" | "right"): boolean {
 const isText = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type === "text";
 
 export function press(b: Button, repeat = false) {
-  for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i](b, repeat)) return;
+  const floor = Math.max(0, ...floors); for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i].id > floor && handlers[i].h(b, repeat)) return;
   switch (b) {
     case "up": case "down": case "left": case "right": move(b) ? sfx.move() : !repeat && sfx.edge(); break;
     case "a": { const c = current(); if (!c) { focusFirst(); break; } if (isText(c)) call("keyboard", { open: true }); else { sfx.select(); c.click(); } break; }

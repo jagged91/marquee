@@ -40,7 +40,7 @@ internal sealed class ShellWindow : Window
 
     public async Task Load(int debugPort)
     {
-        var o = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" + (debugPort > 0 ? $" --remote-debugging-port={debugPort}" : "") };
+        var o = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion" + (debugPort > 0 ? $" --remote-debugging-port={debugPort}" : "") };
         Env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Paths.Data, "webview"), o);
         await view.EnsureCoreWebView2Async(Env); var c = view.CoreWebView2; var s = c.Settings;
         s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.IsZoomControlEnabled = s.AreBrowserAcceleratorKeysEnabled = s.IsSwipeNavigationEnabled = false; s.AreDevToolsEnabled = debugPort > 0; s.IsBuiltInErrorPageEnabled = false;
@@ -55,6 +55,8 @@ internal sealed class ShellWindow : Window
         c.NewWindowRequested += (_, a) => a.Handled = true;
         c.WebMessageReceived += OnMessage;
         c.ProcessFailed += (_, a) => { Log.Error("UI process failed: " + a.ProcessFailedKind); if (a.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); };
+        // Coming back from the desktop, Windows doesn't always hand the page the keyboard, and then nothing looks selected. The page always acts as if it has it.
+        c.NavigationCompleted += async (_, _) => { try { await c.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", """{"enabled":true}"""); } catch (Exception e) { Log.Warn("focus: " + e.Message); } };
         c.Navigate(Origin + "/index.html");
     }
 
@@ -77,6 +79,6 @@ internal sealed class ShellWindow : Window
     void Post(object o) { var j = Json.Write(o); if (Dispatcher.CheckAccess()) Send(j); else Dispatcher.BeginInvoke(() => Send(j)); }
     void Send(string j) { try { view.CoreWebView2?.PostWebMessageAsJson(j); } catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { } }
     public void Emit(string ev, object? data = null) => Post(new { ev, d = data });
-    public void FocusView() { Activate(); view.Focus(); }
+    public void FocusView() { Activate(); System.Windows.Input.Keyboard.ClearFocus(); view.Focus(); }
     public void SetBusy(bool background) { if (view.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = background ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
 }

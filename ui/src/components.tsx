@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call } from "./bridge";
-import { focus, focusFirst, restore, pushHandler, type Button } from "./nav";
+import { focus, focusFirst, pushFloor, restore, pushHandler, type Button } from "./nav";
 import { PlatformIcon, Rebuilt } from "./icons";
 import { sfx } from "./sfx";
 import { art, family, hero, launch, press, letter, playable, settings, sysById, want, type Entry } from "./state";
@@ -105,13 +105,22 @@ export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { ma
   );
 }
 
+/** Going from one sheet to the next changes what's in it. The sheet itself stays where it is. */
+const trail: string[] = []; let closed = 0, wasSide = false;
+function arrive(label: string, side: boolean): "" | "next" | "back" {
+  const open = document.querySelectorAll(".scrim").length > 0, joined = side === wasSide && (open || performance.now() - closed < 160); wasSide = side;
+  if (!open && performance.now() - closed >= 160) trail.length = 0;
+  const back = trail.length > 1 && trail[trail.length - 2] === label; if (back) trail.pop(); else if (trail[trail.length - 1] !== label) trail.push(label); return !joined ? "" : back ? "back" : "next";
+}
 /** A layer that takes over the controller until closed. */
 export function Sheet({ children, onClose, side, label, hints }: { children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [how] = useState(() => arrive(label, !!side)), born = useRef(performance.now()); useLayoutEffect(() => { const off = pushFloor(); return () => { off(); closed = performance.now(); }; }, []);
   useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { restore(back); }, 0); }; }, []);
   usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } return !["up", "down", "left", "right", "a"].includes(b); });
   // Rendered outside the page so scrolling and page transitions never clip it.
-  return createPortal(<div class={`scrim ${side ? "side" : ""}`} data-layer ref={ref} onClick={(e) => e.target === ref.current && onClose()} role="dialog" aria-label={label}><div class="sheet"><div class="sheet-body" data-scroll="y">{children}</div><Hints items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
+  return createPortal(<div class={`scrim ${side ? "side" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
+    if (e.target === ref.current && document.body.classList.contains("mouse") && performance.now() - born.current > 500) onClose(); }} role="dialog" aria-label={label}><div class="sheet"><div class="sheet-body" data-scroll="y">{children}</div><Hints items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
 }
 
 export function Item({ title, note, value, onClick, danger, auto, disabled }: { title: ComponentChildren; note?: ComponentChildren; value?: ComponentChildren; onClick: () => void; danger?: boolean; auto?: boolean; disabled?: boolean }) {

@@ -42,7 +42,7 @@ internal sealed class Win
 {
     public nint Hwnd; public uint Pid; public string Title = "", Exe = "";
     public Session? Session; public bool Preexisting, Arranged, Changed; public nint Style; public Win32.WINDOWPLACEMENT Placement;
-    public Mode? Override; public DateTime FirstSeen = DateTime.Now, LastActive; public string? Shot; public bool WarnedElevated;
+    public Mode? Override; public DateTime FirstSeen = DateTime.Now, LastActive; public string? Shot, Icon; public int Looks; public bool WarnedElevated;
     /// <summary>Should cover the screen. Checked again a few times, because some programs put their old size back once they finish loading.</summary>
     public bool Fill; public int Checks; public DateTime FilledAt;
 }
@@ -60,7 +60,7 @@ internal sealed class WindowManager : IDisposable
     readonly Settings settings;
     readonly Timer timer;
     readonly uint me = (uint)Environment.ProcessId;
-    int busy, beat; string lastSig = "";
+    int busy, beat, looking; string lastSig = "";
     nint modeFor; Mode modeCache; long modeAt;
 
     public nint Home { get; set; }
@@ -144,11 +144,12 @@ internal sealed class WindowManager : IDisposable
             homeSeen |= fg == Home; if (fg != 0 && fg == Home != front) { front = !front; FrontChanged?.Invoke(front); }
             foreach (var w in arrange) Arrange(w);
             if (Active && Find(fg) is { Fill: true, Checks: < 4 } f && DateTime.Now - f.FilledAt > TimeSpan.FromSeconds(1)) { f.Checks++; f.FilledAt = DateTime.Now; if (!Covers(fg)) Fill(f); }
+            if (beat % 12 == 0 && List().Any(w => w.Shot is null && w.Looks < 5) && Interlocked.Exchange(ref looking, 1) == 0) _ = Task.Run(() => { try { SnapshotMissing(); } finally { looking = 0; } });
             FollowLaunch();
             foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
             if (Active && fg != Home) CheckForeground(fg);
-            var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}{w.Override}"));
+            var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}{w.Icon}{w.Override}"));
             if (sig != lastSig) { lastSig = sig; Changed?.Invoke(); }
         }
         catch (Exception e) { Log.Error("window manager", e); }
@@ -332,21 +333,27 @@ internal sealed class WindowManager : IDisposable
     }
 
     /// <summary>Grabs what's on screen for the switcher card. Call just before covering it.</summary>
-    public void Snapshot()
+    /// <returns>With full, also a picture of the whole screen at its own size, or nothing if Windows only gave black.</returns>
+    public string? Snapshot(bool whole = false)
     {
         var h = Win32.GetForegroundWindow();
-        if (h == Home || Find(h) is not { } w || !Win32.GetWindowRect(h, out var r)) return;
+        if (h == Home || Find(h) is not { } w || !Win32.GetWindowRect(h, out var r)) return null;
         try
         {
             var m = Win32.MonitorRect(h);
             int l = Math.Max(r.L, m.L), t = Math.Max(r.T, m.T), ww = Math.Min(r.R, m.R) - l, hh = Math.Min(r.B, m.B) - t;
-            if (ww < 50 || hh < 50) return;
+            if (ww < 50 || hh < 50) return null;
             using var full = new Bitmap(ww, hh);
-            using (var g = Graphics.FromImage(full)) g.CopyFromScreen(l, t, 0, 0, full.Size);
-            SaveShot(w, full);
+            using (var g = Graphics.FromImage(full))
+                try { g.CopyFromScreen(l, t, 0, 0, full.Size); } catch (System.ComponentModel.Win32Exception) { var dc = g.GetHdc(); Win32.PrintWindow(h, dc, 2); g.ReleaseHdc(dc); ww = m.W; hh = m.H; }
+            if (Blank(full)) return null; SaveShot(w, full); if (!whole) return null;
+            var name = $"behind-{DateTime.Now.Ticks:x}.jpg"; foreach (var old in Directory.GetFiles(Shots, "behind-*.jpg")) try { File.Delete(old); } catch (IOException) { }
+            using var all = ww == m.W && hh == m.H ? null : new Bitmap(m.W, m.H); if (all != null) using (var g = Graphics.FromImage(all)) g.CopyFromScreen(m.L, m.T, 0, 0, all.Size);
+            using var q = new EncoderParameters(1); q.Param[0] = new(System.Drawing.Imaging.Encoder.Quality, 88L); (all ?? full).Save(Path.Combine(Shots, name), ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid), q); return "shots/" + name;
         }
-        catch (Exception e) { Log.Warn("snapshot: " + e.Message); }
+        catch (Exception e) { Log.Warn("snapshot: " + e.Message); return null; }
     }
+    static bool Blank(Bitmap b) => !Enumerable.Range(1, 60).Any(i => b.GetPixel(b.Width * (i % 8 + 1) / 10, b.Height * (i / 8 + 1) / 10) is { R: > 12 } or { G: > 12 } or { B: > 12 });
     static string Shots => Path.Combine(Paths.Art, "shots");
     static void SaveShot(Win w, Bitmap full)
     {
@@ -363,7 +370,9 @@ internal sealed class WindowManager : IDisposable
     /// <summary>Asks windows that were open before Universal to draw themselves, so the switcher has pictures from the start.</summary>
     void SnapshotMissing()
     {
-        foreach (var w in List().Where(w => w.Shot is null && !Win32.IsIconic(w.Hwnd) && !Win32.IsHungAppWindow(w.Hwnd)).Take(12))
+        foreach (var w in List().Where(w => w.Icon is null && w.Shot is null && w.Exe.Length > 0))
+            try { using var i = System.Drawing.Icon.ExtractIcon(w.Exe, 0, 128); if (i is null) { w.Icon = null; continue; } using var b = i.ToBitmap(); Directory.CreateDirectory(Shots); var name = $"icon-{Util.Hash(w.Exe)}.png"; if (!File.Exists(Path.Combine(Shots, name))) b.Save(Path.Combine(Shots, name), ImageFormat.Png); w.Icon = name; } catch (Exception e) { Log.Warn("window icon: " + e.Message); w.Icon = null; }
+        foreach (var w in List().Where(w => w.Shot is null && w.Looks++ < 5 && !Win32.IsIconic(w.Hwnd) && !Win32.IsHungAppWindow(w.Hwnd)).Take(12))
             try
             {
                 if (!Win32.GetWindowRect(w.Hwnd, out var r) || r.W < 200 || r.H < 150) continue;
@@ -372,7 +381,7 @@ internal sealed class WindowManager : IDisposable
                 // Some windows hand back solid black; the icon tile looks better than that.
                 // A program that leaves scaling to Windows draws itself small; only that part of the picture counts.
                 if (ok && Win32.GetDpiForWindow(w.Hwnd) is > 0 and var own && Win32.GetDpiForWindow(Home) is var ours && own < ours) { using var part = full.Clone(new Rectangle(0, 0, (int)(r.W * own / ours), (int)(r.H * own / ours)), full.PixelFormat); SaveShot(w, part); continue; }
-                if (ok && Enumerable.Range(1, 60).Any(i => full.GetPixel(r.W * (i % 8 + 1) / 10, r.H * (i / 8 + 1) / 10) is { R: > 12 } or { G: > 12 } or { B: > 12 })) SaveShot(w, full);
+                if (ok && !Blank(full)) SaveShot(w, full);
             }
             catch (Exception e) { Log.Warn("snapshot: " + e.Message); }
     }
