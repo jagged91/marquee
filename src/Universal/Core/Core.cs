@@ -179,6 +179,8 @@ internal sealed class Settings
     [JsonConverter(typeof(Sealed))] public string? GridKey { get; set; }
     /// <summary>Shows friends on Discord what is being played, and the player's own Discord application if they use one.</summary>
     public bool DiscordStatus { get; set; } public string? DiscordApp { get; set; }
+    /// <summary>The room takes on the color of the game or console being looked at.</summary>
+    public bool GameColors { get; set; } = true;
     public string Theme { get; set; } = "midnight";
     public double CardSize { get; set; } = 1;
     public double TextSize { get; set; } = 1;

@@ -8,6 +8,7 @@ import { focusFirst } from "./nav";
 import { Mark } from "./icons";
 import { Intro, intro } from "./intro";
 import { Starting } from "./start";
+import { useTint } from "./themes";
 import { music, sfx } from "./sfx";
 import { opening, recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, media, type Screen } from "./state";
 import { Apps, focusedEntry, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
@@ -31,9 +32,10 @@ function Bar({ go }: { go: (n: any) => void }) {
 
 /** Crossfades artwork behind everything. Waits a beat so flicking through a row doesn't strobe. */
 function Backdrop() {
-  const [layers, set] = useState<{ k: number; src?: string }[]>([]); const k = useRef(0); const e = hero.value; const on = screen.value.name === "home"; const src = on && settings.value.backgrounds && e?.hero ? art(e.hero) : undefined; const soft = e?.kind === "rom";
-  useEffect(() => { const t = setTimeout(() => { if (!src) { set((l) => [...l.slice(-1), { k: ++k.current }]); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src }]); i.src = src; }, 220); return () => clearTimeout(t); }, [src]);
-  return <div class={`backdrop ${soft ? "soft" : ""}`} aria-hidden="true">{layers.map((l) => <div key={l.k} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}</div>;
+  const [layers, set] = useState<{ k: number; src?: string; out?: boolean }[]>([]); const k = useRef(0); const e = hero.value; const on = screen.value.name === "home"; const src = on && settings.value.backgrounds && e?.hero ? art(e.hero) : undefined; const soft = e?.kind === "rom";
+  useEffect(() => { let gone = 0; const t = setTimeout(() => { if (!src) { set((l) => l.slice(-1).map((x) => ({ ...x, out: true }))); gone = window.setTimeout(() => set([]), 520); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src }].filter((x) => !x.out)); i.src = src; }, 220); return () => { clearTimeout(t); clearTimeout(gone); }; }, [src]);
+  const tint = useTint(on ? e : null, screen.value.name === "system" ? (screen.value as { id: string }).id : undefined);
+  return <div class={`backdrop ${soft ? "soft" : ""} ${tint ? "tinted" : ""}`} style={tint ? { "--room": tint } : undefined} aria-hidden="true"><span class="room" />{layers.map((l) => <div key={l.k} class={l.out ? "out" : ""} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}</div>;
 }
 
 const Wordmark = () => <h1 class="wordmark" aria-label="Universal"><Mark /><span translate={false}>niversal</span></h1>;
