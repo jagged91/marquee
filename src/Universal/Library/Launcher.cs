@@ -107,7 +107,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
     }
 
     /// <summary>Set UNIVERSAL_TEST_SAFE while testing on a real library: only ROMs and hand-added entries start, and stores are left alone.</summary>
-    static void Guard(Entry e) { if (Paths.Testing && e.Kind != Kind.Rom && !e.Manual && !(e.Recomp != null && Paths.TestBuilds)) { Log.Info($"test: would start '{e.Name}'"); throw new LaunchException("Blocked while testing."); } }
+    static void Guard(Entry e) { if (Paths.Testing && e.Kind != Kind.Rom && !e.Manual && !(e.Recomp != null && Paths.TestBuilds) && !(Paths.TestStore && Util.Under(e.Launch.Target, Store.StoreService.AppsDir))) { Log.Info($"test: would start '{e.Name}'"); throw new LaunchException("Blocked while testing."); } }
     public void Install(Entry e) { Guard(e); if (e.Ext != null) Ask(e, "install"); else Open(e.InstallUri ?? throw new LaunchException("Universal doesn't know where to install this from.")); Expecting = DateTime.Now; Log.Info($"asked {e.Source} to install '{e.Name}'"); }
     public void Uninstall(Entry e)
     {

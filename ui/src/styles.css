@@ -79,7 +79,7 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .card .art { position: relative; display: grid; place-items: center; aspect-ratio: 2/3; border-radius: var(--round); background: var(--ink-2); overflow: visible; transition: transform .16s var(--out), box-shadow .16s; }
 .card .art > img, .card .art > .stand-in { width: 100%; height: 100%; object-fit: cover; border-radius: var(--round); }
 .card .art > img.box { object-fit: contain; }
-.card:focus .art, .pack:focus, .drive:focus { transform: scale(1.055); box-shadow: 0 0 0 .22rem var(--ink), 0 0 0 .5rem var(--lamp), 0 0 2.6rem -.2rem var(--lamp); z-index: 2; }
+.card:focus .art, .drive:focus { transform: scale(1.055); box-shadow: 0 0 0 .22rem var(--ink), 0 0 0 .5rem var(--lamp), 0 0 2.6rem -.2rem var(--lamp); z-index: 2; }
 .card:active .art { transform: scale(1.01); }
 .card .name { display: block; margin-top: .95rem; font-size: 1.1rem; line-height: 1.3; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card:focus .name { color: var(--text); }
@@ -141,9 +141,7 @@ main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-i
 .typing .scrim:not(.side) { place-items: start center; padding-top: 2rem; } .typing .scrim:not(.side) .sheet { max-height: 30rem; } .typing .scrim:not(.side) .hints { display: none; }
 
 /* store, files, settings */
-.pack { flex: none; width: 21rem; height: 13rem; padding: 1.3rem 1.4rem; border-radius: var(--round); display: flex; flex-direction: column; background: linear-gradient(155deg, color-mix(in oklab, var(--tint) 62%, var(--ink)), color-mix(in oklab, var(--tint) 24%, var(--ink))); transition: transform .16s var(--out), box-shadow .16s; }
-.pack strong { font: 800 2.3rem/1 var(--display); overflow-wrap: anywhere; } .pack strong[data-long] { font-size: 1.75rem; } .pack p { margin: .7rem 0 auto; font-size: 1.1rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .pack small { font-size: 1.05rem; color: #ffffffc9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pack .meter { margin-top: .5rem; flex: none; }
-.big-pack { width: 28rem; height: 16rem; } .big-pack strong, .big-pack strong[data-long] { font-size: 3rem; } .big-pack p { font-size: 1.25rem; } .packs { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+.packs { display: flex; flex-wrap: wrap; gap: 1.5rem; }
 .needs { padding: 1rem 1.3rem; background: var(--ink-3); border-radius: var(--round); margin-bottom: .6rem; } .needs.bad { color: var(--bad); } .progress { padding: 1rem 1.3rem; display: grid; gap: .8rem; }
 .sums { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1.4rem; padding: 1rem 1.3rem; font-size: 1.15rem; } .sums dt { color: var(--dim); } .sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .notes { white-space: pre-wrap; padding: 1.2rem 1.3rem; border-radius: var(--round); color: var(--dim); font-size: 1.1rem; overflow-wrap: anywhere; } .sheet .facts { padding: 1rem 1.3rem; }
@@ -213,7 +211,7 @@ code { font-family: Consolas, monospace; font-size: 1.05rem; overflow-wrap: anyw
 .rebuilt { position: absolute; left: 0; top: 0; z-index: 2; width: 7.6rem; height: 2.5rem; display: flex; align-items: center; gap: .3rem; padding: 0 .45rem; color: var(--on-lamp); background: var(--lamp); clip-path: polygon(0 0, 100% 0, calc(100% - 1.6rem) 100%, 0 100%); --cut: var(--lamp); } .rebuilt .plat { width: 1.75rem; height: 1.75rem; } .rebuilt u { text-decoration: none; font-weight: 700; font-size: 1rem; }
 .card.port .stand-in { padding-top: 3.2rem; } .card.port .fav { top: .6rem; } .card .sub { display: block; font-size: 1rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
 .have { position: absolute; left: .5rem; bottom: .5rem; z-index: 2; font-style: normal; font-size: .95rem; font-weight: 600; padding: .1rem .55rem; border-radius: .4rem; background: #06070ecc; color: var(--text); } .meter.over { position: absolute; left: .6rem; right: .6rem; bottom: .6rem; z-index: 2; background: #000a; }
-.steps { position: relative; height: 2.5rem; margin-bottom: 1rem; } .progress small { color: var(--dim); overflow-wrap: anywhere; } .big-pack .plat { width: 2rem; }
+.steps { position: relative; height: 2.5rem; margin-bottom: 1rem; } .progress small { color: var(--dim); overflow-wrap: anywhere; } 
 
 /* launch video and the name */
 .intro { position: fixed; inset: 0; z-index: 60; background: #000; transition: opacity .4s ease-out; } .intro.going { opacity: 0; } .intro video { width: 100%; height: 100%; object-fit: contain; }
@@ -306,7 +304,7 @@ h1.logo { line-height: 0; margin: .8rem 0 1.1rem; } h1.logo img { max-width: 36r
 /* Over a game: the picture stays sharp, and only the part under the menu goes dark. */
 .quick:has(> .now) { background: none; } .quick .behind.now { filter: none; transform: none; } .quick:has(> .now)::after { background: linear-gradient(0deg, color-mix(in srgb, var(--ink) 97%, transparent) 18%, color-mix(in srgb, var(--ink) 80%, transparent) 42%, color-mix(in srgb, var(--ink) 18%, transparent) 78%, color-mix(in srgb, var(--ink) 45%, transparent)); transition: opacity .2s; } .quick.wait::after { opacity: 0; } .quick:not(.wait):has(> .now) { animation: none; }
 /* Room for every glow. Pages run under the bars and fade there, and rows are taller than what's in them. */
-.stage { grid-template-rows: 5.6rem 1fr 3.8rem; } .stage > .bar { grid-area: 1 / 1; z-index: 2; } .stage > main { grid-area: 1 / 1 / 4 / 2; padding: 5.6rem 0 3.8rem; mask-image: linear-gradient(transparent 1.4rem, #0004 4rem, #000 6.6rem, #000 calc(100% - 7.4rem), #0005 calc(100% - 4.6rem), transparent calc(100% - 2.6rem)); } .stage > .hints { grid-area: 3 / 1; z-index: 2; }
+.stage { grid-template-rows: 5.6rem 1fr 3.8rem; } .stage > .bar { grid-area: 1 / 1; z-index: 2; } .stage > main { grid-area: 1 / 1 / 4 / 2; padding: 5.6rem 0 3.8rem; mask-image: linear-gradient(transparent 3.6rem, #0003 4.6rem, #000 6.8rem, #000 calc(100% - 7.4rem), #0005 calc(100% - 4.6rem), transparent calc(100% - 2.6rem)); } .stage > .hints { grid-area: 3 / 1; z-index: 2; }
 .track { padding-block: 4rem; margin-block: -2.8rem -2.6rem; } .row { position: relative; } .row:focus-within { z-index: 1; } .row h2 { position: relative; z-index: 1; }
 .acts { padding-block: 4rem 4.4rem; margin-block: -2.2rem -2.4rem; } .panel, .dock { position: relative; } .panel header { position: relative; z-index: 1; }
 .strip { padding-block: 4.4rem 6rem; margin-block: -4rem -8rem; height: 29.4rem; }
@@ -331,3 +329,8 @@ h1.logo { line-height: 0; margin: .8rem 0 1.1rem; } h1.logo img { max-width: 36r
 .card.system:focus .art { box-shadow: 0 0 0 .22rem var(--ink), 0 0 0 .5rem var(--lamp), 0 0 2.6rem -.2rem var(--lamp); }
 /* ---------- built-in apps in windows of their own ---------- */
 .appbar { display: flex; align-items: center; gap: 1rem; padding: 0 var(--edge); grid-area: 1 / 1; z-index: 2; } .appbar .fi { color: var(--lamp); font-size: 1.6rem; } .appbar b { font: 700 1.7rem/1 var(--display); } .appbar .status { margin-left: auto; } [data-app] .title h1 { display: none; } [data-app] .title { min-height: 1rem; margin-bottom: .8rem; }
+/* ---------- store ---------- */
+.pack .art { background: linear-gradient(155deg, color-mix(in oklab, var(--tint) 62%, var(--ink)), color-mix(in oklab, var(--tint) 24%, var(--ink))); padding: 0; } .pack .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .pack.poster .shot { filter: blur(.5rem) brightness(.75); transform: scale(1.12); } .pack.poster .shot ~ .case { background: linear-gradient(90deg, #0006 0, #0000 .5rem, #fff2 .56rem, #fff0 .8rem), linear-gradient(165deg, color-mix(in oklab, var(--tint) 45%, transparent), #0005); }
+.pack .meter { position: absolute; left: 1rem; right: 1rem; bottom: 1rem; z-index: 2; } .pack.wide { width: 34rem; } .pack.wide .shot { mask-image: linear-gradient(#000 55%, #0008); } .storeshot { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: var(--round); margin-bottom: 1.4rem; }
+.pack.wide .art { aspect-ratio: 16/9; } .pack.wide em { position: absolute; left: 1.5rem; bottom: 1.2rem; font: 800 2.6rem/1 var(--display); text-shadow: 0 .2rem 1.6rem #000c, 0 0 .4rem #0008; }
+.pack .art { overflow: hidden; } .pack .name small { display: block; margin-top: .15rem; }

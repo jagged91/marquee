@@ -44,7 +44,7 @@ internal static class Paths
     public static string App => AppContext.BaseDirectory;
     public static string Exe => Path.Combine(App, "Universal.exe");
     /// <summary>Set while testing on a real PC: only ROMs and hand-added games start, and nothing outside is touched.</summary>
-    public static readonly bool Testing = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_SAFE") == "1", TestBuilds = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_RECOMPS") == "1";
+    public static readonly bool Testing = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_SAFE") == "1", TestBuilds = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_RECOMPS") == "1", TestStore = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_STORE") == "1";
     public static string Art => Path.Combine(Data, "art");
     public static string Cache => Path.Combine(Data, "cache");
     public static string Bundled(string name) => Path.Combine(App, "data", name);

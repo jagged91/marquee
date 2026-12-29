@@ -1,3 +1,4 @@
+import { say } from "../words";
 import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
@@ -68,7 +69,7 @@ function HeroTitle() {
   const e = hero.value;
   if (!e) return <header class="billing"><p>&nbsp;</p><h1 class="quiet">{new Date().getHours() < 5 ? "Still up?" : new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening"}</h1><p class="meta">&nbsp;</p></header>;
   const win = windows.value.find((w) => w.entry === e.id);
-  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><GameName e={e} /><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p><div class="gos" data-row><button class="go main" data-f onClick={() => (win ? showWindow(win) : launch(e))}><i class="fi">{win ? "\uE72B" : e.installed ? "\uE768" : "\uE896"}</i>{win ? "Go back to it" : !e.installed ? "Install" : playable(e) ? "Play" : "Open"}</button>{playable(e) && <button class="go" data-f onClick={() => { sfx.select(); page.value = e.id; }}>About this game</button>}<button class="go round" data-f aria-label="Options" onClick={() => openOptions(e)}><i class="fi">{"\uE712"}</i></button></div></header>;
+  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><GameName e={e} /><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).map(say).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p><div class="gos" data-row><button class="go main" data-f onClick={() => (win ? showWindow(win) : launch(e))}><i class="fi">{win ? "\uE72B" : e.installed ? "\uE768" : "\uE896"}</i>{win ? "Go back to it" : !e.installed ? "Install" : playable(e) ? "Play" : "Open"}</button>{playable(e) && <button class="go" data-f onClick={() => { sfx.select(); page.value = e.id; }}>About this game</button>}<button class="go round" data-f aria-label="Options" onClick={() => openOptions(e)}><i class="fi">{"\uE712"}</i></button></div></header>;
 }
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
@@ -135,7 +136,7 @@ export function Apps() {
   const [tools, setTools] = useState(false); const of = (k: Kind) => shown.value.filter((e) => e.kind === k).sort(byName);
   const Shelf = ({ t, l }: { t: string; l: Entry[] }) => l.length ? <section class="shelf"><h2>{t}</h2><div class="tiles small">{l.map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</div></section> : null;
   const extra = of("tool");
-  return <><Title text="Apps" /><section class="shelf"><h2>Built in</h2><div class="tiles small"><Builtins /></div></section><Sites /><Shelf t="Launchers and stores" l={of("launcher")} /><Shelf t="Apps" l={of("app")} /><Shelf t="Emulators" l={of("emulator")} />{extra.length > 0 && (tools ? <Shelf t="Everything else" l={extra} /> : <button class="big ghost" data-f onClick={() => setTools(true)}>Show {extra.length} other programs found on this PC</button>)}</>;
+  return <><Title text="Apps" /><section class="shelf"><h2>Built in</h2><div class="tiles small"><Builtins /></div></section><Sites /><Shelf t="Launchers and stores" l={of("launcher")} /><Shelf t="Apps" l={of("app")} /><Shelf t="Emulators" l={of("emulator").filter((e) => e.source !== "github")} />{extra.length > 0 && (tools ? <Shelf t="Everything else" l={extra} /> : <button class="big ghost" data-f onClick={() => setTools(true)}>Show {extra.length} other programs found on this PC</button>)}</>;
 }
 
 const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
@@ -193,7 +194,7 @@ export function Options({ e: seed }: { e: Entry }) {
     <Item title="Advanced" note="Launch options, other ways to start, scripts" onClick={() => setSub("advanced")} />
   </Sheet>;
   return <Sheet key="main" label={e.name} side onClose={close}>
-    <div class="who"><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} /></p><h1 translate={false}>{e.name}</h1><p>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ")}</p></div></div>
+    <div class="who"><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} /></p><h1 translate={false}>{e.name}</h1><p>{[ago(e.last), playedFor(e.played)].filter(Boolean).map(say).join(", ")}</p></div></div>
     {!e.none && <Item auto title={!e.installed ? "Install" : playable(e) ? "Play" : "Open"} onClick={() => { close(); page.value = null; launch(e); }} />}
     {game?.hwnd && <Item title="Quick menu" note="Press the home button to open it any time" onClick={() => { close(); quick.value = { hwnd: game.hwnd, id: e.id, from: false }; }} />}
     {game && !game.hwnd && game.states.length > 0 && <Item title="Saved moments" value={game.states.length} onClick={() => setSub("states")} />}

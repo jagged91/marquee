@@ -22,6 +22,8 @@ for e in json.loads((ROOT / "data/catalog.json").read_text("utf-8")):
         else:
             m = [a["name"] for a in r["assets"] if re.search(e["asset"], a["name"], re.I) and not NEVER.search(a["name"])]
             ok, hit = bool(m), m[:2]
+        for u in [e.get("icon"), e.get("shot")]:
+            if u and not (head(u) if "/" in u else (ROOT / "data" / u).exists()): ok = False; print("     picture missing:", u)
         print("ok  " if ok else "MISS", e["id"], r["tag_name"], hit if ok else [a["name"] for a in r["assets"]][:14])
         bad += not ok
     except Exception as x: bad += 1; print("FAIL", e["id"], e["repo"], x)

@@ -81,8 +81,8 @@ internal sealed partial class ArtService
     /// <summary>Copies remote pictures into the cache so the interface never has to load anything from the internet itself.</summary>
     public static async Task<List<string?>> Local(IEnumerable<string> urls, int side = 960, bool clear = false) => [.. await Task.WhenAll(urls.Select(async u =>
     {
-        var id = Util.Hash(u); var rel = $"web/{id[..2]}/{id}-{side}.jpg"; if (File.Exists(Path.Combine(Paths.Art, rel))) return rel;
-        try { if (clear) return Logo(id, await Get2(u), "choice"); return Store("web/" + id[..2] + "/" + id, side.ToString(), await Get2(u), side, rel); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return null; }
+        if (u.Length == 0) return null; var id = Util.Hash(u); var kept = $"{id[..2]}/{id}-choice.png"; if (clear && File.Exists(Path.Combine(Paths.Art, kept))) return kept; var rel = $"web/{id[..2]}/{id}-{side}.jpg"; if (!clear && File.Exists(Path.Combine(Paths.Art, rel))) return rel;
+        try { var data = u.StartsWith("https:") ? await Get2(u) : await File.ReadAllBytesAsync(Paths.Bundled(Path.GetFileName(u))); if (clear) return Logo(id, data, "choice"); return Store("web/" + id[..2] + "/" + id, side.ToString(), data, side, rel); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return null; }
     }))];
     public void Flush() { if (Interlocked.Exchange(ref dirty, 0) == 1) try { Json.Save(IndexPath, new Dictionary<string, Art>(index)); } catch (Exception e) { Log.Warn("art index: " + e.Message); } }
     readonly ConcurrentDictionary<string, bool> plain = new();

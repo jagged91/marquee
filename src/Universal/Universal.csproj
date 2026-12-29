@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\universal.ico</ApplicationIcon>
     <AssemblyName>Universal</AssemblyName>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
     <Product>Universal</Product>
     <Description>Universal - every game on this PC, from the couch</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -21,7 +21,7 @@
     <PackageReference Include="SharpCompress" Version="1.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\data\*.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\*.json;..\..\data\*.jpg" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\ui\dist\**\*" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\universal.ico" />
     <InternalsVisibleTo Include="Universal.Tests" />

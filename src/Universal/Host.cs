@@ -39,7 +39,7 @@ internal sealed partial class Host : IDisposable
         await shell.Load(testPort);
 
         shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(async () => { await Task.Delay(2500); await addons.Playnite.Settle(); }); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
-        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && RemotePlay.Hosts.Contains(j.Repo)) _ = Task.Run(remote.Restart); };
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game } it) _ = Task.Run(() => Dress(fresh, it)); if (j.Stage == "done" && RemotePlay.Hosts.Contains(j.Repo)) _ = Task.Run(remote.Restart); };
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };
@@ -58,6 +58,7 @@ internal sealed partial class Host : IDisposable
         router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else { cursor.Away(); var at = Win32.GetForegroundWindow(); if (wm.ModeNow() == Mode.Game) Park(at); } });
         router.AppButton += b => browser is { } w && Win32.GetForegroundWindow() == w.Handle && w.Dispatcher.Invoke(() => w.Pad(b));
         keyboard.Closed_ += () => shell.Emit("keyboard", false); keyboard.Opened += () => shell.Emit("keyboard", true);
+        if (settings.ArtOnline) _ = Task.Run(async () => { foreach (var i in store.InstalledList) if (i.EntryId is { } id && store.Item(i.Repo) is { Kind: Kind.Game } it && (art.Get(id)?.Cover is null || art.Get(id)?.Hero is null)) await Dress(id, it); });
         _ = Task.Run(() => new PadSetup().Restore()); // in case the PC went down mid-game
         Taskbar.StartGuard(); wm.Start(); pads.Start(); shell.FocusView();
         if (testPort > 0) _ = TestPort();
@@ -235,6 +236,13 @@ internal sealed partial class Host : IDisposable
     void ToDesktop() { wm.Active = false; RestoreDesktop(); Ui(() => { keyboard.Dismiss(); cursor.Hide(); Win32.ShowWindowAsync(shell.Handle, Win32.SW_MINIMIZE); }); Say("You're on the desktop", "Press the home button to come back."); }
     public void RestoreDesktop() { if (restored) return; restored = true; try { wm.RestoreAll(); } catch (Exception e) { Log.Error("restore", e); } }
 
+    /// <summary>A game from the store gets the pictures its own project has. Anything found elsewhere stays.</summary>
+    async Task Dress(string id, CatalogItem it)
+    {
+        await Task.Delay(6000); // the usual search goes first
+        foreach (var (what, from) in new[] { ("hero", it.Shot), ("cover", it.Icon ?? it.Shot) })
+            try { var has = art.Get(id); var url = from is null || from.Contains('/') ? from : Paths.Bundled(from); if (url != null && (what == "hero" ? has?.Hero : has?.Cover) is null) await art.Use(id, what, url); } catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or TaskCanceledException) { Log.Warn($"pictures for {it.Name}: {e.Message}"); }
+    }
     async Task OpenApp(string name, string? at)
     {
         var title = name switch { "files" => "Files", "stats" => "Statistics", "captures" => "Captures", "trophies" => "Achievements", _ => throw new IOException("There's no app with that name.") };
@@ -352,6 +360,13 @@ internal sealed partial class Host : IDisposable
             case "remote.pair": await remote.Pair(S("pin"), O("name")); return await remote.Status();
             case "remote.forget": await remote.Forget(S("id")); return await remote.Status();
             case "browser": await OpenBrowser(O("url") ?? settings.BrowserHome); return true;
+            case "store.art":
+            {
+                if (!settings.ArtOnline) return null; var l = store.Catalog.Where(c => c.Icon != null || c.Shot != null).ToList();
+                var see = ArtService.Local(l.Select(c => c.Icon ?? ""), clear: true); var icons = ArtService.Local(l.Select(c => c.Icon ?? "")); var shots = ArtService.Local(l.Select(c => c.Shot ?? "")); await Task.WhenAll(see, icons, shots);
+                return l.Select((c, i) => (c.Id, Pics: new { icon = see.Result[i] ?? icons.Result[i], shot = shots.Result[i] })).ToDictionary(x => x.Id, x => x.Pics);
+            }
+            case "store.engines": { var used = lib.All.Where(e => e.Kind == Kind.Rom && !e.Hidden).Select(e => e.System).ToHashSet(); return store.Engines().Select(x => new { x.Item.Repo, x.Item.Name, x.Item.Needs, x.Systems, used = x.Systems.Count(used.Contains), installed = store.InstalledList.Any(i => i.Repo == x.Item.Repo) }).OrderByDescending(x => x.installed).ThenByDescending(x => x.used); }
             case "store.catalog": return new { items = store.Catalog, installed = store.InstalledList, jobs = store.Jobs };
             case "store.best": return store.Best(S("system"));
             case "store.search": return await store.Search(S("q"));

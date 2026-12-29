@@ -18,7 +18,7 @@ internal sealed class CatalogItem
 {
     public string Id { get; set; } = ""; public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Kind { get; set; } = "game"; public string About { get; set; } = "";
     public List<string>? Systems { get; set; } public string? Asset { get; set; } public string? Url { get; set; } public List<string>? Extra { get; set; } public string? Exe { get; set; }
-    public Dictionary<string, string>? Files { get; set; } public string? Needs { get; set; } public bool Prerelease { get; set; } public bool Featured { get; set; }
+    public Dictionary<string, string>? Files { get; set; } public string? Needs { get; set; } public string? Args { get; set; } public string? Icon { get; set; } public string? Shot { get; set; } public int Players { get; set; } public bool Prerelease { get; set; } public bool Featured { get; set; }
 }
 internal sealed record Asset(string Name, string Url, long Size, string? Digest);
 internal sealed record Release(string Tag, string Name, string Notes, DateTime Date, List<Asset> Assets, bool Prerelease);
@@ -140,6 +140,14 @@ internal sealed class StoreService
         return list;
     }
 
+    /// <summary>
+    /// The emulators Universal looks after by itself: the best one for each system. They aren't in the store. One arrives when a
+    /// game first needs it, which keeps Universal small and each of them current.
+    /// </summary>
+    public IEnumerable<(CatalogItem Item, List<string> Systems)> Engines() =>
+        lib.Systems.Select(s => (s.Id, Best: Best(s.Id))).Where(x => x.Best != null).GroupBy(x => x.Best!).Select(g => (g.Key, g.Select(x => x.Id).ToList()));
+    public CatalogItem? Item(string repo) => Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>What to install when a game has nothing to run on: RetroArch where it's good at the system, otherwise the first emulator in the system's own ranking.</summary>
     public CatalogItem? Best(string system)
     {
@@ -176,7 +184,7 @@ internal sealed class StoreService
     public void Cancel(string repo) { if (cancels.TryGetValue(repo, out var c)) c.Cancel(); }
     public void Install(string repo, string? assetName)
     {
-        if (Paths.Testing) throw new IOException("Blocked while testing.");
+        if (Paths.Testing && !Paths.TestStore) throw new IOException("Blocked while testing.");
         repo = ParseRepo(repo) ?? throw new IOException("That isn't a GitHub project address.");
         if (jobs.TryGetValue(repo, out var j) && j.Error is null && j.Stage != "done") return;
         var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase));
@@ -199,7 +207,7 @@ internal sealed class StoreService
         var rel = await Latest(job.Repo, item?.Prerelease == true) ?? throw new IOException("This project hasn't published any releases.");
         List<Asset> files;
         if (item?.Url != null) files = [.. new[] { item.Url }.Concat(item.Extra ?? []).Select(u => Fill(u, rel.Tag)).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
-        else files = [(assetName != null ? rel.Assets.FirstOrDefault(a => a.Name == assetName) : Choose(rel.Assets, item?.Asset)) ?? throw new IOException("The latest release has no Windows download.")];
+        else files = [(assetName != null ? rel.Assets.FirstOrDefault(a => a.Name == assetName) : Choose(rel.Assets, item?.Asset)) ?? throw new IOException("The latest release has no Windows download."), .. (item?.Extra ?? []).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
 
         var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); var stage = Path.Combine(tmp, "files"); Directory.CreateDirectory(stage);
         try
@@ -210,11 +218,13 @@ internal sealed class StoreService
                 Stage("downloading"); var f = Path.Combine(tmp, SafeName(a.Name)); await Download(a, f, job, ct);
                 Stage("unpacking");
                 var ext = Path.GetExtension(f).ToLowerInvariant();
-                if (ext is ".zip" or ".7z" or ".rar") Extract(f, stage, ct);
+                // What comes after the first goes next to the program, wherever in its archive that was.
+                var into = a == files[0] ? stage : Flatten(stage);
+                if (ext is ".zip" or ".7z" or ".rar") Extract(f, into, ct);
                 else if (ext == ".msi" || Regex.IsMatch(a.Name, "setup|install", RegexOptions.IgnoreCase) || LooksLikeInstaller(f)) installer = f;
-                else File.Copy(f, Path.Combine(stage, SafeName(a.Name)), true);
+                else File.Copy(f, Path.Combine(into, SafeName(a.Name)), true);
             }
-            if (installer != null) { await RunInstaller(job, rel, installer, Stage, ct); return; }
+            if (installer != null) { if (Paths.Testing) throw new IOException("Setup programs are blocked while testing."); await RunInstaller(job, rel, installer, Stage, ct); return; }
 
             Stage("installing");
             var from = Flatten(stage); var had = Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(); Directory.CreateDirectory(dir);
@@ -314,7 +324,7 @@ internal sealed class StoreService
         return new Entry
         {
             Id = Util.Hash("exe:" + exe), Name = item?.Name ?? e?.Name ?? job.Name, Source = "github", InstallDir = dir, EmulatorId = emu?.Id ?? (item?.Kind == Kind.Emulator ? item.Id : null),
-            Kind = item?.Kind ?? (emu != null ? Kind.Emulator : e?.Kind is null or Kind.Tool ? Kind.App : e.Kind), Launch = new() { Target = exe, Cwd = Path.GetDirectoryName(exe) },
+            Kind = item?.Kind ?? (emu != null ? Kind.Emulator : e?.Kind is null or Kind.Tool ? Kind.App : e.Kind), Launch = new() { Target = exe, Args = item?.Args, Cwd = Path.GetDirectoryName(exe) },
         };
     }
 

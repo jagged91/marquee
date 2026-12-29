@@ -1,3 +1,4 @@
+import { say } from "../words";
 import { useEffect, useState } from "preact/hooks";
 import { Achievements, type Goals } from "./captures";
 import { createPortal } from "preact/compat";
@@ -36,7 +37,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
     <div class="scroll" data-scroll="y">
       <header data-block><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} />{!e.installed && ", not installed"}</p><GameName e={e} />
         <p class="meta">{[f.released?.slice(0, 4), f.developers?.[0], f.genres?.slice(0, 2).join(", ")].filter(Boolean).join("  ·  ") || "\u00a0"}</p>
-        <p class="meta scores">{f.critic !== undefined && <span><b>{f.critic}</b> critics</span>}{f.community !== undefined && <span><b>{f.community}%</b> of players like it</span>}<span>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || "Not played yet"}</span></p>
+        <p class="meta scores">{f.critic !== undefined && <span><b>{f.critic}</b> critics</span>}{f.community !== undefined && <span><b>{f.community}%</b> of players like it</span>}<span>{[ago(e.last), playedFor(e.played)].filter(Boolean).map(say).join(", ") || "Not played yet"}</span></p>
         <div class="does" data-row><button class="big" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { close(); launch(e); } }}>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="big ghost" data-f onClick={() => setEntry(e.id, { fav: !e.fav })}>{e.fav ? "♥ Favorite" : "♡ Favorite"}</button><button class="big ghost" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="big ghost" data-f onClick={() => onOptions(e)}>Options</button></div></div></header>
       {!p ? <Bulbs /> : <>
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}

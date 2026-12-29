@@ -4,13 +4,14 @@
 
 | | Starts games | Matches controllers | Sets up the rest | Save, load, fast forward, reset from the quick menu |
 | --- | --- | --- | --- | --- |
-| **Run by Universal:** RetroArch, PCSX2, when installed from Universal's store | Yes | Yes | Yes | Yes (PCSX2 has no reset) |
-| **Other emulators**, from the store or already on the PC | Yes | In the seven listed below | No | No |
+| **Run by Universal:** RetroArch, PCSX2, when Universal set them up | Yes | Yes | Yes | Yes (PCSX2 has no reset) |
+| **Other emulators**, set up by Universal or already on the PC | Yes | In the seven listed below | No | No |
 | **Nintendo Switch emulators** already on the PC | Yes | No | No | No |
 
 In an emulator you installed yourself, Universal changes only which controller each player uses, and only while the game runs.
 
-If a game has no emulator, Universal looks in the usual places for one, then installs one from the store and starts the game.
+If a game has no emulator, Universal looks in the usual places for one, then downloads one and starts the game. Settings, Emulators shows them all, and can get everything
+your games need in one go.
 Switch games are the exception, see below. You can choose the emulator for a whole system or for one game.
 
 Emulators run by Universal keep saves in Universal's data folder, under `saves` and `states`, so uninstalling the emulator
@@ -65,6 +66,6 @@ So Universal:
 - doesn't download, link to, recommend, update or configure one
 - doesn't look for, read, copy or mention where to get console keys or firmware, and skips Switch folders when it searches for
   other systems' BIOS files
-- leaves Switch emulators and key tools out of store search, and refuses to install them
+- leaves Switch emulators and key tools out of the store, and refuses to install them
 
 Please don't open pull requests that change this. This is a cautious project policy, not legal advice.
