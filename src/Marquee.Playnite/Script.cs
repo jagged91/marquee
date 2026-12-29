@@ -25,7 +25,7 @@ namespace Marquee.Playnite
         public Collection<PSObject> Call(string f, params object[] args)
         {
             if (!module.ExportedFunctions.ContainsKey(f)) return new Collection<PSObject>();
-            return Program.OnUi(() => { lock (gate) using (var p = PowerShell.Create()) { p.Runspace = run; p.AddCommand(f); if (module.ExportedFunctions[f].Parameters.Count > 0) foreach (var a in args) p.AddArgument(a); var r = p.Invoke(); foreach (var e in p.Streams.Error) Program.Say("error", f + ": " + e); return r; } });
+            return Program.OnUi(() => { lock (gate) using (var p = PowerShell.Create()) { p.Runspace = run; p.AddCommand(f); if (module.ExportedFunctions[f].Parameters.Count > 0) foreach (var a in args) p.AddArgument(a); var r = p.Invoke(); foreach (var e in p.Streams.Error) Program.Say("error", f + ": " + e); Runspace.DefaultRunspace = run; return r; } }); // windows it opened run their handlers on this thread later
         }
         public IEnumerable<Tuple<string, string, Action>> Menu(Game g)
         {

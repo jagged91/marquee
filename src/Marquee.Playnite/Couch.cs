@@ -40,6 +40,7 @@ namespace Marquee.Playnite
         }
         static void Dress(Window w)
         {
+            if (DependencyPropertyHelper.GetValueSource(w, Control.BackgroundProperty).BaseValueSource <= BaseValueSource.DefaultStyle) { w.SetResourceReference(Control.BackgroundProperty, "WindowBackgourndBrush"); w.SetResourceReference(Control.ForegroundProperty, "TextBrush"); }
             w.SizeToContent = SizeToContent.Manual; w.MaxWidth = w.MaxHeight = double.PositiveInfinity; w.WindowState = WindowState.Normal; if (!w.AllowsTransparency) w.WindowStyle = WindowStyle.None; w.ResizeMode = ResizeMode.NoResize; w.WindowState = WindowState.Maximized;
             w.Template = Frame; w.ApplyTemplate(); if (w.Template.FindName("PART_Couch", w) is FrameworkElement f) { var k = Math.Max(1, SystemParameters.PrimaryScreenHeight / 720); f.LayoutTransform = new ScaleTransform(k, k); }
             if (w.Template.FindName("PART_Hint", w) is TextBlock h) h.Text = "A  " + Texts.Get("LOCSelectLabel") + "     B  " + Texts.Get("LOCBackLabel");
@@ -99,6 +100,7 @@ namespace Marquee.Playnite
         public static void Press(string b, string text)
         {
             var w = Application.Current.Windows.OfType<Window>().FirstOrDefault(x => x.IsActive) ?? Application.Current.Windows.OfType<Window>().LastOrDefault(x => x.IsVisible && x.WindowState != WindowState.Minimized && x.Left > -30000); if (w == null) return;
+            if (menus.Count > 0 && InMenu(b)) return;
             var on = Keyboard.FocusedElement as UIElement; var root = on == null ? w : Top(on); if (root is Window && root != w) { on = null; root = w; }
             var known = on != null && Is(on);
             switch (b)
@@ -108,7 +110,7 @@ namespace Marquee.Playnite
                     var to = known ? Next(on, root, b) : First(root); if (to != null) to.Focus(); else if (b == "up" || b == "down") Scroll(w, on, b == "up" ? 120 : -120); return;
                 case "a": if (known) Choose(on); else First(root)?.Focus(); return;
                 case "b": Leave(w, on, root); return;
-                case "x": for (DependencyObject d = on; d != null; d = Up(d)) if ((d as FrameworkElement)?.ContextMenu is ContextMenu m) { m.PlacementTarget = (UIElement)d; m.IsOpen = true; return; } return;
+                case "x": for (DependencyObject d = on; d != null; d = Up(d)) if ((d as FrameworkElement)?.ContextMenu is ContextMenu m) { m.PlacementTarget = (UIElement)d; m.Placement = PlacementMode.Bottom; m.IsOpen = true; menus.Clear(); Enter(m); return; } return;
                 case "y": if (on is TextBoxBase || on is PasswordBox) Program.Say("keys", true); return;
                 case "lb": case "rb":
                     if (Below(w, x => false).OfType<TabControl>().FirstOrDefault(x => x.Items.Count > 1) is TabControl t) { t.SelectedIndex = (t.SelectedIndex + (b == "lb" ? t.Items.Count - 1 : 1)) % t.Items.Count; (t.ItemContainerGenerator.ContainerFromIndex(t.SelectedIndex) as UIElement)?.Focus(); }
@@ -118,6 +120,23 @@ namespace Marquee.Playnite
                 case "scrollup": Scroll(w, on, 60); return;
                 case "scrolldown": Scroll(w, on, -60); return;
             }
+        }
+        // Menus are kept track of here rather than by keyboard focus, which doesn't always follow into them.
+        static readonly Stack<KeyValuePair<ItemsControl, int>> menus = new Stack<KeyValuePair<ItemsControl, int>>();
+        static List<MenuItem> Items(ItemsControl m) => Enumerable.Range(0, m.Items.Count).Select(i => m.ItemContainerGenerator.ContainerFromIndex(i) as MenuItem).Where(i => i != null && i.IsEnabled && i.Visibility == Visibility.Visible).ToList();
+        static void Enter(ItemsControl m) { menus.Push(new KeyValuePair<ItemsControl, int>(m, 0)); m.Dispatcher.BeginInvoke(new Action(() => Items(m).FirstOrDefault()?.Focus()), DispatcherPriority.Background); }
+        static bool Open(ItemsControl m) => m is ContextMenu c ? c.IsOpen : m is MenuItem i && i.IsSubmenuOpen;
+        static bool InMenu(string b)
+        {
+            while (menus.Count > 0 && !Open(menus.Peek().Key)) menus.Pop(); if (menus.Count == 0) return false; var now = menus.Peek(); var l = Items(now.Key); var at = Math.Min(now.Value, l.Count - 1);
+            void Back() { var m = menus.Pop().Key; if (m is ContextMenu c) c.IsOpen = false; else { ((MenuItem)m).IsSubmenuOpen = false; m.Focus(); } }
+            if (b == "b" || b == "x" || b == "left" && menus.Count > 1) Back();
+            else if (l.Count > 0 && (b == "up" || b == "down")) { at = (at + (b == "up" ? l.Count - 1 : 1)) % l.Count; menus.Pop(); menus.Push(new KeyValuePair<ItemsControl, int>(now.Key, at)); l[at].Focus(); }
+            else if (l.Count > 0 && (b == "a" || b == "right" && l[at].HasItems))
+            {
+                if (l[at].HasItems) { l[at].IsSubmenuOpen = true; Enter(l[at]); } else { while (menus.Count > 0) Back(); Click(l[at], "OnClick"); }
+            }
+            return true;
         }
         static void Key(UIElement on, string code)
         {
