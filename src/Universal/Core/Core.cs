@@ -173,6 +173,8 @@ internal sealed class Settings
     public string? OnExit { get; set; }
     public bool CloseLaunchers { get; set; }
     // ---------- look and sound ----------
+    /// <summary>default, random, off, or one of <see cref="Shell.LaunchVideos"/> by id; and the ones random leaves out.</summary>
+    public string LaunchVideo { get; set; } = "default"; public List<string> LaunchVideoSkip { get; set; } = [];
     /// <summary>The player's own SteamGridDB key, for artwork nothing else has.</summary>
     public string? GridKey { get; set; }
     public string Theme { get; set; } = "midnight";

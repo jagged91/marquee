@@ -18,7 +18,7 @@ export interface Pad { key: string; name: string; family: "xbox" | "playstation"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; launchVideoSkip: string[]; gridKey?: string | null; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
   showUninstalled: boolean; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   theme: string; cardSize: number; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
 /** Null follows the setting for all games. */
@@ -26,6 +26,8 @@ export interface PerGame { args: string; version: number; emulator: string | nul
 export type Screen = { name: "home" | "games" | "systems" | "recomps" | "apps" | "store" | "files" | "settings" | "stats" } | { name: "system"; id: string };
 
 export const ready = signal(false);
+/** The launch video for this start. */
+export const opening = signal<string | null>(null);
 export const library = signal<Entry[]>([]);
 export const systems = signal<Sys[]>([]);
 export const windows = signal<Win[]>([]);
@@ -137,10 +139,10 @@ async function reload() {
 }
 
 export async function boot() {
-  const b = await call("boot");
+  const b = await call("boot"); let first = false; try { first = !sessionStorage.getItem("opened"); sessionStorage.setItem("opened", "1"); } catch { /* play nothing twice */ }
   speak(b.settings.language); settings.value = b.settings; systems.value = b.systems; pads.value = b.pads; status.value = b.status; windows.value = b.windows; scan.value = { running: b.scanning }; about.value = { version: b.version, admin: b.admin, safe: b.safe, hibernate: b.hibernate, hdr: b.hdr ?? null }; notes.value = b.notes;
   await loadAddons().catch(() => {}); on("addons", () => { loadAddons().catch(() => {}); }); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
-  apply(); await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
+  apply(); if (first && b.intro) { opening.value = b.intro; } await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
   on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
   on("started", (d) => { music.pause(); if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });

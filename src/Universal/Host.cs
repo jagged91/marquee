@@ -225,7 +225,8 @@ internal sealed partial class Host : IDisposable
         if (await More(m, p) is var more && more != Unknown) return more;
         switch (m)
         {
-            case "boot": return new { notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
+            case "intro.list": return await Task.Run(LaunchVideos.All); case "intro.add": { var f = S("path"); return await Task.Run(() => LaunchVideos.Add(f)); } case "intro.remove": LaunchVideos.Remove(S("id")); return true;
+            case "boot": return new { intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
             case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
             case "scan": _ = Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
