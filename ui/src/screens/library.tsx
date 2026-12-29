@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
 import { ago, AppFace, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, GameName, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
-import { want, art, asleep, byId, byName, chooseEmulator, fail, hero, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
+import { want, art, asleep, byId, byName, chooseEmulator, fail, hero, vista, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { sfx } from "../sfx";
 import { arrange, busy, matches, run, type Filter } from "../filter";
 import { FilterSheet, label, listed, PickOne, setView, sortedBy, SortSheet, useSelect, viewOf } from "./browse";
@@ -61,9 +61,9 @@ export function Home() {
 }
 /** The first thing on screen: what you played last along the top, and the one you're on filling the rest. */
 function Front({ list }: { list: Entry[] }) {
-  const e = hero.value, box = e && (e.kind === "rom" || !e.hero) && playable(e) && e.cover;
+  const e = hero.value, v = vista.value, box = e && playable(e) && e.cover && (!e.hero || !settings.value.backgrounds || (!!v && v.src === art(e.hero) && !v.clear));
   return <section class="front" data-block data-top><div class="strip" data-row data-scroll="x" data-pin>{list.map((g, i) => <button key={g.id} class={`face ${g.installed ? "" : "away"} ${e?.id === g.id ? "at" : ""}`} data-f data-id={g.id} data-auto={i === 0 ? "" : undefined} aria-label={g.name} onFocus={() => { hero.value = g; }} onClick={() => (playable(g) ? press : launch)(g)} onContextMenu={(ev) => { ev.preventDefault(); openOptions(g); }}><span class="art">{playable(g) ? <Cover e={g} /> : <AppFace e={g} />}{g.kind === "port" && <Rebuilt system={g.origin} />}</span></button>)}<span class="end" /></div>
-    {box && <div class="boxart" key={e.id} aria-hidden="true"><img src={art(e.cover)} alt="" onLoad={(ev) => { const i = ev.currentTarget, r = i.naturalWidth / i.naturalHeight; i.parentElement!.style.width = r > 1.15 ? "31rem" : r > 0.85 ? "25rem" : "21rem"; }} /><img class="mirror" src={art(e.cover)} alt="" /></div>}<HeroTitle /></section>;
+    {box && <div class="boxart" key={e.id} aria-hidden="true"><img src={art(e.cover)} alt="" onLoad={(ev) => { const i = ev.currentTarget, r = i.naturalWidth / i.naturalHeight; i.parentElement!.style.width = r > 1.15 ? "31rem" : r > 0.85 ? "25rem" : "21rem"; }} /><img class="mirror" src={art(e.cover)} alt="" /></div>}{e && !box && !e.hero && !e.cover && e.icon && <div class="boxart relic" key={e.id} aria-hidden="true"><img class="haze" src={art(e.icon)} alt="" /><img src={art(e.icon)} alt="" onLoad={(ev) => { const i = ev.currentTarget; if (i.naturalWidth <= 64) i.style.imageRendering = "pixelated"; }} /></div>}<HeroTitle /></section>;
 }
 function HeroTitle() {
   const e = hero.value;

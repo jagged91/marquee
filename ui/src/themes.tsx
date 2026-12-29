@@ -44,7 +44,7 @@ async function colorOf(src: string) {
 export function useColor(src?: string) { const [c, set] = useState<string | undefined>(src ? seen.get(src) : undefined); useEffect(() => { let on = true; if (src) colorOf(src).then((x) => on && set(x)); return () => { on = false; }; }, [src]); return c; }
 /** What the room should be lit with: the focused game on Home, the console on its own page. */
 export function useTint(e: Entry | null, system?: string) {
-  const [tint, set] = useState<string | undefined>(), on = settings.value.gameColors && settings.value.theme !== "black", cover = art(e?.cover), sys = sysById.value.get(system ?? "")?.color;
+  const [tint, set] = useState<string | undefined>(), on = settings.value.gameColors && settings.value.theme !== "black", cover = art(e?.cover ?? e?.icon), sys = sysById.value.get(system ?? "")?.color;
   useEffect(() => { let live = true; const t = setTimeout(async () => { const c = !on ? undefined : sys ? `oklch(from ${sys} .36 min(c, .11) h)` : cover ? await colorOf(cover) : undefined; if (live) set(c); }, 160); return () => { live = false; clearTimeout(t); }; }, [on, cover, sys]);
   return tint;
 }

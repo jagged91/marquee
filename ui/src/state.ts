@@ -51,6 +51,8 @@ export type Cat = "remote" | "library" | "look" | "pads" | "games" | "emulators"
 export const settingsAt = signal<Cat>("library");
 export const screen = signal<Screen>({ name: "home" });
 export const hero = signal<Entry | null>(null);
+/** The picture filling Home, and whether it is big enough to carry the screen alone. */
+export const vista = signal<{ src: string; clear: boolean } | null>(null);
 export const starting = signal<Entry | null>(null);
 export const toasts = signal<{ id: number; text: string; bad?: boolean }[]>([]);
 export const asleep = signal(false);
