@@ -25,7 +25,9 @@ internal static class SteamBridge
         foreach (var b in Encoding.UTF8.GetBytes($"\"{exe}\"{name}")) { c ^= b; for (var i = 0; i < 8; i++) c = (c & 1) != 0 ? (c >> 1) ^ 0xEDB88320 : c >> 1; }
         return ~c | 0x80000000;
     }
-    static ulong GameId => ((ulong)(Has(Exe) ? AppId(Exe, Name) : AppId(OldExe, OldName)) << 32) | 0x02000000;
+    /// <summary>The number Steam knows the hidden shortcut by.</summary>
+    public static uint Shortcut => Has(Exe) ? AppId(Exe, Name) : AppId(OldExe, OldName);
+    static ulong GameId => ((ulong)Shortcut << 32) | 0x02000000;
     public static bool SteamRunning => Process.GetProcessesByName("steam").Length > 0;
 
     static IEnumerable<string> ShortcutFiles()

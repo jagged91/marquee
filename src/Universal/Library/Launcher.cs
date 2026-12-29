@@ -35,6 +35,8 @@ internal sealed record PadPlan(string Emulator, bool Own, List<string> Players, 
 /// <summary>Starts anything in the library and hands the window manager what it needs to follow it.</summary>
 internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings settings, Emulation.Backends backends)
 {
+    /// <summary>Is a Steam Controller connected? Only Steam can turn one into something every game understands, so games go through it by themselves then.</summary>
+    public Func<bool> SteamPad = () => false;
     public AddOns? AddOns; public Recomps.RecompService? Recomps;
     /// <summary>Set when something was sent to its store to install or remove, so the library looks again soon.</summary>
     public DateTime Expecting;
@@ -150,7 +152,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
     {
         cwd = cwd != null && Directory.Exists(cwd) ? cwd : Path.GetDirectoryName(exe)!;
         s.ExePath = exe; if (pads is null && s.Entry.Origin is { } from && Emulation.Buttons.For(from, settings.NintendoButtons) is { } want) pads = new("", false, Players(), from, want); // a Nintendo game made to run by itself
-        if ((s.Entry.SteamInput ?? settings.SteamBridge) && s.IsGame && SteamBridge.TryLaunch(exe, args, cwd, pads)) return;
+        if ((s.Entry.SteamInput ?? (settings.SteamBridge || SteamPad())) && s.IsGame && SteamBridge.TryLaunch(exe, args, cwd, pads)) { s.ViaSteam = true; return; }
         if (pads != null)
         {
             var start = new ProcessStartInfo(exe) { WorkingDirectory = cwd, UseShellExecute = false }; start.Arguments = pads.Ready(start, exe, args);

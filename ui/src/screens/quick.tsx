@@ -9,7 +9,7 @@ import { settingsAt, about as hostAbout, notes, art, asleep, byId, fail, jobs, l
 import { stageText } from "./store";
 
 type Tab = "now" | "notes" | "open" | "pads" | "sound" | "media" | "loads" | "power";
-interface Game { hwnd?: string; rejoin?: boolean; keeps?: boolean; can: string[]; states: unknown[] }
+interface Game { layout?: boolean; hwnd?: string; rejoin?: boolean; keeps?: boolean; can: string[]; states: unknown[] }
 const FACE: Record<Tab, [string, string]> = { now: ["\uE768", "Playing"], open: ["\uE7C4", "Windows"], pads: ["\uE7FC", "Controllers"], sound: ["\uE767", "Sound"], media: ["\uE8D6", "Music"], loads: ["\uE896", "Downloads"], notes: ["\uEA8F", "Messages"], power: ["\uE7E8", "Power"] };
 
 const Act = ({ icon, title, note, onClick, auto, danger, children, disabled }: { icon?: string; title: string; note?: ComponentChildren; onClick: () => void; auto?: boolean; danger?: boolean; children?: ComponentChildren; disabled?: boolean }) =>
@@ -72,6 +72,7 @@ export function QuickMenu() {
           {stale && <Act icon={"\uE72C"} title="Use these now" note={game?.keeps ? "Restarts from here" : "Restarts the game"} onClick={() => game?.keeps ? rejoin() : setSure("rejoin")} />}
           {pads.value.map((p, i) => <Act key={p.key} title={p.name} note={p.battery < 0 ? "Connected" : p.wireless ? `${p.battery}%` : "Plugged in"} onClick={() => setPad(p)}><span class="seat">{i + 1}</span></Act>)}
           {!stale && game?.rejoin && <Act icon={"\uE72C"} title="Use these now" note={game?.keeps ? "Restarts from here" : "Restarts the game"} onClick={() => game?.keeps ? rejoin() : setSure("rejoin")} />}
+          {game?.layout && <Act icon={"\uE7FC"} title="Button layout" note="Buttons, trackpads and gyro in Steam" onClick={() => { shut(); call("steam.layout", { id: q.id! }).catch(fail); }} />}
           {pads.value.length > 1 && <Act icon={"\uE8CB"} title="Set the order" note="Each player presses A" onClick={() => setAsking(true)} />}
           <Act icon={"\uE702"} title="Add a controller" note="Bluetooth" onClick={() => { shut(); asleep.value = true; call("winsettings", { page: "bluetooth" }).catch(fail); }} />
           <Act icon={"\uE713"} title={settings.value.setUpPads ? "Emulators set up" : "Emulators left alone"} note={settings.value.setUpPads ? "Players are matched for you" : "They keep their own order"} onClick={() => setSettings({ setUpPads: !settings.value.setUpPads })} />

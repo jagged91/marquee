@@ -187,6 +187,7 @@ export function Options({ e: seed }: { e: Entry }) {
     <Pick title="Controller does" value={e.input} options={[["auto", "Automatic"], ["pad", "Play the game directly"], ["mouse", "Move a pointer"]]} set={(input) => setEntry(e.id, { input })} />
     {d?.canPads && <Tri title="Set controllers up" note="Matches players to controllers when it starts" value={d.setUpPads} all={settings.value.setUpPads} set={(setUpPads) => change({ setUpPads })} />}
     {d?.steam && playable(e) && <Tri title="Steam Input" value={d.steamInput} all={settings.value.steamBridge} set={(steamInput) => change({ steamInput })} />}
+    {e.source === "steam" && playable(e) && <Item title="Button layout" note="Opens Steam's controller settings for this game" onClick={() => { close(); call("steam.layout", { id: e.id }).catch(fail); }} />}
     {d?.canResume && <Tri title="Pick up where you left off" value={d.resume} all={settings.value.resumeGames} set={(resume) => change({ resume })} />}
     {playable(e) && <Toggle title="Stretch to full screen" note="Turn off if the game looks wrong or won't start" on={e.borderless ?? settings.value.borderlessGames} set={(v) => setEntry(e.id, { borderless: v })} />}
     <Item title="Advanced" note="Launch options, other ways to start, scripts" onClick={() => setSub("advanced")} />

@@ -25,7 +25,7 @@ internal sealed partial class Host : IDisposable
 
     public Host(int port)
     {
-        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players }; art = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
         addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps();
@@ -81,6 +81,8 @@ internal sealed partial class Host : IDisposable
             Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("home", new { fromDesktop });
         });
     }
+    /// <summary>What Steam calls this game: its own number, or the hidden shortcut's if that's how it was started.</summary>
+    static uint? SteamLayout(Entry e, Session? s) => Stores.SteamDir is null ? null : e.Source == "steam" && uint.TryParse(e.SteamAppId, out var id) ? id : s?.ViaSteam == true ? SteamBridge.Shortcut : null;
     void Back(nint h) { Ui(keyboard.Dismiss); shell.Emit("leaving"); wm.Activate(h); if (wm.Find(h)?.Override == Mode.Game) Park(h); Ui(() => shell.SetBusy(true)); }
     /// <summary>The real pointer stays wherever it was last put, on top of the game. The corner is out of the way.</summary>
     void Park(nint h) { if (!wm.Active || h == shell.Handle || Win32.GetForegroundWindow() != h) return; var m = Win32.MonitorRect(h); Win32.SetCursorPos(m.R - 1, m.B - 1); }
@@ -286,7 +288,8 @@ internal sealed partial class Host : IDisposable
                     command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
                 };
             }
-            case "game.menu": { var e = E(); var r = Running(e.Id); return new { rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
+            case "game.menu": { var e = E(); var r = Running(e.Id); return new { layout = SteamLayout(e, r?.S) is > 0, rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
+            case "steam.layout": { var e = E(); if (SteamLayout(e, Running(e.Id)?.S) is not { } app) throw new IOException("Steam doesn't know this game."); if (Paths.Testing) { Log.Info($"test: steam://controllerconfig/{app}"); return true; } Process.Start(new ProcessStartInfo($"steam://controllerconfig/{app}") { UseShellExecute = true }); return true; }
             case "game.rejoin": return await Rejoin(S("id"));
             case "game.do": return await Command(S("id"), S("what"));
             case "entry.set":

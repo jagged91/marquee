@@ -18,7 +18,7 @@ internal enum Btn
 internal readonly record struct PadState(Btn Buttons, float LX, float LY, float RX, float RY, float LT, float RT);
 
 /// <summary>Key identifies the controller across reconnects, Path the connection it has right now. The list they come in is the player order.</summary>
-internal sealed record PadInfo(string Key, string Path, string Name, string Family, int Battery, bool Wireless);
+internal sealed record PadInfo(string Key, string Path, string Name, string Family, int Battery, bool Wireless, bool Valve = false);
 
 /// <summary>Polls every controller through SDL3 on its own thread, including while other windows have focus.</summary>
 internal sealed unsafe class Controllers : IDisposable
@@ -132,7 +132,7 @@ internal sealed unsafe class Controllers : IDisposable
                 var t when t.Contains("NINTENDO") || t.Contains("JOYCON") || t.Contains("GAMECUBE") => "nintendo",
                 _ => "xbox",
             };
-            return new PadInfo(p.Key, p.Path, SDL_GetGamepadName(g) ?? "Controller", family, pct, st == SDL_PowerState.SDL_POWERSTATE_ON_BATTERY);
+            return new PadInfo(p.Key, p.Path, SDL_GetGamepadName(g) ?? "Controller", family, pct, st == SDL_PowerState.SDL_POWERSTATE_ON_BATTERY, SDL_GetGamepadVendor(g) == 0x28DE);
         })];
         if (!before.SequenceEqual(Connected)) DevicesChanged?.Invoke();
     }
