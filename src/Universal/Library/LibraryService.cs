@@ -50,6 +50,21 @@ internal sealed class LibraryService
         Touched(); return e;
     }
 
+    /// <summary>A scan can find another program in an imported recomp's folder. That's the same game, so it becomes the recomp's tile and hands over its playtime and favourite.</summary>
+    internal void FoldRecomps()
+    {
+        lock (gate)
+        {
+            var mine = entries.Values.Where(e => e.Recomp != null && e.InstallDir != null).ToList(); if (mine.Count == 0) return;
+            foreach (var e in entries.Values.Where(e => e.Recomp is null && !e.Manual && (e.Source is "pc" or "startmenu") && (e.Kind is Kind.Game or Kind.Port) && e.InstallDir != null).ToList())
+            {
+                var to = mine.Where(m => Util.Under(e.InstallDir!, m.InstallDir!)).ToList(); if (to.Count == 0) continue;
+                if (to.Count == 1 && Worth(e) && !Worth(to[0])) to[0].KeepUserData(e); entries.Remove(e.Id);
+            }
+        }
+        Touched();
+    }
+
     /// <summary>Which library game does a running program belong to? Used for games started outside Universal.</summary>
     public Entry? GameByExe(string exe)
     {
@@ -123,7 +138,7 @@ internal sealed class LibraryService
             bool Seen(Entry e) => roots.Any(r => Util.Under(Where(e), r));
             Merge([.. programs, .. roms], e => e.Manual || e.Source is not ("pc" or "rom") || !Seen(e) && StillThere(e));
         }
-        SaveAttic();
+        FoldRecomps(); SaveAttic();
         if (full) { settings.LastFullScan = DateTime.Now; settings.Save(); }
         Log.Info($"scan: {scanner.Folders} folders, {scanner.ExeCount} exes -> {programs.Count} programs, {scanner.RomCount} rom files -> {roms.Count} games");
         Touched();

@@ -972,3 +972,4 @@ your own copy of {0}|tu propia copia de {0}|deine eigene Kopie von {0}|votre pro
 {0} games added|{0} juegos añadidos|{0} Spiele hinzugefügt|{0} jeux ajoutés|{0} jogos adicionados|{0} giochi aggiunti|Dodane gry: {0}|Добавлено игр: {0}|已添加 {0} 款游戏
 {0} of {1} games have one|{0} de {1} juegos tienen una|{0} von {1} Spielen haben eins|{0} jeux sur {1} en ont une|{0} de {1} jogos têm uma|{0} giochi su {1} ne hanno una|Ma ją {0} z {1} gier|Есть у {0} из {1} игр|{1} 款游戏中有 {0} 款已有封面
 {0}, rebuilt for PC|{0}, reconstruido para PC|{0}, für PC neu gebaut|{0}, reconstruit pour PC|{0}, refeito para PC|{0}, ricostruito per PC|{0}, odbudowane na PC|{0}, пересобрано для ПК|{0}，PC 重制版
+Its name says it's a different version|Su nombre indica otra versión|Dem Namen nach eine andere Version|Son nom indique une autre version|O nome indica outra versão|Il nome indica un'altra versione|Nazwa wskazuje inną wersję|Судя по имени, это другая версия|文件名显示为不同版本

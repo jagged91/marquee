@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Universal.Core;
 using Universal.Library;
@@ -179,7 +180,11 @@ internal sealed class RecompService
         try { var f = Path.Combine(c.Dir, "recomplauncher.json"); if (!File.Exists(f)) f = Directory.Exists(c.Dir) ? Directory.EnumerateFiles(c.Dir, "recomplauncher.json", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true }).FirstOrDefault() ?? "" : ""; return f.Length > 0 ? Setup.Parse(File.ReadAllText(f)) : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
     /// <summary>The release's own setup file, or the catalog's copy of it, which is kept so the game still starts without the internet.</summary>
-    public async Task<Setup?> SetupFor(string id)
+    static bool HandsOff(string? system) => system?.StartsWith("nintendo_switch") == true;
+    /// <summary>Keys and firmware are never asked for. Ones that want them, brought in from RecompLauncher, keep how they start and nothing else; before they're built there, their own window opens.</summary>
+    public async Task<Setup?> SetupFor(string id) => await Whole(id) is { } s && Have(id) is { Theirs: true } t && (s.NeedsKeys || HandsOff(t.System) || Catalog.Get(id)?.Keys == true) ? StartOnly(s, s.Prepare is null || Finished(t, s)) : await Whole(id);
+    internal static Setup? StartOnly(Setup s, bool built) { if (!built || s.Args.Concat(s.Env.Values).Any(a => a.Contains("{input:") || a.Contains("{game}"))) return null; s.Inputs.Clear(); s.Prepare = null; return s; }
+    async Task<Setup?> Whole(string id)
     {
         if (Have(id) is { } c && Local(c) is { } own) return own; var kept = About(id); if (Have(id) != null && File.Exists(kept) && !(Catalog.Loaded && File.GetLastWriteTime(kept) < DateTime.Now.AddDays(-1))) return Setup.Parse(File.ReadAllText(kept));
         if (await Catalog.Whole(id) is { } a && RecompCatalog.Launcher(a) is { } l) { if (Have(id) != null) { Directory.CreateDirectory(Path.GetDirectoryName(kept)!); File.WriteAllText(kept, l.GetRawText()); } return Setup.Read(l); }
@@ -197,7 +202,7 @@ internal sealed class RecompService
             var id = c.Theirs && g is null ? Util.Hash("exe:" + c.Exe) : Util.Hash(Key(c.Id) + (g is null ? "" : "--" + g.Id)); want.Add(id);
             lib.Add(new Entry { Id = id, Name = g?.Name ?? c.Name, Kind = Kind.Port, Source = "recomp", Origin = RecompCatalog.Console(g?.Console) ?? c.System, Recomp = c.Id, RecompGame = g?.Id, InstallDir = c.Dir, Launch = new() { Type = "recomp", Target = c.Exe! } });
         }
-        foreach (var e in lib.All.Where(e => e.Recomp == c.Id && !want.Contains(e.Id))) lib.Remove(e.Id);
+        foreach (var e in lib.All.Where(e => e.Recomp == c.Id && !want.Contains(e.Id))) lib.Remove(e.Id); lib.FoldRecomps();
     }
     public async Task Uninstall(string id)
     {
@@ -214,28 +219,30 @@ internal sealed class RecompService
     // ---------- games installed by RecompLauncher ----------
     static string TheirFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "com.recomplauncher.app", "library.json");
     /// <summary>Only what's installed and where. Nothing about the account is read, and nothing there is ever changed.</summary>
-    List<(string Id, string Name, string Repo, string Tag, string Dir, string Exe)> TheirLibrary()
+    List<(string Id, string Name, string Repo, string Tag, string Dir, string Exe, Dictionary<string, string> Picked)> TheirLibrary()
     {
-        var l = new List<(string, string, string, string, string, string)>(); if (!File.Exists(TheirFile)) return l;
+        var l = new List<(string, string, string, string, string, string, Dictionary<string, string>)>(); if (!File.Exists(TheirFile)) return l;
         try
         {
             using var d = JsonDocument.Parse(File.ReadAllText(TheirFile)); if (!d.RootElement.TryGetProperty("installed", out var all) || all.ValueKind != JsonValueKind.Object) return l;
             foreach (var x in all.EnumerateObject())
             {
                 string? S(string k) => x.Value.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null; if (S("path") is not { } p || Have(x.Name) != null || !Directory.Exists(p)) continue;
-                var exe = S("exe") is { } e ? Path.IsPathRooted(e) ? e : Path.Combine(p, e) : null; if (exe is null || !File.Exists(exe) || !Util.Under(Util.Norm(exe), Util.Norm(p))) continue; l.Add((x.Name, S("name") ?? x.Name, S("repo") ?? "", S("tag") ?? "", Util.Norm(p), Util.Norm(exe)));
+                var exe = S("exe") is { } e ? Path.IsPathRooted(e) ? e : Path.Combine(p, e) : null; if (exe is null || !File.Exists(exe) || !Util.Under(Util.Norm(exe), Util.Norm(p))) continue; l.Add((x.Name, S("name") ?? x.Name, S("repo") ?? "", S("tag") ?? "", Util.Norm(p), Util.Norm(exe), x.Value.TryGetProperty("setup_inputs", out var si) && si.ValueKind == JsonValueKind.Object ? si.EnumerateObject().Where(v => v.Value.ValueKind == JsonValueKind.String).ToDictionary(v => v.Name, v => v.Value.GetString()!) : []));
             }
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Warn("RecompLauncher's library: " + e.Message); }
         return l;
     }
+    /// <summary>The copies the player already chose there. Only the game itself, and only while the file is still where it was.</summary>
+    internal static void Bring(Copy c, Setup s, Dictionary<string, string> picked) { foreach (var i in s.Inputs.Where(i => i.Copy)) if (picked.GetValueOrDefault(i.Id) is { } p && (File.Exists(p) || Directory.Exists(p)) && Copies.Problem(i, p) is null) c.Inputs[i.Id] = Util.Norm(p); }
     public async Task<int> Adopt()
     {
         await Catalog.All(TimeSpan.FromHours(24)); var l = TheirLibrary();
         foreach (var t in l)
         {
             var r = Catalog.Get(t.Id); var c = new Copy { Id = t.Id, Name = r?.Name ?? t.Name, Game = r?.Game ?? t.Name, System = r?.System, Repo = t.Repo, Tag = t.Tag, Dir = t.Dir, Exe = t.Exe, Installed = DateTime.Now, Theirs = true }; lock (copies) copies.Add(c);
-            var s = await SetupFor(t.Id); if (s != null) { Editions(c, s); AutoPick(c, s); foreach (var g in Tiles(s)) if (s.Prepare is { Done.Count: > 0 } && Finished(c, s)) c.Built[Lead(c, g?.Id) ?? ""] = c.Tag; } AddEntries(c, s);
+            var s = await SetupFor(t.Id); if (s != null) { Editions(c, s); Bring(c, s, t.Picked); AutoPick(c, s); foreach (var g in Tiles(s)) if (s.Prepare is { Done.Count: > 0 } && Finished(c, s)) c.Built[Lead(c, g?.Id) ?? ""] = c.Tag; } AddEntries(c, s);
         }
         Save(); return l.Count;
     }
@@ -267,7 +274,7 @@ internal sealed class RecompService
         return await Task.Run(() => new
         {
             id, c.Name, c.System, c.Tag, c.Theirs, c.Verified, own = false, c.Skipped, missing = Missing(c, s, tile), game, copy = Hint(c),
-            inputs = s.Asked(game, c.Inputs).Select(i => new { i.Id, i.Label, i.Help, i.Role, i.Optional, folder = i.Formats.All(f => f.Folder), either = i.Formats.Any(f => f.Folder) && i.Formats.Any(f => !f.Folder), ext = i.Formats.Where(f => !f.Folder).SelectMany(f => f.Ext), path = c.Inputs.GetValueOrDefault(i.Id), gone = c.Inputs.TryGetValue(i.Id, out var p) && !File.Exists(p) && !Directory.Exists(p), good = c.Good.Contains(i.Id), checkable = i.Dumps.Count > 0, found = Candidates(c, i, s.Games.FirstOrDefault(g => g.Id == game)).Take(6) }).ToList(),
+            inputs = s.Asked(game, c.Inputs).Select(i => new { i.Id, i.Label, i.Help, i.Role, i.Optional, folder = i.Formats.All(f => f.Folder), either = i.Formats.Any(f => f.Folder) && i.Formats.Any(f => !f.Folder), ext = i.Formats.Where(f => !f.Folder).SelectMany(f => f.Ext), path = c.Inputs.GetValueOrDefault(i.Id), gone = c.Inputs.TryGetValue(i.Id, out var p) && !File.Exists(p) && !Directory.Exists(p), good = c.Good.Contains(i.Id), checkable = i.Dumps.Count > 0, other = c.Inputs.TryGetValue(i.Id, out var q) && !c.Good.Contains(i.Id) && Copies.Other(i, q), found = Candidates(c, i, s.Games.FirstOrDefault(g => g.Id == game)).Take(6) }).ToList(),
             editions = editions.Count > 1 ? editions.Select(g => new { g.Id, g.Name, system = RecompCatalog.Console(g.Console), console = Catalog.NameOf(RecompCatalog.Console(g.Console)), on = g.Id == game }) : null, lead,
             prepare = s.Prepare is null ? null : new { s.Prepare.Label, options = s.Prepare.Options.Select(o => new { o.Id, o.Label, o.Note, on = c.Options.GetValueOrDefault(o.Id, o.Default) }) },
             saves = (s.Games.FirstOrDefault(g => g.Id == game)?.Saves ?? s.Saves) is { Count: > 0 }, settings = s.Settings.Count, actions = s.Actions.Where(a => a.Open != null && s.Folders.ContainsKey(a.Open) || a.Clear != null).Select(a => new { a.Id, a.Label, a.Help, clear = a.Clear != null }),
@@ -288,7 +295,7 @@ internal sealed class RecompService
     public void Skip(string id) { var c = Have(id)!; c.Skipped = true; Save(); }
     void AutoPick(Copy c, Setup s)
     {
-        foreach (var g in s.Games.Count > 0 ? s.Games.Select(g => (Pack?)g) : new Pack?[] { null }) foreach (var i in s.Asked(g?.Id, c.Inputs)) if (!c.Inputs.ContainsKey(i.Id) && i.Copy && Candidates(c, i, g) is [{ } first, ..])
+        foreach (var g in s.Games.Count > 0 ? s.Games.Select(g => (Pack?)g) : new Pack?[] { null }) foreach (var i in s.Asked(g?.Id, c.Inputs)) if (!c.Inputs.ContainsKey(i.Id) && i.Copy && Candidates(c, i, g) is { Count: > 0 } fit && fit.FirstOrDefault(f => f.Sure && !f.Other) is { } first)
             try { var p = Loose(first.Path, i); if (Copies.Problem(i, p) is null && !c.Inputs.ContainsValue(p)) c.Inputs[i.Id] = p; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("recomp copy: " + e.Message); }
         Save();
     }
@@ -301,18 +308,18 @@ internal sealed class RecompService
         var dir = Path.Combine(Root, ".copies", Util.Hash(path + new FileInfo(path).LastWriteTimeUtc.Ticks)); if (!Directory.Exists(dir)) { var tmp = dir + ".part"; if (Directory.Exists(tmp)) Directory.Delete(tmp, true); StoreService.Extract(path, tmp, default); Directory.Move(tmp, dir); }
         return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => i.Takes(f, false)).OrderBy(f => Path.GetExtension(f).ToLowerInvariant() is ".cue" or ".gdi" ? 0 : 1).ThenByDescending(f => new FileInfo(f).Length).FirstOrDefault() ?? throw new IOException("There's nothing in that archive this game can use.");
     }
-    internal sealed record Found(string Path, string Name);
+    internal sealed record Found(string Path, string Name, bool Other = false, [property: JsonIgnore] bool Sure = false);
     readonly Dictionary<string, Copies.Id?> ids = new(StringComparer.OrdinalIgnoreCase);
     Copies.Id? IdOf(string p) { lock (ids) if (ids.TryGetValue(p, out var x)) return x; var id = Copies.Read(p); lock (ids) return ids[p] = id; }
     /// <summary>The player's own copies that fit, from the library first and then from folders beside it.</summary>
-    List<Found> Candidates(Copy c, SetupInput i, Pack? g)
+    internal List<Found> Candidates(Copy c, SetupInput i, Pack? g)
     {
-        if (i.Role is not ("game" or "disc")) return []; var system = RecompCatalog.Console(g?.Console) ?? c.System; var key = Titles.Key(g?.Name ?? c.Game); var l = new List<Found>(); var roms = lib.All.Where(e => e.Kind == Kind.Rom && e.Files != null && (system is null || e.System == system)).ToList();
+        if (i.Role is not ("game" or "disc")) return []; var system = RecompCatalog.Console(g?.Console) ?? c.System; var key = Titles.Key(g?.Name ?? c.Game); var l = new List<Found>(); var title = g?.Name ?? c.Game; bool Id(string p) => i.Check.Ids.Count > 0 && IdOf(p) is { } x && Copies.Fits(x.Text, i.Check.Ids); var roms = lib.All.Where(e => e.Kind == Kind.Rom && e.Files != null && (system is null || e.System == system)).ToList();
         bool Fits(string p) => (Packed.Contains(Path.GetExtension(p).ToLowerInvariant()) || i.Takes(p, false)) && (i.Check.Ids.Count == 0 && i.DiscNo == 0 || IdOf(p) is not { } id || (i.Check.Ids.Count == 0 || Copies.Fits(id.Text, i.Check.Ids)) && (i.DiscNo == 0 || id.Disc == 0 || id.Disc == i.DiscNo));
-        foreach (var e in roms.Where(e => Titles.Key(e.Name) is var k && (k == key || key.Length > 7 && k.StartsWith(key) || k.Length > 7 && key.StartsWith(k))).OrderByDescending(e => Titles.Key(e.Name) == key)) foreach (var f in e.Files!) if (Fits(f.Path)) l.Add(new(f.Path, Path.GetFileName(f.Path)));
-        if (l.Count == 0 && i.Check.Ids.Count > 0) foreach (var e in roms.Take(4000)) foreach (var f in e.Files!.Take(3)) if (i.Takes(f.Path, false) && IdOf(f.Path) is { } id && Copies.Fits(id.Text, i.Check.Ids) && (i.DiscNo == 0 || id.Disc == 0 || id.Disc == i.DiscNo)) l.Add(new(f.Path, Path.GetFileName(f.Path)));
-        if (i.Formats.Any(f => f.Folder)) foreach (var d in Folders(system)) if (Copies.Problem(i, d) is null && (i.Check.Ids.Count > 0 && IdOf(d) is { } id ? Copies.Fits(id.Text, i.Check.Ids) : Titles.Key(Path.GetFileName(d)).Contains(key))) l.Add(new(d, Path.GetFileName(d)));
-        return [.. l.DistinctBy(f => f.Path.ToLowerInvariant()).OrderByDescending(f => Regex.IsMatch(f.Name, @"\((USA|World|U)\b", RegexOptions.IgnoreCase)).ThenBy(f => Packed.Contains(Path.GetExtension(f.Path).ToLowerInvariant()))];
+        foreach (var e in roms.Where(e => Titles.Key(e.Name) is var k && (k == key || Copies.Same(i, title, e.Name) || key.Length > 7 && k.StartsWith(key) || k.Length > 7 && key.StartsWith(k))).OrderByDescending(e => Titles.Key(e.Name) == key)) foreach (var f in e.Files!) if (Fits(f.Path)) l.Add(new(f.Path, Path.GetFileName(f.Path), Sure: Copies.Same(i, title, e.Name) || Id(f.Path)));
+        if (l.Count == 0 && i.Check.Ids.Count > 0) foreach (var e in roms.Take(4000)) foreach (var f in e.Files!.Take(3)) if (i.Takes(f.Path, false) && IdOf(f.Path) is { } id && Copies.Fits(id.Text, i.Check.Ids) && (i.DiscNo == 0 || id.Disc == 0 || id.Disc == i.DiscNo)) l.Add(new(f.Path, Path.GetFileName(f.Path), Sure: true));
+        if (i.Formats.Any(f => f.Folder)) foreach (var d in Folders(system)) if (Copies.Problem(i, d) is null && (i.Check.Ids.Count > 0 && IdOf(d) is { } id ? Copies.Fits(id.Text, i.Check.Ids) : Titles.Key(Path.GetFileName(d)).Contains(key))) l.Add(new(d, Path.GetFileName(d), Sure: Id(d) || Copies.Same(i, title, Path.GetFileName(d))));
+        return [.. l.DistinctBy(f => f.Path.ToLowerInvariant()).Select(f => f with { Other = Copies.Other(i, f.Path) }).OrderBy(f => f.Other).ThenByDescending(f => f.Sure).ThenByDescending(f => Regex.IsMatch(f.Name, @"\((USA|World|U)\b", RegexOptions.IgnoreCase)).ThenBy(f => Packed.Contains(Path.GetExtension(f.Path).ToLowerInvariant()))];
     }
     (DateTime At, Dictionary<string, List<string>> Map) dirs;
     /// <summary>Extracted games: folders inside a folder named for their console.</summary>

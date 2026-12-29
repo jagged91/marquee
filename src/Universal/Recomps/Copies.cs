@@ -89,6 +89,33 @@ internal static class Copies
     }
 
     /// <summary>Is this the file or folder an input asks for? Returns why not, in words a player can use, or null when it fits.</summary>
+    /// <summary>The revision and region in a file's name, when it says. No-Intro, Redump, GoodTools and scene names all differ.</summary>
+    internal static (int? Rev, string? Region) Tags(string name)
+    {
+        int? rev = System.Text.RegularExpressions.Regex.Match(name, @"\((?:Rev ?(?<n>\d+|[A-H])|v?1\.0?(?<v>\d))\)|\(V1\.(?<v>\d)\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
+            ? m.Groups["v"].Success ? int.Parse(m.Groups["v"].Value) : int.TryParse(m.Groups["n"].Value, out var n) ? n : char.ToUpperInvariant(m.Groups["n"].Value[0]) - 'A' + 1 : null;
+        bool R(string p) => System.Text.RegularExpressions.Regex.IsMatch(name, @"\((?:[^)]*, ?)?(?:" + p + @")(?:,[^)]*)?\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var regions = new[] { ("us", "USA|U|US|NTSC-U|North America"), ("eu", "Europe|E|EU|PAL"), ("jp", "Japan|J|JP|NTSC-J") }.Where(x => R(x.Item2)).Select(x => x.Item1).ToList();
+        return (rev, regions.Count == 1 && !R("World") ? regions[0] : null);
+    }
+    /// <summary>Some projects name a copy by its region alone, as in "USA" or "Japan/USA v1.0". Those say nothing about the revision unless they spell it out.</summary>
+    static readonly System.Text.RegularExpressions.Regex Bare = new(@"^(?:(?:USA|US|Europe|Japan|World|North America)\b[,/ ]*)+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    /// <summary>The file's own name says it's another version or region than the ones the project knows. A name that says nothing passes.</summary>
+    internal static bool Other(SetupInput input, string path)
+    {
+        if (input.Dumps.Count == 0) return false; var (rev, region) = Tags(Path.GetFileName(path));
+        return !input.Dumps.Any(d => { var bare = Bare.Match(d.Name); var (r, g) = Tags(bare.Success ? "(" + bare.Value.Trim(' ', ',', '/').Replace("/", ", ") + ")" + d.Name[bare.Length..] : d.Name); return (rev is null || rev == (r ?? (bare.Success ? rev : 0))) && (region is null || g is null || region == g); });
+    }
+    /// <summary>The titles an input is after. A pack can ask for several games, and then the known copies say which one this is.</summary>
+    internal static List<string> Titled(SetupInput input, string game)
+    {
+        static HashSet<string> Words(string s) => [.. System.Text.RegularExpressions.Regex.Matches(s.ToLowerInvariant(), @"\w{3,}").Select(m => m.Value).Where(w => w is not ("the" or "and" or "usa" or "rom"))];
+        var mine = Words(game); var named = input.Dumps.Select(d => Library.Titles.Clean(d.Name.IndexOf(" (") is > 0 and var cut ? d.Name[..cut] : d.Name)).Where(n => Words(n).Overlaps(mine)).Distinct().ToList();
+        return named.Count > 0 ? named : [game];
+    }
+    static string Plain(string title) => Library.Titles.Key(System.Text.RegularExpressions.Regex.Replace(title, @"\bVersion\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+    /// <summary>The same game, not just one that starts with the same words.</summary>
+    internal static bool Same(SetupInput input, string game, string have) => Titled(input, game).Any(t => Plain(t) == Plain(have));
     public static string? Problem(SetupInput input, string path)
     {
         var dir = Directory.Exists(path); if (!dir && !File.Exists(path)) return "That isn't there any more.";

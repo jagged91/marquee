@@ -116,6 +116,82 @@ public class RecompTests : IDisposable
         finally { Paths.Use(before); }
     }
 
+    [Theory]
+    [InlineData("Super Smash Bros. Melee (USA) (En,Ja) (v1.00).rvz", true)]
+    [InlineData("Super Smash Bros. Melee (USA) (En,Ja) (v1.02).rvz", false)]
+    [InlineData("Super Smash Bros. Melee (USA) (Rev 2).iso", false)]
+    [InlineData("Super Smash Bros. Melee (Europe).iso", true)]
+    [InlineData("melee.iso", false)]
+    public void A_copy_that_names_another_version_is_not_picked(string file, bool other)
+    {
+        var s = Setup.Parse("""{"start":{"program":["a.exe"]},"inputs":[{"id":"game","label":"Disc","role":"game","formats":[{"type":"file","extensions":["iso","rvz"]}],"dumps":[{"name":"Super Smash Bros. Melee (USA) (Rev 2)","size":1459978240,"crc32":"5365c84b"}]}]}""")!;
+        Assert.Equal(other, Copies.Other(s.Inputs[0], file));
+    }
+    [Theory]
+    [InlineData("Donkey Kong", "USA", "Donkey Kong Jr. Math", false)]
+    [InlineData("Donkey Kong", "USA", "Donkey Kong", true)]
+    [InlineData("ActRaiser", "ActRaiser 2 (USA) (Rev 0)", "ActRaiser", false)]
+    [InlineData("ActRaiser", "ActRaiser 2 (USA) (Rev 0)", "ActRaiser 2", true)]
+    [InlineData("Blackthorne", "Blackthorne (USA), headerless", "Blackthorne", true)]
+    [InlineData("Pokémon Black", "", "Pokemon Black Version", true)]
+    [InlineData("Castlevania", "", "Castlevania - Dawn of Sorrow", false)]
+    public void Only_the_same_game_is_picked(string game, string dump, string have, bool same)
+    {
+        var s = Setup.Parse("""{"start":{"program":["a.exe"]},"inputs":[{"id":"game","label":"ROM","role":"game","formats":[{"type":"file","extensions":["sfc"]}],"dumps":[{"name":"@","size":1,"crc32":"5365c84b"}]}]}""".Replace("@", dump))!;
+        Assert.Equal(same, Copies.Same(s.Inputs[0], game, have));
+    }
+    [Theory]
+    [InlineData("USA", "Super Mario Bros. 2 (E) [!].nes", true)]
+    [InlineData("USA", "Super Mario Bros. 2 (U) [!].nes", false)]
+    [InlineData("USA", "Super Mario Bros. 2 (USA) (Rev 1).nes", false)]
+    [InlineData("USA, Europe (Rev A)", "Zero Tolerance (USA, Europe).nes", false)]
+    [InlineData("Japan/USA v1.0", "Super Metroid (Japan, USA).nes", false)]
+    [InlineData("Europe", "Tiny Toon (USA, Korea).nes", true)]
+    public void A_region_alone_is_understood(string dump, string file, bool other)
+    {
+        var s = Setup.Parse("""{"start":{"program":["a.exe"]},"inputs":[{"id":"game","label":"ROM","role":"game","formats":[{"type":"file","extensions":["nes"]}],"dumps":[{"name":"@","size":1,"crc32":"5365c84b"}]}]}""".Replace("@", dump))!;
+        Assert.Equal(other, Copies.Other(s.Inputs[0], file));
+    }
+    [Fact] public void A_scanned_copy_of_an_imported_recomp_folds_into_it()
+    {
+        var before = Paths.Data; Paths.Use(Path.Combine(dir, "fold")); Directory.CreateDirectory(Paths.Data); try
+        {
+            var lib = new LibraryService(new Settings()); var at = Path.Combine(dir, "melee");
+            lib.Add(new Entry { Id = "scan", Name = "Melee", Kind = Kind.Port, Source = "pc", InstallDir = at, Favorite = true, PlaySeconds = 90, Launch = new() { Type = "exe", Target = Path.Combine(at, "a.exe") } });
+            lib.Add(new Entry { Id = "else", Name = "Other", Kind = Kind.Game, Source = "pc", InstallDir = at + "2", Launch = new() { Type = "exe", Target = Path.Combine(at + "2", "a.exe") } });
+            lib.Add(new Entry { Id = "mine", Name = "Melee Unlocked", Kind = Kind.Port, Source = "recomp", Recomp = "melee", InstallDir = at, Launch = new() { Type = "recomp", Target = Path.Combine(at, "b.bat") } });
+            lib.FoldRecomps(); Assert.Null(lib.Get("scan")); Assert.NotNull(lib.Get("else")); Assert.True(lib.Get("mine")!.Favorite); Assert.Equal(90, lib.Get("mine")!.PlaySeconds);
+        }
+        finally { Paths.Use(before); }
+    }
+    [Fact] public void A_hands_off_recomp_keeps_only_how_it_starts()
+    {
+        Setup S(string arg) => Setup.Parse("""{"start":{"program":["a.exe"],"args":["@"]},"inputs":[{"id":"game","label":"ROM","role":"game","formats":[{"type":"file","extensions":["nsp"]}]}],"prepare":{"program":["b.exe"],"done":["x"]}}""".Replace("@", arg))!;
+        var s = RecompService.StartOnly(S("--play"), true)!; Assert.Equal(["--play"], s.Args); Assert.Empty(s.Inputs); Assert.Null(s.Prepare);
+        Assert.Null(RecompService.StartOnly(S("--play"), false)); Assert.Null(RecompService.StartOnly(S("{input:game}"), true));
+    }
+    [Theory]
+    [InlineData("Diddy Kong Racing (USA) (En,Fr) (Rev A).7z", 1, "us")]
+    [InlineData("Mario Kart 64 (E) (V1.0) [!].z64", 0, "eu")]
+    [InlineData("Game (USA, Europe).z64", null, null)]
+    [InlineData("Wave Race 64.z64", null, null)]
+    public void Names_say_which_version(string file, int? rev, string? region) => Assert.Equal((rev, region), Copies.Tags(file));
+
+    /// <summary>Which of a real library's games every real project would be given. Set RECOMP_CATALOG, RECOMP_LIBRARY (a data folder) and RECOMP_REPORT.</summary>
+    [Fact] public void Real_projects_find_real_copies()
+    {
+        if (Environment.GetEnvironmentVariable("RECOMP_CATALOG") is not { } f || Environment.GetEnvironmentVariable("RECOMP_LIBRARY") is not { } real) return;
+        var before = Paths.Data; Paths.Use(real); try
+        {
+            var set = new Settings(); var lib = new LibraryService(set); var s = new RecompService(lib, set); using var d = JsonDocument.Parse(File.ReadAllBytes(f)); var all = RecompCatalog.Index(d.RootElement).ToDictionary(x => x.Id); var o = new List<string>();
+            foreach (var a in d.RootElement.GetProperty("apps").EnumerateArray()) if (RecompCatalog.Launcher(a) is { } j && Setup.Read(j) is { NeedsKeys: false } setup && all.GetValueOrDefault(a.GetProperty("id").GetString()!) is { Keys: false } r)
+                foreach (var g in setup.Games.Count > 0 ? setup.Games.Select(x => (Pack?)x) : new Pack?[] { null }) foreach (var i in setup.Asked(g?.Id, new Dictionary<string, string>()).Where(i => i.Copy))
+                    { var l = s.Candidates(new Copy { Id = r.Id, Game = r.Game, System = r.System }, i, g); if (l.Count > 0) o.Add($"{(l.Any(x => x.Sure && !x.Other) ? "pick" : l[0].Other ? "OTHER" : "ask")}|{r.Id}|{r.System}|{g?.Name ?? r.Game}|{l[0].Name}|{i.Dumps.FirstOrDefault()?.Name}"); }
+            if (Environment.GetEnvironmentVariable("RECOMP_REPORT") is { } to) File.WriteAllLines(to, o); Assert.NotEmpty(o);
+        }
+        finally { Paths.Use(before); }
+    }
+
     /// <summary>Every real setup file, when a copy of the catalog is at hand.</summary>
     [Fact] public void Every_setup_file_in_the_catalog_reads()
     {
