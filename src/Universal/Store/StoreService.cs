@@ -23,7 +23,9 @@ internal sealed class CatalogItem
 internal sealed record Asset(string Name, string Url, long Size, string? Digest);
 internal sealed record Release(string Tag, string Name, string Notes, DateTime Date, List<Asset> Assets, bool Prerelease);
 internal sealed class Installed { public string Repo { get; set; } = ""; public string Tag { get; set; } = ""; public string Dir { get; set; } = ""; public string? EntryId { get; set; } public string Name { get; set; } = ""; public DateTime ReleaseDate { get; set; } public string? Asset { get; set; } }
-internal sealed class Job { public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Stage { get; set; } = "queued"; public long Done { get; set; } public long Total { get; set; } public string? Error { get; set; } public string? EntryId { get; set; } }
+internal sealed class Job { public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Stage { get; set; } = "queued"; public long Done { get; set; } public long Total { get; set; } public string? Error { get; set; } public string? EntryId { get; set; }
+    /// <summary>What a setup step says it's doing, and the input it turned away.</summary>
+    public string? Note { get; set; } public string? Input { get; set; } }
 
 /// <summary>Installs software straight from its developers' GitHub releases: pick the Windows build, verify, unpack, configure, add to the library.</summary>
 internal sealed class StoreService
@@ -35,6 +37,7 @@ internal sealed class StoreService
     public static string AppsDir => Path.Combine(Paths.Data, "apps");
     public List<CatalogItem> Catalog { get; }
     public event Action<Job>? JobChanged;
+    public string? RepoOf(string entryId) { lock (installed) return installed.FirstOrDefault(i => i.EntryId == entryId)?.Repo; }
     public IEnumerable<Job> Jobs => jobs.Values; public List<Installed> InstalledList { get { lock (installed) return [.. installed]; } }
 
     public StoreService(LibraryService l, Launcher la, Settings s)
@@ -91,6 +94,9 @@ internal sealed class StoreService
         return new { repo = S("full_name"), name = S("name"), about = S("description"), stars = r.GetProperty("stargazers_count").GetInt32(), avatar = r.GetProperty("owner").TryGetProperty("avatar_url", out var a) ? a.GetString() : null, license = r.TryGetProperty("license", out var l) && l.ValueKind == JsonValueKind.Object ? l.GetProperty("spdx_id").GetString() : null, pushed = S("pushed_at"), language = S("language") };
     }
 
+    public async Task<List<Release>> Releases(string repo) => [.. (await Api($"repos/{repo}/releases?per_page=30", TimeSpan.FromHours(1))).EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean()).Select(Read)];
+    static Release Read(JsonElement r) => new(r.GetProperty("tag_name").GetString()!, r.GetProperty("name").GetString() ?? "", r.GetProperty("body").GetString() ?? "", (r.TryGetProperty("published_at", out var d) && d.ValueKind == JsonValueKind.String ? d.GetDateTime() : default),
+        [.. r.GetProperty("assets").EnumerateArray().Select(x => new Asset(x.GetProperty("name").GetString()!, x.GetProperty("browser_download_url").GetString()!, x.GetProperty("size").GetInt64(), x.TryGetProperty("digest", out var g) && g.ValueKind == JsonValueKind.String ? g.GetString() : null))], r.GetProperty("prerelease").GetBoolean());
     public async Task<Release?> Latest(string repo, bool prerelease = false)
     {
         var a = await Api($"repos/{repo}/releases?per_page=8", TimeSpan.FromHours(3));
@@ -170,6 +176,7 @@ internal sealed class StoreService
     public void Cancel(string repo) { if (cancels.TryGetValue(repo, out var c)) c.Cancel(); }
     public void Install(string repo, string? assetName)
     {
+        if (Paths.Testing) throw new IOException("Blocked while testing.");
         repo = ParseRepo(repo) ?? throw new IOException("That isn't a GitHub project address.");
         if (jobs.TryGetValue(repo, out var j) && j.Error is null && j.Stage != "done") return;
         var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase));
@@ -228,9 +235,10 @@ internal sealed class StoreService
         lock (installed) { installed.RemoveAll(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase)); installed.Add(new() { Repo = job.Repo, Name = job.Name, Tag = rel.Tag, ReleaseDate = rel.Date, Dir = dir, EntryId = entry, Asset = asset }); Json.Save(DbPath, installed, true); }
     }
 
-    static string SafeName(string n) => string.Concat(Path.GetFileName(n).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+    internal static string SafeName(string n) => string.Concat(Path.GetFileName(n).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
-    async Task Download(Asset a, string to, Job job, CancellationToken ct)
+    Task Download(Asset a, string to, Job job, CancellationToken ct) => Download(a, to, job, JobChanged, ct);
+    internal static async Task Download(Asset a, string to, Job job, Action<Job>? changed, CancellationToken ct)
     {
         using var r = await Net.Http.GetAsync(a.Url, HttpCompletionOption.ResponseHeadersRead, ct); r.EnsureSuccessStatusCode();
         job.Total = r.Content.Headers.ContentLength ?? a.Size; job.Done = 0;
@@ -240,11 +248,11 @@ internal sealed class StoreService
             for (int n; (n = await i.ReadAsync(buf, ct)) > 0;)
             {
                 await o.WriteAsync(buf.AsMemory(0, n), ct); sha.AppendData(buf, 0, n); job.Done += n;
-                if (Environment.TickCount64 - told > 200) { told = Environment.TickCount64; JobChanged?.Invoke(job); }
+                if (Environment.TickCount64 - told > 200) { told = Environment.TickCount64; changed?.Invoke(job); }
             }
         if (job.Total > 0 && job.Done != job.Total) throw new IOException("The connection dropped before the download finished.");
         var hash = Convert.ToHexString(sha.GetHashAndReset());
-        if (a.Digest is { } d && d.StartsWith("sha256:") && !d[7..].Equals(hash, StringComparison.OrdinalIgnoreCase)) throw new IOException("The file doesn't match the checksum GitHub published, so it was thrown away.");
+        if (a.Digest is { } d && d.StartsWith("sha256:") && !d[7..].Equals(hash, StringComparison.OrdinalIgnoreCase)) throw new IOException("The file doesn't match its published checksum, so it was thrown away.");
         Log.Info($"downloaded {a.Name} sha256={hash} verified={a.Digest != null}");
     }
 
@@ -273,9 +281,9 @@ internal sealed class StoreService
         if (p.ExitCode == 0) return true;
         Log.Warn($"tar couldn't unpack {Path.GetFileName(archive)}: {err.GetAwaiter().GetResult().Trim()}"); return false;
     }
-    static string Flatten(string d) { while (Directory.GetFiles(d).Length == 0 && Directory.GetDirectories(d) is [var only]) d = only; return d; }
+    internal static string Flatten(string d) { while (Directory.GetFiles(d).Length == 0 && Directory.GetDirectories(d) is [var only]) d = only; return d; }
 
-    static bool LooksLikeInstaller(string exe)
+    internal static bool LooksLikeInstaller(string exe)
     {
         try { var v = FileVersionInfo.GetVersionInfo(exe); var t = $"{v.FileDescription} {v.InternalName} {v.Comments} {v.OriginalFilename}"; if (Regex.IsMatch(t, @"setup|installer|inno|nullsoft|nsis", RegexOptions.IgnoreCase)) return true; } catch { }
         using var f = File.OpenRead(exe); var b = new byte[Math.Min(f.Length, 1 << 20)]; f.ReadExactly(b);

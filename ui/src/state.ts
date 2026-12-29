@@ -5,7 +5,7 @@ import { sfx, sound, music } from "./sfx";
 import type { Preset } from "./filter";
 
 export type Kind = "game" | "rom" | "port" | "emulator" | "launcher" | "app" | "tool";
-export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string | null; versions?: string[]; cover?: string; hero?: string; icon?: string; installed: boolean; status?: string; score?: number | null; lists?: string[]; sort?: string; size: number; count: number; modified?: string; only?: boolean; ways?: string[]; way?: number | null; manual: boolean; none: boolean; facts: Facts }
+export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string | null; versions?: string[]; cover?: string; hero?: string; icon?: string; logo?: string; arted?: boolean; origin?: string; recomp?: string; tile?: string; installed: boolean; status?: string; score?: number | null; lists?: string[]; sort?: string; size: number; count: number; modified?: string; only?: boolean; ways?: string[]; way?: number | null; manual: boolean; none: boolean; facts: Facts }
 export interface Facts { genres?: string[]; tags?: string[]; features?: string[]; developers?: string[]; publishers?: string[]; series?: string[]; regions?: string[]; age?: string; released?: string; critic?: number; community?: number }
 export interface Hooks { before?: string | null; started?: string | null; after?: string | null }
 export interface CustomEmulator { exe: string; name: string; args: string; systems: string[] }
@@ -17,13 +17,13 @@ export interface Clash { id: string; title: string; body: string; fix: "steam" |
 export interface Pad { key: string; name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
-export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string }
+export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
 export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; browserHome: string; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
   showUninstalled: boolean; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   theme: string; cardSize: number; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
 /** Null follows the setting for all games. */
 export interface PerGame { args: string; version: number; emulator: string | null; resume: boolean | null; steamInput: boolean | null; setUpPads: boolean | null }
-export type Screen = { name: "home" | "games" | "systems" | "apps" | "store" | "files" | "settings" | "stats" } | { name: "system"; id: string };
+export type Screen = { name: "home" | "games" | "systems" | "recomps" | "apps" | "store" | "files" | "settings" | "stats" } | { name: "system"; id: string };
 
 export const ready = signal(false);
 export const library = signal<Entry[]>([]);
@@ -33,6 +33,8 @@ export const pads = signal<Pad[]>([]);
 export const status = signal<Status>({ volume: 50, muted: false, charging: false, network: "ethernet" });
 export const scan = signal<Scan>({ running: false });
 export const jobs = signal<Record<string, Job>>({});
+/** Clears what a job last said, before starting it again. */
+export const forget = (repo: string) => { const { [repo]: _, ...rest } = jobs.value; jobs.value = rest; };
 export const settings = signal<Settings>(null!);
 export const about = signal({ version: "", admin: false, safe: false, hibernate: false, hdr: null as boolean | null });
 export const notes = signal<Note[]>([]);
@@ -78,6 +80,9 @@ export const clashes = signal<Clash[] | null>(null);
 /** More than one copy of an emulator Universal doesn't choose between. */
 export const chooseEmulator = signal<{ entry: Entry; system: string } | null>(null);
 export const working = signal("");
+/** The recomp being looked at, and the one being set up. */
+export const recompAt = signal<string | null>(null);
+export const recompSetup = signal<{ id: string; game?: string; then?: Entry } | null>(null);
 /** Asks before sending someone to a store, and asks which way when a game has several. */
 export const asking = signal<{ entry: Entry; about: "install" | "way" } | null>(null);
 export const page = signal<string | null>(null);
@@ -90,7 +95,7 @@ export async function launch(e: Entry, version = -1, slot?: number, way?: number
   working.value = "";
   starting.value = e; sfx.launch(); call("rumble");
   try { await call("launch", { id: e.id, version, slot, way: way ?? null }); }
-  catch (x) { starting.value = null; if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
+  catch (x) { starting.value = null; if (x instanceof HostError && x.setup) { recompSetup.value = { id: x.setup, game: e.tile, then: e }; } else if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
   setTimeout(() => { if (starting.value?.id === e.id) starting.value = null; }, 90_000);
 }
 export async function setEntry(id: string, patch: Partial<Entry> & Partial<PerGame>) {
@@ -110,13 +115,18 @@ function apply() {
 // Artwork is requested for what's on screen, in small batches.
 const wanted = new Set<string>(); let timer = 0;
 export function want(e: Entry) {
-  if (e.cover || (e.icon && !playable(e))) return;
+  if (e.arted && (e.cover || !playable(e))) return;
   wanted.add(e.id); clearTimeout(timer); timer = window.setTimeout(() => { call("art", { ids: [...wanted] }).catch(() => {}); wanted.clear(); }, 90);
 }
+/** Covers for recomps that aren't installed, by catalog id. */
+export const recompArt = signal<Record<string, string>>({});
+const ask = (id: string) => { wanted.add(id); clearTimeout(timer); timer = window.setTimeout(() => { call("art", { ids: [...wanted] }).catch(() => {}); wanted.clear(); }, 90); };
+export const wantRecomp = (id: string) => { if (!recompArt.value[id]) ask("recomp:" + id); };
 const fresh = new Map<string, any>(); let flush = 0;
 on("art", (a) => {
+  if (a.id.startsWith("recomp:")) { if (a.cover) recompArt.value = { ...recompArt.value, [a.id.slice(7)]: a.cover }; return; }
   fresh.set(a.id, a);
-  if (!flush) flush = window.setTimeout(() => { flush = 0; const f = new Map(fresh); fresh.clear(); library.value = library.value.map((e) => (f.has(e.id) ? { ...e, cover: f.get(e.id).cover, hero: f.get(e.id).hero, icon: f.get(e.id).icon } : e)); }, 160);
+  if (!flush) flush = window.setTimeout(() => { flush = 0; const f = new Map(fresh); fresh.clear(); library.value = library.value.map((e) => (f.has(e.id) ? { ...e, cover: f.get(e.id).cover, hero: f.get(e.id).hero, icon: f.get(e.id).icon, logo: f.get(e.id).logo, arted: true } : e)); }, 160);
 });
 
 let loading = false, again = false;

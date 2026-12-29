@@ -25,10 +25,10 @@ internal sealed partial class Host : IDisposable
 
     public Host(int port)
     {
-        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players }; art = new(lib, settings); store = new(lib, launcher, settings);
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players }; art = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
         addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Screen = () => settings.Screen;
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
-        router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen };
+        router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps();
     }
 
     void Ui(Action a) => shell.Dispatcher.BeginInvoke(a);
@@ -39,7 +39,7 @@ internal sealed partial class Host : IDisposable
         await shell.Load(testPort);
 
         shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(async () => { await Task.Delay(2500); await addons.Playnite.Settle(); }); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
-        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon }); store.JobChanged += j => shell.Emit("job", j);
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => shell.Emit("job", j);
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); };
@@ -186,7 +186,7 @@ internal sealed partial class Host : IDisposable
             e.PlaySeconds += secs; e.LastPlayed = DateTime.Now; e.PlayCount++; Around.Remember(new(e.Id, s.Started, secs));
             if (e.Status == "Want to play" && settings.Statuses.Contains("Playing")) e.Status = "Playing";
         });
-        _ = Task.Run(() => launcher.Over(s, secs));
+        _ = Task.Run(() => { launcher.Over(s, secs); recomps.Over(s.Entry); });
         shell.Emit("ended", new { id = s.Entry.Id, seconds = secs });
         Log.Info($"session over: {s.Entry.Name} {secs}s");
         if (settings.ReturnHomeOnExit && s.IsGame && wm.Active && !wm.Sessions.Any(o => o != s && o.IsGame)) GoHome(); // unless the next game is already up
@@ -210,7 +210,7 @@ internal sealed partial class Host : IDisposable
     object Shape(Entry e)
     {
         var a = art.Get(e.Id); var d = meta.For(e);
-        return new { e.Installed, e.Status, e.Score, e.Lists, sort = e.SortName, e.Size, count = e.PlayCount, modified = e.Modified, ways = e.Actions?.Select(x => x.Name), e.Way, manual = e.Manual, none = e.Launch.Type == "none" && !(e.Actions?.Count > 0), only = e.Launch.Type == "none", facts = Facts(d), e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = e.Favorite, e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon };
+        return new { e.Installed, e.Status, e.Score, e.Lists, sort = e.SortName, e.Size, count = e.PlayCount, modified = e.Modified, ways = e.Actions?.Select(x => x.Name), e.Way, manual = e.Manual, none = e.Launch.Type == "none" && !(e.Actions?.Count > 0), only = e.Launch.Type == "none", facts = Facts(d), e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = e.Favorite, e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon, logo = a?.Logo, arted = a?.Round >= ArtService.Now && a.Cover != null || a?.Missed > DateTime.Now.AddDays(-7), origin = e.Origin ?? (e.Kind == Kind.Port ? recomps.OriginOf(e.Name, store.RepoOf(e.Id)) : null), e.Recomp, tile = e.RecompGame };
     }
 
     async Task<object?> Call(string m, JsonElement p)
@@ -221,6 +221,7 @@ internal sealed partial class Host : IDisposable
         string[] L(string k) => [.. p.GetProperty(k).EnumerateArray().Select(x => x.GetString()!)];
         nint H() => nint.Parse(S("hwnd"));
         Entry E() => lib.Get(S("id")) ?? throw new IOException("That's no longer in the library.");
+        if (m.StartsWith("recomp.")) return await Recomp(m, p);
         if (await More(m, p) is var more && more != Unknown) return more;
         switch (m)
         {

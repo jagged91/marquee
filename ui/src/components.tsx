@@ -3,6 +3,7 @@ import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call } from "./bridge";
 import { focus, focusFirst, restore, pushHandler, type Button } from "./nav";
+import { PlatformIcon, Rebuilt } from "./icons";
 import { sfx } from "./sfx";
 import { art, family, hero, launch, press, letter, playable, settings, sysById, want, type Entry } from "./state";
 
@@ -20,9 +21,11 @@ export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: 
   useEffect(() => pushHandler((b, r) => ref.current(b, r)), deps);
 }
 
-const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", battlenet: "Battle.net", xbox: "Xbox", github: "Store", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
+const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", battlenet: "Battle.net", xbox: "Xbox", github: "Store", recomp: "Recomp", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
 export const storeName = (s: string) => SOURCE[s] ?? s;
-export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? "PC port" : SOURCE[e.source] ?? e.source);
+export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? (e.origin && sysById.value.has(e.origin) ? `${sysById.value.get(e.origin)!.name}, rebuilt for PC` : "Rebuilt for PC") : SOURCE[e.source] ?? e.source);
+/** Where it comes from, with that platform's icon. */
+export const From = ({ e }: { e: Entry }) => { const id = e.kind === "rom" ? e.system : e.kind === "port" ? e.origin ?? "pc" : playable(e) ? "pc" : undefined; return <span class="from">{id && <PlatformIcon id={id} />}{sourceName(e)}</span>; };
 export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toFixed(1).replace(/\.0$/, "") : Math.round(m / 60).toLocaleString()} hours played`; }
 export function ago(iso?: string) {
   if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 86400000;
@@ -30,7 +33,7 @@ export function ago(iso?: string) {
 }
 
 function hue(s: string) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
-export function tint(e: Entry) { const c = e.system && sysById.value.get(e.system)?.color; return c ? c : `hsl(${hue(e.name)} 34% 34%)`; }
+export function tint(e: Entry) { const c = (e.system ?? e.origin) && sysById.value.get((e.system ?? e.origin)!)?.color; return c ? c : `hsl(${hue(e.name)} 34% 34%)`; }
 
 /** Box art, or a printed-looking stand-in when there isn't any. */
 export function Cover({ e }: { e: Entry }) {
@@ -39,7 +42,7 @@ export function Cover({ e }: { e: Entry }) {
   if (e.cover && !bad) return <img class={e.kind === "rom" ? "box" : ""} src={art(e.cover)} alt="" loading="lazy" onError={() => setBad(true)} />;
   return (
     <div class="stand-in" style={{ "--tint": tint(e) }}>
-      {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : e.system ? <span class="sys">{sysById.value.get(e.system)?.short}</span> : null}
+      {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : e.system || e.origin ? <PlatformIcon id={e.system ?? e.origin} /> : null}
       <strong translate={false} data-long={e.name.length > 22 ? "" : undefined}>{e.name}</strong>
     </div>
   );
@@ -48,9 +51,9 @@ export function Cover({ e }: { e: Entry }) {
 export function Card({ e, onOptions, wide, auto, style, i, onPlay, marked }: { marked?: boolean; e: Entry; onOptions?: (e: Entry) => void; wide?: boolean; auto?: boolean; style?: any; i?: number; onPlay?: (e: Entry) => void }) {
   const tile = !playable(e);
   return (
-    <button class={`card ${tile ? "tile" : ""} ${wide ? "wide" : ""} ${e.installed ? "" : "away"} ${marked ? "marked" : ""}`} data-f data-id={e.id} data-i={i} data-auto={auto ? "" : undefined} style={style}
+    <button class={`card ${tile ? "tile" : ""} ${e.kind === "port" ? "port" : ""} ${wide ? "wide" : ""} ${e.installed ? "" : "away"} ${marked ? "marked" : ""}`} data-f data-id={e.id} data-i={i} data-auto={auto ? "" : undefined} style={style}
       onFocus={() => { hero.value = e; }} onClick={() => (onPlay ?? (tile ? launch : press))(e)} onContextMenu={(ev) => { ev.preventDefault(); onOptions?.(e); }} aria-label={e.name}>
-      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em translate={false}>{e.name}</em></> : <Cover e={e} />}{e.fav && <i class="fav">♥</i>}{marked && <i class="tick">✓</i>}</span>
+      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em translate={false}>{e.name}</em></> : <Cover e={e} />}{e.kind === "port" && <Rebuilt system={e.origin} />}{e.fav && <i class="fav">♥</i>}{marked && <i class="tick">✓</i>}</span>
       <span class="name" translate={false}>{e.name}</span>
     </button>
   );

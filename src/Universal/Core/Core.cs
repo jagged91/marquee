@@ -44,7 +44,7 @@ internal static class Paths
     public static string App => AppContext.BaseDirectory;
     public static string Exe => Path.Combine(App, "Universal.exe");
     /// <summary>Set while testing on a real PC: only ROMs and hand-added games start, and nothing outside is touched.</summary>
-    public static readonly bool Testing = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_SAFE") == "1";
+    public static readonly bool Testing = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_SAFE") == "1", TestBuilds = Environment.GetEnvironmentVariable("UNIVERSAL_TEST_RECOMPS") == "1";
     public static string Art => Path.Combine(Data, "art");
     public static string Cache => Path.Combine(Data, "cache");
     public static string Bundled(string name) => Path.Combine(App, "data", name);
@@ -94,11 +94,23 @@ internal static class Util
     public static string Hash(string s) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(s.ToLowerInvariant())))[..16].ToLowerInvariant();
     public static uint Crc32(ReadOnlySpan<byte> d)
     {
-        var c = 0xFFFFFFFFu;
-        foreach (var b in d) c = CrcTable[(byte)(c ^ b)] ^ (c >> 8);
-        return ~c;
+        return ~CrcMore(0xFFFFFFFFu, d);
+    }
+    /// <summary>Eight bytes at a time: a whole disc image has to go through here.</summary>
+    public static uint CrcMore(uint c, ReadOnlySpan<byte> d)
+    {
+        var t = Crc8; var i = 0;
+        for (; i + 8 <= d.Length; i += 8)
+        {
+            var a = c ^ (uint)(d[i] | d[i + 1] << 8 | d[i + 2] << 16 | d[i + 3] << 24);
+            c = t[7, (byte)a] ^ t[6, (byte)(a >> 8)] ^ t[5, (byte)(a >> 16)] ^ t[4, a >> 24] ^ t[3, d[i + 4]] ^ t[2, d[i + 5]] ^ t[1, d[i + 6]] ^ t[0, d[i + 7]];
+        }
+        for (; i < d.Length; i++) c = CrcTable[(byte)(c ^ d[i])] ^ (c >> 8);
+        return c;
     }
     static readonly uint[] CrcTable = [.. Enumerable.Range(0, 256).Select(n => { var c = (uint)n; for (var i = 0; i < 8; i++) c = (c & 1) != 0 ? (c >> 1) ^ 0xEDB88320 : c >> 1; return c; })];
+    static readonly uint[,] Crc8 = Slices();
+    static uint[,] Slices() { var t = new uint[8, 256]; for (var n = 0; n < 256; n++) { var c = CrcTable[n]; t[0, n] = c; for (var k = 1; k < 8; k++) { c = CrcTable[(byte)c] ^ (c >> 8); t[k, n] = c; } } return t; }
     public static bool Under(string path, string dir) =>
         dir.Length > 0 && path.StartsWith(dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && (path.Length == dir.TrimEnd('\\').Length || path[dir.TrimEnd('\\').Length] == '\\');
     public static string Norm(string p) { try { return Path.GetFullPath(p.Replace('/', '\\').Trim().Trim('"')).TrimEnd('\\'); } catch { return p; } }
@@ -161,6 +173,8 @@ internal sealed class Settings
     public string? OnExit { get; set; }
     public bool CloseLaunchers { get; set; }
     // ---------- look and sound ----------
+    /// <summary>The player's own SteamGridDB key, for artwork nothing else has.</summary>
+    public string? GridKey { get; set; }
     public string Theme { get; set; } = "midnight";
     public double CardSize { get; set; } = 1;
     public double TextSize { get; set; } = 1;

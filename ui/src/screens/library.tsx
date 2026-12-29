@@ -2,11 +2,13 @@ import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
-import { ago, Ask, Bulbs, Card, Cover, Empty, Field, Glyph, Grid, Item, Pick, playedFor, Row, Sheet, sourceName, Toggle, usePad } from "../components";
+import { ago, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
 import { art, asleep, byId, byName, chooseEmulator, fail, hero, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { sfx } from "../sfx";
 import { arrange, busy, matches, run, type Filter } from "../filter";
 import { FilterSheet, label, listed, PickOne, setView, sortedBy, SortSheet, useSelect, viewOf } from "./browse";
+import { PlatformIcon } from "../icons";
+import { Gone } from "./recomps";
 import { Advanced, Artwork, Edit, Lists, More, statusPick } from "./game";
 
 export const options = signal<Entry | null>(null);
@@ -28,7 +30,7 @@ export const Builtins = () => <>{BUILTIN.map((b) => <button key={b.id} class="ca
 
 export function SysTile({ id, count }: { id: string; count: number }) {
   const s = sysById.value.get(id)!;
-  return <button class="card system" data-f style={{ "--tint": s.color }} onFocus={() => { hero.value = null; }} onClick={() => { screen.value = { name: "system", id }; }}><span class="art"><strong data-long={s.short.length > 8 ? "" : undefined}>{s.short}</strong><small>{s.maker} {s.year}</small></span><span class="name">{count.toLocaleString()} {count === 1 ? "game" : "games"}</span></button>;
+  return <button class="card system" data-f style={{ "--tint": s.color }} onFocus={() => { hero.value = null; }} onClick={() => { screen.value = { name: "system", id }; }}><span class="art"><PlatformIcon id={id} /><strong data-long={s.short.length > 8 ? "" : undefined}>{s.short}</strong><small>{s.maker} {s.year}</small></span><span class="name">{count.toLocaleString()} {count === 1 ? "game" : "games"}</span></button>;
 }
 export function systemCounts() { const m = new Map<string, number>(); for (const e of shown.value) if (e.kind === "rom") m.set(e.system!, (m.get(e.system!) ?? 0) + 1); return systems.value.filter((s) => m.has(s.id)).map((s) => ({ id: s.id, count: m.get(s.id)! })); }
 
@@ -57,7 +59,7 @@ export function Home() {
 function HeroTitle() {
   const e = hero.value;
   if (!e) return <header class="billing"><p>&nbsp;</p><h1 class="quiet">{new Date().getHours() < 5 ? "Still up?" : new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening"}</h1><p class="meta">&nbsp;</p></header>;
-  return <header class="billing" key={e.id}><p class="eyebrow">{sourceName(e)}</p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
+  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
 }
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
@@ -93,7 +95,7 @@ export function System({ id }: { id: string }) {
   const pool = useMemo(() => shown.value.filter((e) => e.kind === "rom" && e.system === id), [shown.value, id]);
   const items = useMemo(() => arrange(pool.filter((e) => matches(e, { ...v.filter, text: q })), v, settings.value.statuses), [pool, v, q]);
   const chosen = settings.value.systemEmulator[id] ?? emus?.[0]?.key;
-  return <><header class="title system" style={{ "--tint": s.color }}><h1>{s.name}</h1><span>{items.length.toLocaleString()}</span></header>
+  return <><header class="title system" style={{ "--tint": s.color }}><PlatformIcon id={id} /><h1>{s.name}</h1><span>{items.length.toLocaleString()}</span></header>
     {sel.bar ?? <div class="chips" data-row><button class={`chip tool ${busy(v.filter) ? "on" : ""}`} data-f aria-label="Filter" onClick={() => setSheet("filter")}><Glyph b="view" />{busy(v.filter) ? `Filter (${busy(v.filter)})` : "Filter"}</button><button class="chip tool" data-f onClick={() => setSheet("sort")}>Sorted by {sortedBy(v).toLowerCase()}</button><button class="chip tool" data-f onClick={() => setSheet("pick")}>Pick for me</button>{emus && (emus.length ? <EmuChip emus={emus} chosen={chosen} set={(k) => { setSettings({ systemEmulator: { ...settings.value.systemEmulator, [id]: k } }); }} /> : <button class="chip warn" data-f onClick={() => { screen.value = { name: "store" }; }}>No emulator installed. Get one from the store</button>)}<Field value={q} set={setQ} placeholder={`Find in ${s.short}`} /></div>}
     <Grid items={items} onOptions={openOptions} marked={sel.on ?? undefined} onPlay={sel.on ? sel.flip : undefined} kind={["nintendo_64", "nintendo_super_nes", "sony_playstation", "nintendo_gameboy", "nintendo_gameboycolor", "nintendo_gameboyadvance", "sega_dreamcast", "nintendo_ds", "nintendo_3ds"].includes(id) ? "square" : "poster"} />
     {sheet === "filter" && <FilterSheet k={k} base={pool} onClose={() => setSheet("")} onSelect={sel.start} />}{sheet === "sort" && <SortSheet k={k} onClose={() => setSheet("")} />}{sheet === "pick" && <PickOne items={items} onClose={() => setSheet("")} />}{sel.sheet}</>;
@@ -143,6 +145,7 @@ export function Options({ e: seed }: { e: Entry }) {
   const gone = () => { close(); if (page.value === e.id) page.value = null; };
   if (sub === "states") return <Sheet key="states" label="Saved moments" side onClose={() => setSub("")}><h1>Saved moments</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, -1, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
   if (sub === "args") { const save = () => { change({ args: text }); setSub("advanced"); }; return <Sheet key="edit" label="Edit" onClose={() => setSub("advanced")}><h1>Launch options</h1><p class="lead">Added to the end when it starts.{d?.command && <> To replace the whole line instead, include {"{ImagePath}"}. Right now it is <code>{d.command}</code></>}</p><Field auto value={text} set={setText} placeholder="For example -windowed" onEnter={save} /><Item title="Save" onClick={save} />{d?.args && <Item title="Clear" onClick={() => { change({ args: "" }); setSub("advanced"); }} />}</Sheet>; }
+  if (sub === "uninstall" && e.recomp) return <Gone id={e.recomp} name={e.name} theirs={false} onClose={() => { setSub("more"); }} />;
   if (sub === "uninstall") return d?.github ? <Ask title={`Uninstall ${e.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("store.uninstall", { repo: d!.github }).then(() => toast(`${e.name} was moved to the Recycle Bin`)).catch(fail); }} />
     : <Ask title={`Uninstall ${e.name}?`} body="Its own uninstaller or store opens and asks you to confirm. Your play time and notes stay here." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.uninstall", { id: e.id }).catch(fail); }} />;
   if (sub === "gone") return <Ask title={`Remove ${e.name}?`} body="It leaves your library and scans won't bring it back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.banish", { ids: [e.id] }).then(() => toast(`Removed ${e.name}`)).catch(fail); }} />;
@@ -163,7 +166,7 @@ export function Options({ e: seed }: { e: Entry }) {
     <Item title="Advanced" note="Launch options, other ways to start, scripts" onClick={() => setSub("advanced")} />
   </Sheet>;
   return <Sheet key="main" label={e.name} side onClose={close}>
-    <div class="who"><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow">{sourceName(e)}</p><h1 translate={false}>{e.name}</h1><p>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ")}</p></div></div>
+    <div class="who"><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} /></p><h1 translate={false}>{e.name}</h1><p>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ")}</p></div></div>
     {!e.none && <Item auto title={!e.installed ? "Install" : playable(e) ? "Play" : "Open"} onClick={() => { close(); page.value = null; launch(e); }} />}
     {game?.hwnd && <Item title="Quick menu" note="Press the home button to open it any time" onClick={() => { close(); quick.value = { hwnd: game.hwnd, id: e.id, from: false }; }} />}
     {game && !game.hwnd && game.states.length > 0 && <Item title="Saved moments" value={game.states.length} onClick={() => setSub("states")} />}
@@ -182,5 +185,5 @@ export function Search({ onClose }: { onClose: () => void }) {
   const hits = useMemo(() => { const w = norm(q).split(" ").filter(Boolean); if (!w.length) return []; return shown.value.map((e) => { const n = norm(e.name); if (!w.every((x) => n.includes(x))) return null; return { e, s: (n.startsWith(w[0]) ? 0 : 10) + (e.kind === "tool" ? 20 : e.kind === "rom" ? 2 : 0) + (e.installed ? 0 : 3) + n.length / 40 }; }).filter((x) => x !== null).sort((a, b) => a.s - b.s).slice(0, 40).map((x) => x.e); }, [q, shown.value]);
   useEffect(() => { call("keyboard", { open: true }).catch(() => {}); const off = on("keyboard", (open: boolean) => { if (!open) toResults(); }); return () => { off(); call("keyboard", { open: false }).catch(() => {}); }; }, []);
   usePad((b) => { if (b === "x") { const e = focusedEntry(); if (e) openOptions(e); return true; } return false; });
-  return <Sheet label="Search" onClose={onClose} hints={[["a", "Play"], ["x", "Options"], ["b", "Close"]]}><Field auto value={q} set={setQ} placeholder="Search games, systems and apps" onEnter={toResults} /><div class="results">{hits.map((e) => <button class="result" key={e.id} data-f data-id={e.id} onClick={() => { onClose(); playable(e) ? press(e) : launch(e); }}><span class="thumb"><Cover e={e} /></span><span><b translate={false}>{e.name}</b><small>{sourceName(e)}{!e.installed && ", not installed"}</small></span></button>)}{q && !hits.length && <p class="lead">Nothing called "{q}" here. <Glyph b="b" /> goes back, or try the store.</p>}</div></Sheet>;
+  return <Sheet label="Search" onClose={onClose} hints={[["a", "Play"], ["x", "Options"], ["b", "Close"]]}><Field auto value={q} set={setQ} placeholder="Search games, systems and apps" onEnter={toResults} /><div class="results">{hits.map((e) => <button class="result" key={e.id} data-f data-id={e.id} onClick={() => { onClose(); playable(e) ? press(e) : launch(e); }}><span class="thumb"><Cover e={e} /></span><span><b translate={false}>{e.name}</b><small><From e={e} />{!e.installed && ", not installed"}</small></span></button>)}{q && !hits.length && <p class="lead">Nothing called "{q}" here. <Glyph b="b" /> goes back, or try the store.</p>}</div></Sheet>;
 }

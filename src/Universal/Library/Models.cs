@@ -8,7 +8,7 @@ internal static class Kind
 
 internal sealed class LaunchSpec
 {
-    /// <summary>exe | uri | aumid | rom | none | extension</summary>
+    /// <summary>exe | uri | aumid | rom | recomp | none | extension</summary>
     public string Type { get; set; } = "exe";
     public string Target { get; set; } = "";
     public string? Args { get; set; }
@@ -100,6 +100,10 @@ internal sealed class Entry
     /// <summary>What the store says about time played, before Universal started counting.</summary>
     public long StorePlay { get; set; }
     public DateTime? StoreLast { get; set; }
+    /// <summary>The console a PC version was made from, and which recomp it is.</summary>
+    public string? Origin { get; set; }
+    public string? Recomp { get; set; }
+    public string? RecompGame { get; set; }
     /// <summary>The Playnite extension that brought this game, and its own id for it.</summary>
     public string? Ext { get; set; }
     public string? ExtId { get; set; }

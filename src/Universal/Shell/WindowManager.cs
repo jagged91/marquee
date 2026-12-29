@@ -28,6 +28,8 @@ internal sealed class Session
     public string? Backend { get; set; }
     /// <summary>Lines in the player's own emulator config were changed for this game and have to go back.</summary>
     public bool PadSetup { get; set; }
+    /// <summary>The game shows its own Discord status.</summary>
+    public bool OwnDiscord { get; set; }
     /// <summary>Set when Universal lined up the controllers, so a change in them matters while it runs.</summary>
     public bool HasPads { get; set; }
     public int Variant { get; set; } = -1;

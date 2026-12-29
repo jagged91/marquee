@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { call } from "../bridge";
 import { focusFirst } from "../nav";
 import { Ask, Bulbs, Field, Item, Row, Sheet, size } from "../components";
-import { byId, fail, jobs, launch, noEmulator, sysById, toast, type Job } from "../state";
+import { byId, fail, forget, jobs, launch, noEmulator, sysById, toast, type Job } from "../state";
 import { Title } from "./library";
 
 interface Item0 { id: string; repo: string; name: string; kind: string; about: string; systems?: string[]; needs?: string; featured?: boolean }
@@ -88,7 +88,7 @@ function Detail({ repo }: { repo: string }) {
 export function NoEmulator() {
   const n = noEmulator.value; const [best, setBest] = useState<Item0 | null | undefined>(undefined), [stage, setStage] = useState<"" | "going" | "failed">("");
   const j = best ? jobs.value[best.repo] : undefined; const close = () => { noEmulator.value = null; setBest(undefined); setStage(""); };
-  const get = (it: Item0) => { setBest(it); setStage(""); jobs.value = { ...jobs.value, [it.repo]: undefined! }; call("store.install", { repo: it.repo }).then(() => setStage("going")).catch((e) => { fail(e); setStage("failed"); }); };
+  const get = (it: Item0) => { setBest(it); setStage(""); forget(it.repo); call("store.install", { repo: it.repo }).then(() => setStage("going")).catch((e) => { fail(e); setStage("failed"); }); };
   useEffect(() => { if (!n) return; if (!catalog.value.length) loadCatalog().catch(fail); call<Item0 | null>("store.best", { system: n.system }).then((b) => (b ? get(b) : setBest(null))).catch((e) => { fail(e); setBest(null); }); }, [n]);
   useEffect(() => { if (!n || stage !== "going" || !j) return; if (j.stage === "done") { const e = n.entry; close(); launch(e); } else if (j.error) setStage("failed"); }, [j, stage]);
   if (!n || best === undefined) return null;

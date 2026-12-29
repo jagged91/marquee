@@ -87,7 +87,7 @@ internal sealed class LibraryService
         var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in extra.Concat(others.Where(e => e.Installed))) here.Add(Titles.Key(e.Name));
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in others) if (e.Source == "steam" && t.TryGetValue(e.SteamAppId!, out var x)) (e.StorePlay, e.StoreLast) = x; } else foreach (var e in others) e.StorePlay = 0;
         others = [.. others.Where(e => e.Installed || !here.Contains(Titles.Key(e.Name))).GroupBy(e => Titles.Key(e.Name)).Select(g => g.OrderByDescending(e => e.Installed).ThenBy(e => Rank(e.Source)).First())];
-        lock (gate) Merge([.. store, .. others], e => e.Source is "pc" or "rom" || e.Manual || e.Source == "github");
+        lock (gate) Merge([.. store, .. others], e => e.Source is "pc" or "rom" || e.Manual || e.Source is "github" or "recomp");
         Touched();
 
         var scanner = new DiskScanner(Systems, Emulators, Known, settings);
@@ -119,7 +119,7 @@ internal sealed class LibraryService
         var roms = GroupRoms(scanner.Roms.Where(r => r.InSystemFolder || !ports.Any(d => Util.Under(r.Path, d)))); // a recomp's own data isn't a ROM collection
         lock (gate)
         {
-            Merge([.. store, .. others], e => e.Source is "pc" or "rom" or "github" || e.Manual);
+            Merge([.. store, .. others], e => e.Source is "pc" or "rom" or "github" or "recomp" || e.Manual);
             bool Seen(Entry e) => roots.Any(r => Util.Under(Where(e), r));
             Merge([.. programs, .. roms], e => e.Manual || e.Source is not ("pc" or "rom") || !Seen(e) && StillThere(e));
         }
@@ -147,7 +147,7 @@ internal sealed class LibraryService
         foreach (var e in fresh)
         {
             if (settings.Removed.ContainsKey(e.Id)) continue;
-            if (entries.TryGetValue(e.Id, out var old) || attic.TryGetValue(e.Id, out old)) { if (old.Manual || old.Source == "github") { next[e.Id] = old; continue; } e.KeepUserData(old); }
+            if (entries.TryGetValue(e.Id, out var old) || attic.TryGetValue(e.Id, out old)) { if (old.Manual || old.Source is "github" or "recomp") { next[e.Id] = old; continue; } e.KeepUserData(old); }
             else { e.PlaySeconds = Math.Max(e.PlaySeconds, e.StorePlay); e.LastPlayed ??= e.StoreLast; }
             if (e.Added == default) e.Added = DateTime.Now;
             next[e.Id] = e; attic.Remove(e.Id);

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
-import { ago, Bulbs, Cover, Field, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
+import { ago, Bulbs, Cover, Field, From, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
 import { about, addons, art, asking, byId, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
 import { focusFirst } from "../nav";
+import { OtherLife } from "./recomps";
 import { sfx } from "../sfx";
 
 interface Link { name: string; url: string }
@@ -30,13 +31,14 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   return createPortal(<div class="gamepage" data-layer role="dialog" translate={false} aria-label={e.name}>
     {bg && settings.value.backgrounds && <div class={`behind ${e.kind === "rom" ? "soft" : ""}`} style={{ backgroundImage: `url(${art(bg)})` }} />}
     <div class="scroll" data-scroll="y">
-      <header data-block><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow">{sourceName(e)}{!e.installed && ", not installed"}</p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1>
+      <header data-block><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} />{!e.installed && ", not installed"}</p><h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1>
         <p class="meta">{[f.released?.slice(0, 4), f.developers?.[0], f.genres?.slice(0, 2).join(", ")].filter(Boolean).join("  ·  ") || "\u00a0"}</p>
         <p class="meta scores">{f.critic !== undefined && <span><b>{f.critic}</b> critics</span>}{f.community !== undefined && <span><b>{f.community}%</b> of players like it</span>}<span>{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || "Not played yet"}</span></p>
         <div class="does" data-row><button class="big" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { close(); launch(e); } }}>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="big ghost" data-f onClick={() => setEntry(e.id, { fav: !e.fav })}>{e.fav ? "♥ Favorite" : "♡ Favorite"}</button><button class="big ghost" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="big ghost" data-f onClick={() => onOptions(e)}>Options</button></div></div></header>
       {!p ? <Bulbs /> : <>
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}
         {shots && shots.length > 0 && <section class="row" data-block><h2>Pictures</h2><div class="track" data-row data-scroll="x">{shots.map((s, i) => <button key={s} class="card window" data-f onClick={() => setBig(i)}><span class="art"><img src={art(s)} alt="" /></span></button>)}<span class="end" /></div></section>}
+        <OtherLife e={e} />
         <section class="factlist" data-block data-f tabIndex={-1}>{facts.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</section>
         {(p.links?.length || p.manual) && <section data-block><div class="chips" data-row>{p.manual && <button class="chip" data-f onClick={() => call("entry.manual", { id }).catch(fail)}>Read the manual</button>}{p.links?.filter((l) => l.url !== p.manual).map((l) => <button key={l.url} class="chip" data-f onClick={() => { close(); call("browser", { url: l.url }).catch(fail); }}>{l.name}</button>)}</div></section>}
       </>}
@@ -157,6 +159,6 @@ export function More({ e, path, github, onFiles, onClose, onExit, onSub }: { e: 
     {!e.none && e.installed && <Item title="Put a shortcut on the desktop" note="Starts it with Universal" onClick={() => call("entry.shortcut", { id: e.id }).then(() => toast("It's on your desktop")).catch(fail)} />}{playable(e) && <Item title="Look up details again" onClick={() => { onExit(); call("entry.refresh", { id: e.id }).then(() => toast("Looking it up")).catch(fail); }} />}
     {acts.map(({ a, x, i }) => <Item key={a.id + i} title={x.title} note={a.name} onClick={() => { onExit(); call("addons.do", { id: a.id, action: i, entry: e.id }).catch(fail); }} />)}
     {ext.map((x) => <Item key={x.id + x.title} title={x.title} note={x.name === x.title ? "What it shows for this game" : x.name} onClick={() => { onExit(); call("addons.do", { id: x.id, title: x.title, entry: e.id }).catch(fail); }} />)}
-    <Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" onClick={() => onSub("gone")} />{(github || p?.canUninstall) && <Item danger title="Uninstall" onClick={() => onSub("uninstall")} />}</Sheet>;
+    <Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" onClick={() => onSub("gone")} />{(github || e.recomp || p?.canUninstall) && <Item danger title="Uninstall" onClick={() => onSub("uninstall")} />}</Sheet>;
 }
 function EditName({ e }: { e: Entry }) { const [on, setOn] = useState(false); return <><Item title="Rename" onClick={() => setOn(true)} />{on && <Write title="Rename" value={e.name} placeholder="Name" onClose={() => setOn(false)} onSave={(t) => setEntry(e.id, { name: t || e.name })} />}</>; }

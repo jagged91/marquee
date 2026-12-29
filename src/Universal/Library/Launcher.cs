@@ -9,7 +9,7 @@ using SharpCompress.Archives;
 namespace Universal.Library;
 
 /// <summary>System is set when the game needs an emulator: one has to be installed, or Choose says the player has to pick a copy.</summary>
-internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; }
+internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; /* the recomp that needs setting up */ public string? Setup { get; init; } }
 
 /// <summary>What's needed to line up controllers right before an emulator starts. Players are controller paths, player 1 first.</summary>
 internal sealed record PadPlan(string Emulator, bool Own, List<string> Players)
@@ -27,7 +27,7 @@ internal sealed record PadPlan(string Emulator, bool Own, List<string> Players)
 /// <summary>Starts anything in the library and hands the window manager what it needs to follow it.</summary>
 internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings settings, Emulation.Backends backends)
 {
-    public AddOns? AddOns;
+    public AddOns? AddOns; public Recomps.RecompService? Recomps;
     /// <summary>Set when something was sent to its store to install or remove, so the library looks again soon.</summary>
     public DateTime Expecting;
     /// <summary>Controller paths in player order.</summary>
@@ -59,6 +59,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
                 break;
             case "rom": LaunchRom(e, variant, slot, s); break;
             case "extension": Extension(e, s); break;
+            case "recomp": Recomps!.Start(e, s); break;
             default:
                 if (!File.Exists(e.Launch.Target)) throw new LaunchException($"{Path.GetFileName(e.Launch.Target)} is gone. It may have been moved or uninstalled.");
                 if (e.InstallDir != null && Kind.Playable(e.EffectiveKind)) s.Dirs.Add(e.InstallDir);
@@ -96,7 +97,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
     }
 
     /// <summary>Set UNIVERSAL_TEST_SAFE while testing on a real library: only ROMs and hand-added entries start, and stores are left alone.</summary>
-    static void Guard(Entry e) { if (Paths.Testing && e.Kind != Kind.Rom && !e.Manual) { Log.Info($"test: would start '{e.Name}'"); throw new LaunchException("Blocked while testing."); } }
+    static void Guard(Entry e) { if (Paths.Testing && e.Kind != Kind.Rom && !e.Manual && !(e.Recomp != null && Paths.TestBuilds)) { Log.Info($"test: would start '{e.Name}'"); throw new LaunchException("Blocked while testing."); } }
     public void Install(Entry e) { Guard(e); if (e.Ext != null) Ask(e, "install"); else Open(e.InstallUri ?? throw new LaunchException("Universal doesn't know where to install this from.")); Expecting = DateTime.Now; Log.Info($"asked {e.Source} to install '{e.Name}'"); }
     public void Uninstall(Entry e)
     {

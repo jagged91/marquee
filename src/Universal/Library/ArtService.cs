@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -15,13 +16,17 @@ internal sealed class Art
     public string? Cover { get; set; }
     public string? Hero { get; set; }
     public string? Icon { get; set; }
+    /// <summary>The title as artwork, see-through.</summary>
+    public string? Logo { get; set; }
+    /// <summary>Which round of searching this came from. Older finds are topped up once, never thrown away.</summary>
+    public int Round { get; set; }
     /// <summary>When we last came up empty, so misses are retried weekly instead of on every scroll.</summary>
     public DateTime? Missed { get; set; }
 }
 
 /// <summary>
 /// Finds artwork without API keys: Steam's local cache and CDN for PC games, the libretro thumbnail server for ROMs,
-/// and the program's own icon for everything else. Work is driven by what's on screen.
+/// the recomp catalog for PC versions of console games, SteamGridDB when the player has a key for it, and the program's own icon for everything else. Work is driven by what's on screen.
 /// </summary>
 internal sealed class ArtService
 {
@@ -40,22 +45,27 @@ internal sealed class ArtService
         _ = Task.Run(async () => { while (true) { await Task.Delay(5000); Flush(); } });
     }
     public Func<string, Meta?>? Meta;
+    /// <summary>Cover, wide picture, logo and icon for a recomp, by its catalog id; and the same for a console game that has one.</summary>
+    public Func<string, (string? Cover, string? Hero, string? Logo, string? Icon)?>? Recomp; public Func<string, string, (string? Cover, string? Hero, string? Logo, string? Icon)?>? Console;
+    public const int Now = 2;
     /// <summary>A picture the player chose. Finding artwork again never replaces it.</summary>
     public async Task Use(string id, string what, string from)
     {
         var data = File.Exists(from) ? await File.ReadAllBytesAsync(from) : Uri.TryCreate(from, UriKind.Absolute, out var u) && u.Scheme == "https" ? await Get2(from) : null;
-        var rel = Store(id, $"{what}-own-{DateTime.Now:yyMMddHHmmss}", data, what == "hero" ? 1920 : 720) ?? throw new IOException("That picture couldn't be read.");
-        var a = index.GetValueOrDefault(id) ?? new(); var n = new Art { Cover = what == "cover" ? rel : a.Cover, Hero = what == "hero" ? rel : a.Hero, Icon = a.Icon }; index[id] = n; dirty = 1; Flush(); Ready?.Invoke(id, n);
+        var name = $"{what}-own-{DateTime.Now:yyMMddHHmmss}"; var rel = (what == "logo" ? Logo(id, data, name) : Store(id, name, data, what == "hero" ? 1920 : 720)) ?? throw new IOException("That picture couldn't be read.");
+        var a = index.GetValueOrDefault(id) ?? new(); var n = new Art { Cover = what == "cover" ? rel : a.Cover, Hero = what == "hero" ? rel : a.Hero, Logo = what == "logo" ? rel : a.Logo, Icon = a.Icon, Round = Now }; index[id] = n; dirty = 1; Flush(); Ready?.Invoke(id, n);
     }
     public void Forget(string id) { index.TryRemove(id, out _); dirty = 1; Want([id]); }
     /// <summary>Other pictures that might suit: from Steam, or libretro for ROMs.</summary>
     public async Task<List<object>> Options(Entry e, string what)
     {
         var l = new List<object>(); void Add(string? u, string from) { if (u != null) l.Add(new { url = u, from }); }
+        try { foreach (var g in await Pictures(e.CustomName ?? e.Name, what)) Add(g.Url, "SteamGridDB"); } catch (IOException) { }
+        if ((e.Recomp is { } rid ? Recomp?.Invoke(rid) : Console?.Invoke(e.System ?? e.Origin ?? "", e.CustomName ?? e.Name)) is { } pc) Add(what switch { "cover" => pc.Cover, "hero" => pc.Hero, _ => pc.Logo }, "PC version");
         if (e.Kind == Kind.Rom)
         {
             if (lib.Systems.FirstOrDefault(s => s.Id == e.System) is not { } sys) return l; var map = await Db(sys.Db); var key = Titles.Key(e.CustomName ?? e.Name);
-            foreach (var n in map.Where(k => k.Key == key || key.Length > 6 && (k.Key.StartsWith(key) || k.Key.EndsWith(key))).SelectMany(k => k.Value).Take(8)) foreach (var t in what == "cover" ? ["Named_Boxarts", "Named_Titles"] : new[] { "Named_Snaps", "Named_Titles" }) Add($"https://thumbnails.libretro.com/{Uri.EscapeDataString(sys.Db)}/{t}/{Uri.EscapeDataString(n)}.png", n);
+            foreach (var n in map.Where(k => k.Key == key || key.Length > 6 && (k.Key.StartsWith(key) || k.Key.EndsWith(key))).SelectMany(k => k.Value).Take(8)) foreach (var t in what switch { "cover" => ["Named_Boxarts", "Named_Titles"], "logo" => ["Named_Logos"], _ => new[] { "Named_Snaps", "Named_Titles" } }) Add($"https://thumbnails.libretro.com/{Uri.EscapeDataString(sys.Db)}/{t}/{Uri.EscapeDataString(n)}.png", n);
             return l;
         }
         if (Meta?.Invoke(e.Id) is { } m) { Add(what == "cover" ? m.Cover : m.Hero, m.From ?? "Store"); if (what == "hero") foreach (var s in m.Shots ?? []) Add(s, "Screenshot"); }
@@ -78,7 +88,7 @@ internal sealed class ArtService
     {
         foreach (var id in ids)
         {
-            if (index.TryGetValue(id, out var a) && (a.Cover != null || a.Missed > DateTime.Now.AddDays(-7))) continue;
+            if (index.TryGetValue(id, out var a) && a.Round >= Now && (a.Cover != null || a.Missed > DateTime.Now.AddDays(-7))) { if (id.StartsWith("recomp:") && a.Cover != null) Ready?.Invoke(id, a); continue; }
             if (!queued.TryAdd(id, 0)) continue;
             lock (queue) queue.Enqueue(id, -Interlocked.Increment(ref order));
             signal.Release();
@@ -93,9 +103,14 @@ internal sealed class ArtService
             string id; lock (queue) id = queue.Dequeue();
             try
             {
-                if (lib.Get(id) is { } e)
+                if (id.StartsWith("recomp:"))
                 {
-                    var a = new Art { Icon = Icon(e) };
+                    var a = new Art { Round = Now }; try { if (Recomp?.Invoke(id[7..]) is { } r && settings.ArtOnline) { a.Cover = Store(Util.Hash(id), "cover", r.Cover is { } c ? await Get2(c) : null, 720); a.Icon = a.Cover; } } catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException) { }
+                    if (a.Cover is null) a.Missed = DateTime.Now; index[id] = a; dirty = 1; Ready?.Invoke(id, a);
+                }
+                else if (lib.Get(id) is { } e)
+                {
+                    var had = index.GetValueOrDefault(id); var a = new Art { Icon = Icon(e) ?? had?.Icon, Cover = had?.Cover, Hero = had?.Hero, Logo = had?.Logo, Round = Now };
                     try { await Find(e, a); } catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or JsonException or NotSupportedException) { Log.Warn($"art {e.Name}: {ex.Message}"); }
                     if (a.Cover is null) a.Missed = DateTime.Now;
                     index[id] = a; dirty = 1; Ready?.Invoke(id, a);
@@ -111,26 +126,32 @@ internal sealed class ArtService
         if (e.EffectiveKind is Kind.Launcher or Kind.Emulator or Kind.App or Kind.Tool && e.SteamAppId is null) return;
         if (e.Kind == Kind.Rom)
         {
-            if (settings.ArtOnline) await Libretro(e, a); if (Meta?.Invoke(e.Id) is { } own) { if (own.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(own.Cover), 720); if (own.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(own.Hero), 1920); } return;
+            // The box it came in, then the wide artwork and logo made for its PC version. A screenshot of the game is the last resort for the backdrop.
+            if (settings.ArtOnline && Console?.Invoke(e.System ?? "", e.CustomName ?? e.Name) is { } pc) { if (a.Hero?.Contains("-own-") != true && pc.Hero != null) a.Hero = Store(e.Id, "wide", await Get2(pc.Hero), 1920) ?? a.Hero; if (pc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(pc.Logo)); }
+            if (settings.ArtOnline) { await Libretro(e, a); if (a.Cover is null || a.Hero is null || a.Logo is null) await Grid(e, a); } if (Meta?.Invoke(e.Id) is { } own) { if (own.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(own.Cover), 720); if (own.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(own.Hero), 1920); } return;
+        }
+        if (e.Recomp is { } rid && settings.ArtOnline && Recomp?.Invoke(rid) is { } rc)
+        {
+            if (rc.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(rc.Cover), 720); if (rc.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(rc.Hero), 1920); if (rc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(rc.Logo)); if (a.Cover != null) return;
         }
         if (settings.ArtOnline && (Meta?.Invoke(e.Id) ?? Owned.Seeds.GetValueOrDefault(e.Id)) is { } m && (e.Source != "steam" || m.SteamId != null))
         {
-            if (m.Cover != null) a.Cover = Store(e.Id, "cover", await Get2(m.Cover), 720); if (m.Hero != null) a.Hero = Store(e.Id, "hero", await Get2(m.Hero), 1920);
-            if (a.Cover != null && a.Hero != null) return;
+            if (m.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(m.Cover), 720); if (m.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(m.Hero), 1920);
         }
         var app = e.SteamAppId;
         if (app is null && settings.ArtOnline) app = await SteamSearch(e.CustomName ?? e.Name);
-        if (app is null) return;
+        if (app is null) { if (settings.ArtOnline) await Grid(e, a); return; }
         if (Stores.SteamDir is { } dir && Path.Combine(dir, "appcache", "librarycache", app) is var c && Directory.Exists(c))
         {
             string? L(string pat) => Directory.EnumerateFiles(c, pat, SearchOption.AllDirectories).FirstOrDefault();
-            if (L("library_600x900*.jpg") is { } lc) a.Cover = Store(e.Id, "cover", await File.ReadAllBytesAsync(lc), 720);
-            if (L("library_hero.jpg") is { } lh) a.Hero = Store(e.Id, "hero", await File.ReadAllBytesAsync(lh), 1920);
+            if (L("library_600x900*.jpg") is { } lc) a.Cover ??= Store(e.Id, "cover", await File.ReadAllBytesAsync(lc), 720);
+            if (L("logo*.png") is { } ll) a.Logo ??= Logo(e.Id, await File.ReadAllBytesAsync(ll)); if (L("library_hero.jpg") is { } lh) a.Hero ??= Store(e.Id, "hero", await File.ReadAllBytesAsync(lh), 1920);
         }
         if (!settings.ArtOnline) return;
         const string cdn = "https://shared.steamstatic.com/store_item_assets/steam/apps/";
         a.Cover ??= Store(e.Id, "cover", await Get2($"{cdn}{app}/library_600x900.jpg"), 720);
         a.Hero ??= Store(e.Id, "hero", await Get2($"{cdn}{app}/library_hero.jpg"), 1920);
+        a.Logo ??= Logo(e.Id, await Get2($"{cdn}{app}/logo.png")); if (a.Cover is null || a.Hero is null || a.Logo is null) await Grid(e, a);
         if (a.Cover is null || a.Hero is null)
         {
             var d = await Net.Http.GetFromJsonAsync<JsonElement>($"https://store.steampowered.com/api/appdetails?appids={app}&filters=basic,screenshots");
@@ -192,16 +213,59 @@ internal sealed class ArtService
             // "Zelda - A Link to the Past" vs "The Legend of Zelda - A Link to the Past": accept a unique long suffix/prefix.
             if (key.Length < 7) return;
             var near = map.Where(kv => kv.Key.Length <= key.Length + 24 && (kv.Key.EndsWith(key) || kv.Key.StartsWith(key))).Take(3).ToList();
-            if (near.Count != 1) return; names = near[0].Value;
+            if (near.Count != 1) { if (Closest(map, e.CustomName ?? e.Name) is not { } hit) return; names = hit; } else names = near[0].Value;
         }
         var stem = e.Files is { Count: > 0 } ? Path.GetFileNameWithoutExtension(e.Files[0].Path) : "";
         var best = names.OrderByDescending(n => n.Equals(stem, StringComparison.OrdinalIgnoreCase)).ThenByDescending(Titles.Preference).First();
         string U(string t) => $"https://thumbnails.libretro.com/{Uri.EscapeDataString(sys.Db)}/{t}/{Uri.EscapeDataString(best)}.png";
-        a.Cover = Store(e.Id, "cover", await Get2(U("Named_Boxarts")), 640);
-        a.Hero = Store(e.Id, "hero", await Get2(U("Named_Snaps")), 960);
+        a.Cover ??= Store(e.Id, "cover", await Get2(U("Named_Boxarts")), 720);
+        // Another region's box beats no box, and a title screen beats an empty tile.
+        foreach (var n in names.Where(n => n != best).OrderByDescending(Titles.Preference).Take(3)) if (a.Cover is null) a.Cover = Store(e.Id, "cover", await Get2($"https://thumbnails.libretro.com/{Uri.EscapeDataString(sys.Db)}/Named_Boxarts/{Uri.EscapeDataString(n)}.png"), 720);
+        a.Cover ??= Store(e.Id, "cover", await Get2(U("Named_Titles")), 720); a.Hero ??= Store(e.Id, "hero", await Get2(U("Named_Snaps")), 960); a.Logo ??= Logo(e.Id, await Get2(U("Named_Logos")));
+    }
+    /// <summary>Same words in a different order or with a subtitle dropped. Numbers have to agree: a sequel's box is worse than none.</summary>
+    internal static List<string>? Closest(Dictionary<string, List<string>> map, string name)
+    {
+        static HashSet<string> Words(string s) => [.. Regex.Matches(Titles.Clean(s).ToLowerInvariant().Replace("'", ""), "[a-z0-9]+").Select(m => m.Value).Where(w => w is not ("the" or "a" or "an" or "of" or "and" or "in" or "no"))];
+        var want = Words(name); if (want.Count < 2) return null; var nums = want.Where(w => char.IsDigit(w[0])).ToHashSet(); (double Score, List<string> Names) best = (0, []), next = (0, []);
+        foreach (var l in map.Values) { var has = Words(l[0]); if (!has.Where(w => char.IsDigit(w[0])).ToHashSet().SetEquals(nums)) continue; var same = want.Count(has.Contains); var score = same / (double)(want.Count + has.Count - same); if (score > best.Score) { next = best; best = (score, l); } else if (score > next.Score) next = (score, l); }
+        return best.Score >= 0.72 && best.Score - next.Score > 0.08 ? best.Names : null;
+    }
+
+    // ---------- SteamGridDB ----------
+    static readonly SemaphoreSlim gridGate = new(2);
+    async Task<JsonElement?> Sgdb(string path)
+    {
+        await gridGate.WaitAsync();
+        try { using var q = new HttpRequestMessage(HttpMethod.Get, "https://www.steamgriddb.com/api/v2/" + path); q.Headers.Authorization = new("Bearer", settings.GridKey); using var r = await Net.Http.SendAsync(q); if ((int)r.StatusCode is 401 or 403) throw new IOException("SteamGridDB didn't accept that key."); if (!r.IsSuccessStatusCode) return null; var j = await r.Content.ReadFromJsonAsync<JsonElement>(); return j.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array ? d : null; }
+        finally { gridGate.Release(); }
+    }
+    public async Task<bool> TryKey(string key) { var was = settings.GridKey; settings.GridKey = key; try { return await Sgdb("search/autocomplete/zelda") != null; } finally { settings.GridKey = was; } }
+    async Task<List<(string Url, string Thumb)>> Pictures(string name, string what)
+    {
+        if (settings.GridKey is not { Length: > 0 } || await Sgdb("search/autocomplete/" + Uri.EscapeDataString(name)) is not { } found) return []; var key = Titles.Key(name); var hit = found.EnumerateArray().Select(g => (Id: g.GetProperty("id").GetInt32(), Key: Titles.Key(g.GetProperty("name").GetString() ?? ""))).FirstOrDefault(g => g.Key == key); if (hit.Id == 0) return [];
+        return await Sgdb(what switch { "cover" => $"grids/game/{hit.Id}?dimensions=600x900&types=static&nsfw=false&humor=false", "hero" => $"heroes/game/{hit.Id}?types=static&nsfw=false&humor=false", _ => $"logos/game/{hit.Id}?types=static&nsfw=false&humor=false" }) is { } d ? [.. d.EnumerateArray().Take(12).Select(x => (x.GetProperty("url").GetString()!, x.TryGetProperty("thumb", out var t) ? t.GetString()! : x.GetProperty("url").GetString()!))] : [];
+    }
+    async Task Grid(Entry e, Art a)
+    {
+        if (settings.GridKey is not { Length: > 0 }) return; var n = e.CustomName ?? e.Name;
+        try { if (a.Cover is null && await Pictures(n, "cover") is [var c, ..]) a.Cover = Store(e.Id, "cover", await Get2(c.Url), 720); if (a.Hero is null && await Pictures(n, "hero") is [var h, ..]) a.Hero = Store(e.Id, "hero", await Get2(h.Url), 1920); if (a.Logo is null && await Pictures(n, "logo") is [var l, ..]) a.Logo = Logo(e.Id, await Get2(l.Url)); }
+        catch (IOException x) { Log.Warn("SteamGridDB: " + x.Message); }
     }
 
     // ---------- images ----------
+    /// <summary>Kept as PNG so it stays see-through. Pictures with a solid background aren't logos.</summary>
+    static string? Logo(string id, byte[]? data, string what = "logo")
+    {
+        if (data is null || data.Length < 200) return null;
+        try
+        {
+            using var ms = new MemoryStream(data); BitmapSource src = new FormatConvertedBitmap(BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0], PixelFormats.Bgra32, null, 0); var k = Math.Min(1.0, 800.0 / Math.Max(src.PixelWidth, src.PixelHeight)); if (k < 1) src = new TransformedBitmap(src, new ScaleTransform(k, k));
+            var buf = new byte[src.PixelWidth * 4 * src.PixelHeight]; src.CopyPixels(buf, src.PixelWidth * 4, 0); var clear = 0; for (var i = 3; i < buf.Length; i += 4) if (buf[i] < 20) clear++; if (clear < buf.Length / 4 / 20) return null;
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(src)); return Write(id, what, "png", enc);
+        }
+        catch (Exception e) { Log.Warn($"logo {id}: {e.Message}"); return null; }
+    }
     static string? Store(string id, string what, byte[]? data, int maxSide, string? rel = null)
     {
         if (data is null || data.Length < 200) return null;

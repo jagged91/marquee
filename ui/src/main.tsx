@@ -6,9 +6,10 @@ import { call, on, report } from "./bridge";
 import { Bulbs, Clock, Cover, Empty, Glyph, Hints, usePad, type HintSpec } from "./components";
 import { focusFirst } from "./nav";
 import { sfx } from "./sfx";
-import { marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, type Entry, type Screen } from "./state";
+import { recompAt, recompSetup, marking, art, asleep, boot, hero, jobs, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, working, quick, windows, page, asking, type Entry, type Screen } from "./state";
 import { Apps, focusedEntry, Games, Home, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
 import { NoEmulator, Store, StoreDetail, stageText } from "./screens/store";
+import { RecompDetail, Recomps, RecompSetup, recompStage } from "./screens/recomps";
 import { Files } from "./screens/files";
 import { Stats } from "./screens/stats";
 import { Asking, GamePage } from "./screens/game";
@@ -17,12 +18,12 @@ import { Settings } from "./screens/settings";
 import { Clashes, lookForClashes } from "./screens/clashes";
 import "./styles.css";
 
-const TABS = [["home", "Home"], ["games", "Games"], ["systems", "Systems"], ["apps", "Apps"], ["store", "Store"], ["files", "Files"], ["settings", "Settings"]] as const;
+const TABS = [["home", "Home"], ["games", "Games"], ["systems", "Systems"], ["recomps", "Recomps"], ["apps", "Apps"], ["store", "Store"], ["settings", "Settings"]] as const;
 
 function Bar({ go }: { go: (n: any) => void }) {
-  const at = (screen.value.name === "system" ? "systems" : screen.value.name === "stats" ? "home" : screen.value.name), p = pads.value[0], s = status.value, j = Object.values(jobs.value).find((x) => !x.error && x.stage !== "done");
+  const at = (screen.value.name === "system" ? "systems" : ["stats", "files"].includes(screen.value.name) ? "apps" : screen.value.name), p = pads.value[0], s = status.value, j = Object.values(jobs.value).find((x) => !x.error && x.stage !== "done");
   return <nav class="bar"><Glyph b="lb" />{TABS.map(([id, t]) => <button key={id} class={at === id ? "on" : ""} tabIndex={-1} onClick={() => go(id)}>{t}</button>)}<Glyph b="rb" />
-    <div class="status">{j ? <span class="busy">{j.name}: {stageText(j)}</span> : scan.value.running && <span class="busy">{scan.value.stage === "disks" ? `Searching, ${(scan.value.folders ?? 0).toLocaleString()} folders` : "Sorting what was found"}</span>}{settings.value.showBattery && p && p.battery >= 0 && p.wireless && <span title={p.name}><i class="fi">{"\uE7FC"}</i>{p.battery}%</span>}<i class="fi">{s.network === "wifi" ? "\uE701" : s.network === "ethernet" ? "\uE839" : "\uF384"}</i>{settings.value.showBattery && s.battery !== undefined && s.battery !== null && <span>{s.battery}%</span>}{settings.value.showClock && <Clock />}</div></nav>;
+    <div class="status">{j ? <span class="busy">{j.name}: {j.repo.startsWith("recomp:") ? recompStage(j) : stageText(j)}</span> : scan.value.running && <span class="busy">{scan.value.stage === "disks" ? `Searching, ${(scan.value.folders ?? 0).toLocaleString()} folders` : "Sorting what was found"}</span>}{settings.value.showBattery && p && p.battery >= 0 && p.wireless && <span title={p.name}><i class="fi">{"\uE7FC"}</i>{p.battery}%</span>}<i class="fi">{s.network === "wifi" ? "\uE701" : s.network === "ethernet" ? "\uE839" : "\uF384"}</i>{settings.value.showBattery && s.battery !== undefined && s.battery !== null && <span>{s.battery}%</span>}{settings.value.showClock && <Clock />}</div></nav>;
 }
 
 /** Crossfades artwork behind everything. Waits a beat so flicking through a row doesn't strobe. */
@@ -46,9 +47,9 @@ class Safe extends Component<{ children: ComponentChildren }, { bad: boolean }> 
 function App() {
   const [search, setSearch] = useState(false); const main = useRef<HTMLElement>(null); const sc = screen.value; const key = sc.name === "system" ? "system:" + sc.id : sc.name;
   const go = (n: Screen["name"]) => { if (n === screen.value.name) return; sfx.tab(); screen.value = { name: n } as Screen; };
-  const shift = (d: number) => { const at = TABS.findIndex(([id]) => id === ((screen.value.name === "system" ? "systems" : screen.value.name === "stats" ? "home" : screen.value.name))); go(TABS[(at + d + TABS.length) % TABS.length][0]); };
+  const shift = (d: number) => { const at = TABS.findIndex(([id]) => id === ((screen.value.name === "system" ? "systems" : ["stats", "files"].includes(screen.value.name) ? "apps" : screen.value.name))); go(TABS[(at + d + TABS.length) % TABS.length][0]); };
   useLayoutEffect(() => { main.current!.scrollTop = 0; hero.value = null; requestAnimationFrame(() => focusFirst()); }, [key]);
-  useEffect(() => on("home", () => { setSearch(false); options.value = null; page.value = null; asking.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
+  useEffect(() => on("home", () => { setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
   useEffect(() => { if (settings.value.welcomeDone) lookForClashes(); }, [settings.value.welcomeDone, windows.value.some((w) => /^steam/i.test(w.exe) && w.title.includes("Big Picture"))]);
   usePad((b) => {
     if (starting.value) { if (b === "b") { sfx.back(); starting.value = null; call("launch.leave"); } return true; }
@@ -61,9 +62,9 @@ function App() {
     }
     return false;
   }, []);
-  const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
-  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
-    <StoreDetail />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
+  const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "recomps" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
+  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "recomps" ? <Recomps /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
+    <StoreDetail /><RecompDetail /><RecompSetup />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting e={starting.value} />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
 function Root() { return ready.value ? <App /> : <div class="splash"><h1>Universal</h1><Bulbs /></div>; }
