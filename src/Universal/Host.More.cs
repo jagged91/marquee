@@ -35,8 +35,8 @@ internal sealed partial class Host
     }
     async Task Daily()
     {
-        await Task.Delay(8000); Upkeep.BackupIfDue(settings); if (!settings.CheckUpdates) return;
-        try { if (await store.Newer() is { } r) Tell($"Universal {r.Tag.TrimStart('v')} is ready", "Update it in Settings, under Backups and updates.", "update"); } catch (Exception e) { Log.Warn("update check: " + e.Message); }
+        await Task.Delay(8000); Upkeep.BackupIfDue(settings); Upkeep.Tidy(); if (!settings.CheckUpdates) return;
+        try { if (await updater.News() is { Count: > 0 } l) Tell(l.Count == 1 ? $"{l[0].Name} {l[0].To} is ready" : $"{l.Count} updates are ready", l.Count == 1 ? "Update it in Settings, under Updates." : string.Join(", ", l.Select(x => x.Name).Take(6)), "update"); } catch (Exception e) { Log.Warn("update check: " + e.Message); }
     }
 
     /// <summary>From a shortcut, a link or the command line: "start 0123456789abcdef" or "show 0123456789abcdef".</summary>
@@ -212,7 +212,8 @@ internal sealed partial class Host
             case "backups": return Upkeep.List(settings).Select(f => new { name = f.Name, at = f.LastWriteTime, size = f.Length });
             case "backups.make": await Task.Run(() => Upkeep.Backup(settings)); return true;
             case "backups.restore": Upkeep.PlanRestore(settings, S("name")); Restart(""); return true;
-            case "update.check": return await store.Newer() is { } nw ? new { version = nw.Tag.TrimStart('v'), notes = nw.Notes, date = nw.Date } : null;
+            case "updates": { var l = await updater.Look(F("now")); return new { at = updater.At, parts = l }; }
+            case "updates.go": updater.Go(S("key")); return true;
             case "update.go":
             {
                 var target = Paths.App.TrimEnd('\\'); if (!Upkeep.CanWrite(target)) throw new IOException("Windows doesn't let Universal change its own folder. Download the new version from GitHub instead.");

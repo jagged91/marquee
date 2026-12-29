@@ -9,7 +9,7 @@ import { Title } from "./library";
 
 interface Item0 { id: string; repo: string; name: string; kind: string; about: string; systems?: string[]; needs?: string; featured?: boolean; players?: number }
 interface Found { repo: string; name: string; about?: string; stars: number; license?: string }
-interface Inst { repo: string; tag: string; entryId?: string; name: string }
+interface Inst { repo: string; tag: string; releaseDate: string; entryId?: string; name: string }
 interface Detail { info: Found; item?: Item0; release?: { tag: string; name: string; date: string; notes: string }; asset?: { name: string; size: number; digest?: string } }
 const catalog = signal<Item0[]>([]), installed = signal<Inst[]>([]), viewing = signal<string | null>(null), updates = signal<{ repo: string; name: string; from: string; to: string }[]>([]);
 const pics = signal<Record<string, { icon?: string; shot?: string }>>({});
@@ -62,7 +62,7 @@ function Detail({ repo }: { repo: string }) {
   const j = jobs.value[repo], got = installed.value.find((i) => i.repo === repo), entry = byId.value.get(j?.entryId ?? got?.entryId ?? ""); const close = () => { viewing.value = null; };
   const install = () => { call("store.install", { repo }).catch(fail); }; const notes = useMemo(() => plain(d?.release?.notes ?? "").slice(0, 1400), [d]), shot = d?.item && pics.value[d.item.id]?.shot;
   if (gone) return <Ask title={`Uninstall ${d?.item?.name ?? got?.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setGone(false)} onYes={() => { call("store.uninstall", { repo }).then(loadCatalog).then(() => toast("Moved to the Recycle Bin")).catch(fail); }} />;
-  const update = got && d?.release && got.tag !== d.release.tag;
+  const update = got && d?.release && got.tag !== d.release.tag && new Date(d.release.date) > new Date(got.releaseDate);
   return <Sheet label={repo} side onClose={close}>{shot && <img class="storeshot" src={art(shot)} alt="" />}<p class="eyebrow">{(d?.item?.players ?? 1) > 1 ? `Up to ${d!.item!.players} players` : repo}</p><h1>{d?.item?.name ?? d?.info.name ?? repo.split("/")[1]}</h1>
     {err ? <p class="lead">{err}</p> : !d ? <Bulbs /> : <><p class="lead">{d.item?.about ?? d.info.about}</p>
       {d.item?.needs && <p class="needs"><b>You'll need</b> {d.item.needs}. Universal doesn't provide it.</p>}

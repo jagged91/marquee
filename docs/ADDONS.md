@@ -6,7 +6,7 @@ An add-on can change the look, add games, look up details, react to games starti
 
 ## Install one
 
-Settings, Add-ons, Find add-ons lists GitHub projects with the topic `universal-addon`. You can also type a project's address. A new add-on stays off until you turn it on. If one causes trouble, choose Restart without add-ons under Backups and updates, or start Universal with `--safe`.
+Settings, Add-ons, Find add-ons lists GitHub projects with the topic `universal-addon`. You can also type a project's address. A new add-on stays off until you turn it on. If one causes trouble, choose Restart without add-ons under Backups, or start Universal with `--safe`.
 
 ## Playnite extensions
 

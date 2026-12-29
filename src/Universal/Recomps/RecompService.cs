@@ -83,6 +83,7 @@ internal sealed class RecompService
         l = sort switch { "new" => l.OrderByDescending(r => r.Added), "updated" => l.OrderByDescending(r => r.Released), "name" => l.OrderBy(r => r.Game, StringComparer.OrdinalIgnoreCase), _ => l.OrderByDescending(r => (q is { Length: > 0 } && Titles.Key(r.Game) == Titles.Key(q) ? 1e12 : 0) + Rank(r)) };
         return l.Select(Brief).ToList();
     }
+    public IEnumerable<Copy> Mine => All.Where(c => !c.Theirs);
     public IEnumerable<(Copy C, Recomp R)> Updates() => All.Where(c => !c.Theirs).Select(c => (c, r: Catalog.Get(c.Id)!)).Where(x => x.r != null && x.r.Tag != x.c.Tag && x.c.Installed < x.r.Released.ToLocalTime());
     /// <summary>Cover, hero, logo and icon addresses for the artwork service.</summary>
     public (string? Cover, string? Hero, string? Logo, string? Icon)? Art(string id) => Catalog.Get(id) is { } r ? (r.Cover, r.Hero, r.Logo, r.Icon) : null;
@@ -153,19 +154,14 @@ internal sealed class RecompService
     }
     internal void Settle(Recomp r, string tag, string from, bool verified)
     {
-        var dir = Path.Combine(Root, r.Id); var c = Have(r.Id); if (c != null) Backup(c, "before updating"); Directory.CreateDirectory(dir);
-        // Files the last release shipped and this one doesn't would only get in the way. Anything the game or the player added stays.
-        var list = Path.Combine(Root, ".setup", r.Id + ".files"); var fresh = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(from, f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var saves = c is null ? [] : SavePaths(c, null).ToList();
-        if (File.Exists(list)) foreach (var f in File.ReadAllLines(list).Where(f => !fresh.Contains(f))) { var p = Path.GetFullPath(Path.Combine(dir, f)); if (Util.Under(p, dir) && Path.GetExtension(p).ToLowerInvariant() is ".exe" or ".dll" or ".pdb" && File.Exists(p)) try { File.Delete(p); } catch (UnauthorizedAccessException) { } }
-        foreach (var f in fresh)
+        var dir = Path.Combine(Root, r.Id); var c = Have(r.Id); if (c != null) { Fit.Sound(from, null, r.Name); Fit.Idle(dir, r.Name); Backup(c, "before updating"); } Directory.CreateDirectory(dir);
+        var saves = c is null ? [] : SavePaths(c, null).ToList(); var list = Path.Combine(Root, ".setup", r.Id + ".files"); // what earlier versions of Universal wrote down
+        var isNew = c is null; c ??= new() { Id = r.Id, Dir = dir }; Setup? setup = null; string? exe = null;
+        Fit.Replace(from, dir, "recomp." + r.Id, f => f.StartsWith(@"recompdata\", StringComparison.OrdinalIgnoreCase) || saves.Any(s => Util.Under(Path.Combine(dir, f), s)) ? true : null, () =>
         {
-            var to = Path.Combine(dir, f); if (f.StartsWith(@"recompdata\", StringComparison.OrdinalIgnoreCase) && File.Exists(to) || File.Exists(to) && saves.Any(s => Util.Under(to, s))) continue; // the player's own
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Move(Path.Combine(from, f), to, true);
-        }
-        Directory.CreateDirectory(Path.GetDirectoryName(list)!); File.WriteAllLines(list, fresh);
-        var isNew = c is null; c ??= new() { Id = r.Id, Dir = dir }; c.Name = r.Name; c.Game = r.Game; c.System = r.System; c.Repo = r.Repo; c.Tag = tag; c.Verified = verified; c.Installed = DateTime.Now;
-        var setup = Local(c) ?? SetupFor(r.Id).GetAwaiter().GetResult(); c.Exe = setup is null ? null : new Places(dir, c.Inputs, "xbox").Program(setup.Program); c.Exe ??= Main(dir, r) ?? throw new IOException("It downloaded fine, but there's no program inside that Universal can start.");
+            setup = Local(c) ?? SetupFor(r.Id).GetAwaiter().GetResult(); exe = setup is null ? null : new Places(dir, c.Inputs, "xbox").Program(setup.Program); exe ??= Main(dir, r) ?? throw new IOException("It downloaded fine, but there's no program inside that Universal can start.");
+        }, File.Exists(list) ? File.ReadAllLines(list) : null);
+        if (File.Exists(list)) File.Delete(list); c.Name = r.Name; c.Game = r.Game; c.System = r.System; c.Repo = r.Repo; c.Tag = tag; c.Verified = verified; c.Installed = DateTime.Now; c.Exe = exe;
         lock (copies) if (isNew) copies.Add(c); Save(); if (setup != null) { Editions(c, setup); AutoPick(c, setup); } AddEntries(c, setup);
     }
     /// <summary>The game's own program, for projects that don't say.</summary>

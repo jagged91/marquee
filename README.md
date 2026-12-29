@@ -6,7 +6,7 @@ The one place to play. Universal is a console mode for Windows PCs: it finds eve
 
 ![The store](docs/store.jpg)
 
-> **Early release (0.6).** Universal was called Marquee until 0.5.4. Updating keeps your library, settings and shortcuts. It has been used on one PC, with simulated controllers. See [what hasn't been tested](#not-tested-yet).
+> **Early release (0.7).** Universal was called Marquee until 0.5.4. Updating keeps your library, settings and shortcuts. It has been used on one PC, with simulated controllers. See [what hasn't been tested](#not-tested-yet).
 
 ## What it does
 
@@ -22,6 +22,7 @@ The one place to play. Universal is a console mode for Windows PCs: it finds eve
 - **Emulators that set themselves up.** They're built in: each one arrives the first time a game needs it, and Universal handles cores, BIOS placement, folders and controls. Save, load, fast forward or restart from the quick menu, and pick up where you left off next time. [How emulators work here](docs/EMULATORS.md).
 - **Recomps and decomps, set up from the couch.** Browse about 3,000 console games rebuilt for PC, see which ones match games you own, and let Universal build them from your own copy. Settings, saves and updates work from the controller too. A ribbon shows which console each one came from, so it never looks like a second copy of the ROM. [More](#recomps-and-decomps).
 - **Every game starts in style.** Cartridges drop in, discs spin up, tapes load and handhelds switch on, with the game's own cover on them. Before that, a launch video: Universal's own, yours, or the ones from your Steam library, picked at random if you like.
+- **Updates in one place.** Settings, Updates checks GitHub for new versions of Universal and everything it installed: emulators, cores, recomps, store games and add-ons. A download has to pass its checks before it replaces anything, your settings and saves stay, and a failed update puts the old version back. [Details](docs/EMULATORS.md#updates).
 - **Remote play.** Universal shows up in Moonlight as its own computer, with your games beside it. It's off until you turn it on in Settings, and runs only while Universal is open. With Vibepollo and its SudoVDA display driver (choose it in Vibepollo's setup, since the default one can't be used by Universal; Windows will trust its maker's certificate), each device gets a screen of exactly its own size, so a Steam Deck plays at 1280x800 with no monitor needed. With Sunshine, your real screen changes size while you stream.
 - **Music and Discord.** Pause or skip Spotify and anything else that shows up in Windows' media controls from the quick menu. Universal can also show friends on Discord what you're playing.
 - **A small store where everything works.** Free, open source games and TV apps, each one installed and started through Universal before it was listed. They come straight from their GitHub releases, set up to start without a mouse.
@@ -84,6 +85,7 @@ The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog,
 - Signing in for the full Steam list, and games from Amazon, itch.io, Humble and Rockstar. These were written against sample files, not real accounts.
 - Discord status with the real Discord app. It has been checked against a stand-in, and needs a [Discord application ID](https://discord.com/developers/applications) for now.
 - Setting up most recomps. The steps have been tested from start to finish with a small made-up project; the catalog has thousands.
+- Updating Vibepollo or Sunshine from Universal, and updates of recomps and add-ons from a real new release. Universal itself, mGBA, PCSX2 and RetroArch cores have been updated for real.
 - Media controls with Spotify itself. They were tested with a small player that uses the same Windows feature.
 - Translations. No native speaker has checked them.
 

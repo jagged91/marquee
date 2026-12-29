@@ -51,6 +51,9 @@ internal static class PlayniteShelf
         static string? Dots(string? v) => v is null ? null : v.Contains('.') ? v : v + ".0";
     }
 
+    /// <summary>The newest version of an extension that's installed, by the name of its folder.</summary>
+    public static async Task<(string Id, Package P)?> For(string folder) => (await All()).FirstOrDefault(x => Folder(x.Id).Equals(folder, StringComparison.OrdinalIgnoreCase)) is { } i && Newest(await Net.Http.GetStringAsync(i.Installer)) is { } p ? (i.Id, p) : null;
+    static string Folder(string id) => Regex.Replace(id, @"[^\w.-]", "_");
     public static async Task<string> Install(string id)
     {
         var i = (await All()).FirstOrDefault(x => x.Id == id) ?? throw new IOException("That extension isn't on Playnite's list."); var p = Newest(await Net.Http.GetStringAsync(i.Installer)) ?? throw new IOException("There's no version of it that Universal can run.");
@@ -58,8 +61,8 @@ internal static class PlayniteShelf
         try
         {
             var f = Path.Combine(tmp, "extension.zip"); await using (var w = File.Create(f)) await (await Net.Http.GetStreamAsync(p.Url)).CopyToAsync(w); await Task.Run(() => StoreService.Extract(f, to, default));
-            var at = Directory.EnumerateFiles(to, "extension.yaml", SearchOption.AllDirectories).MinBy(x => x.Length) ?? throw new IOException("The download has no extension inside."); var name = Regex.Replace(id, @"[^\w.-]", "_"); var dest = Path.Combine(PlayniteHost.Own, name); Directory.CreateDirectory(PlayniteHost.Own);
-            if (Directory.Exists(dest)) Directory.Delete(dest, true); AddOns.CopyAll(Path.GetDirectoryName(at)!, dest); Log.Info($"installed extension {id} {p.Version}"); return PlayniteHost.Prefix + name;
+            var at = Directory.EnumerateFiles(to, "extension.yaml", SearchOption.AllDirectories).MinBy(x => x.Length) ?? throw new IOException("The download has no extension inside."); var name = Folder(id); var dest = Path.Combine(PlayniteHost.Own, name); Directory.CreateDirectory(PlayniteHost.Own);
+            Fit.Replace(Path.GetDirectoryName(at)!, dest, "playnite." + name); Log.Info($"installed extension {id} {p.Version}"); return PlayniteHost.Prefix + name;
         }
         finally { try { Directory.Delete(tmp, true); } catch (IOException) { } }
     }

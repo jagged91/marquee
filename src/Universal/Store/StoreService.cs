@@ -47,10 +47,14 @@ internal sealed class StoreService
     }
 
     // ---------- GitHub ----------
+    /// <summary>Set while the player is asking for updates, so saved answers are checked again. GitHub doesn't count the ones that haven't changed.</summary>
+    static readonly AsyncLocal<bool> askNow = new();
+    public static async Task<T> Now<T>(Func<Task<T>> ask) { askNow.Value = true; try { return await ask(); } finally { askNow.Value = false; } }
     sealed class Cached { public string? ETag { get; set; } public string Body { get; set; } = ""; public DateTime At { get; set; } }
     /// <summary>GitHub allows 60 anonymous calls an hour. Fresh answers are reused, and conditional requests that return 304 are free.</summary>
     static async Task<JsonElement> Api(string path, TimeSpan fresh)
     {
+        if (askNow.Value && fresh > TimeSpan.FromMinutes(1)) fresh = TimeSpan.FromMinutes(1);
         var f = Path.Combine(Paths.Cache, "github", Util.Hash(path) + ".json"); var c = Json.Load<Cached>(f);
         if (c != null && DateTime.UtcNow - c.At < fresh) return JsonDocument.Parse(c.Body).RootElement;
         using var q = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/" + path);
@@ -66,7 +70,7 @@ internal sealed class StoreService
                 var at = r.Headers.TryGetValues("X-RateLimit-Reset", out var v) && long.TryParse(v.First(), out var u) ? DateTimeOffset.FromUnixTimeSeconds(u).LocalDateTime.ToShortTimeString() : "later";
                 throw new IOException($"GitHub's hourly limit for anonymous requests is used up. Try again after {at}.");
             }
-            if (r.StatusCode == HttpStatusCode.NotFound) throw new IOException("GitHub has no public project with that name.");
+            if (r.StatusCode == HttpStatusCode.NotFound) throw new IOException(NotThere);
             if (r.StatusCode == HttpStatusCode.UnavailableForLegalReasons) throw new IOException("GitHub has taken this project down for legal reasons.");
             r.EnsureSuccessStatusCode();
             var body = await r.Content.ReadAsStringAsync(); Json.Save(f, new Cached { ETag = r.Headers.ETag?.ToString(), Body = body, At = DateTime.UtcNow });
@@ -102,8 +106,12 @@ internal sealed class StoreService
         var a = await Api($"repos/{repo}/releases?per_page=8", TimeSpan.FromHours(3));
         var all = a.EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean()).Select(r => new Release(r.GetProperty("tag_name").GetString()!, r.GetProperty("name").GetString() ?? "", r.GetProperty("body").GetString() ?? "", (r.TryGetProperty("published_at", out var d) && d.ValueKind == JsonValueKind.String ? d.GetDateTime() : default),
             [.. r.GetProperty("assets").EnumerateArray().Select(x => new Asset(x.GetProperty("name").GetString()!, x.GetProperty("browser_download_url").GetString()!, x.GetProperty("size").GetInt64(), x.TryGetProperty("digest", out var g) && g.ValueKind == JsonValueKind.String ? g.GetString() : null))], r.GetProperty("prerelease").GetBoolean())).ToList();
-        return prerelease ? all.FirstOrDefault() : all.FirstOrDefault(r => !r.Prerelease) ?? all.FirstOrDefault();
+        if (prerelease || all.FirstOrDefault(r => !r.Prerelease) is not { } stable) { if (prerelease || all.Count == 0) return all.FirstOrDefault(); }
+        else return stable;
+        // Nothing but test versions lately. The finished one is further back, unless the project has never made one.
+        try { return Read(await Api($"repos/{repo}/releases/latest", TimeSpan.FromHours(3))); } catch (IOException e) when (e.Message == NotThere) { return all[0]; }
     }
+    const string NotThere = "GitHub has no public project with that name.";
 
     // ---------- choosing a download ----------
     internal static readonly Regex Never = new(@"arm64|aarch64|-dbg-|debug|\.pdb|symbols|source", RegexOptions.IgnoreCase);
@@ -131,11 +139,27 @@ internal sealed class StoreService
     }
     static string Fill(string url, string tag) => url.Replace("{version}", tag.TrimStart('v')).Replace("{tag}", tag);
 
+    /// <summary>What's installed and still there. Its folder can be deleted by hand.</summary>
+    public List<Installed> Here => [.. InstalledList.Where(i => i.Dir.Length == 0 || Directory.Exists(i.Dir))];
+    /// <summary>A later release with a download like the one that's installed. Never an older one, and never a test version in place of a finished one.</summary>
+    public async Task<(Release R, Asset A)?> Newer(Installed i)
+    {
+        var item = Item(i.Repo); if (await Latest(i.Repo, item?.Prerelease == true) is not { } r || r.Date <= i.ReleaseDate.AddMinutes(1)) return null;
+        return Pick(r, item, i.Asset) is { } a ? (r, a) : null;
+    }
+    static Asset? Pick(Release r, CatalogItem? item, string? was)
+    {
+        if (item?.Url != null) { var u = Fill(item.Url, r.Tag); return new(Path.GetFileName(new Uri(u).LocalPath), u, 0, null); }
+        return Like(r.Assets, was) ?? Choose(r.Assets, item?.Asset);
+    }
+    /// <summary>The same download from another release: only version numbers in its name differ.</summary>
+    internal static Asset? Like(IEnumerable<Asset> assets, string? was) => was is null ? null : assets.FirstOrDefault(a => Fit.Shape(a.Name) == Fit.Shape(was));
+
     public async Task<List<object>> Updates()
     {
         var list = new List<object>();
-        foreach (var i in InstalledList)
-            try { var r = await Latest(i.Repo, Catalog.FirstOrDefault(c => c.Repo == i.Repo)?.Prerelease == true); if (r != null && (r.Tag != i.Tag || r.Date > i.ReleaseDate.AddMinutes(1))) list.Add(new { i.Repo, i.Name, from = i.Tag, to = r.Tag }); }
+        foreach (var i in Here)
+            try { if (await Newer(i) is { } n) list.Add(new { i.Repo, i.Name, from = i.Tag, to = n.R.Tag }); }
             catch (Exception e) { Log.Warn($"update check {i.Repo}: {e.Message}"); }
         return list;
     }
@@ -166,7 +190,15 @@ internal sealed class StoreService
         var job = new Job { Repo = Home, Name = "Universal " + r.Tag, Stage = "downloading" }; jobs[Home] = job; var root = Path.Combine(Paths.Cache, "update"); var to = Path.Combine(root, "new"); if (Directory.Exists(to)) Directory.Delete(to, true); Directory.CreateDirectory(to);
         try { var f = Path.Combine(root, "universal.zip"); await Download(a, f, job, default); job.Stage = "unpacking"; JobChanged?.Invoke(job); await Task.Run(() => Extract(f, to, default)); File.Delete(f); }
         finally { jobs.TryRemove(Home, out _); JobChanged?.Invoke(new Job { Repo = Home, Name = job.Name, Stage = "done", Error = "Cancelled" }); }
-        return File.Exists(Path.Combine(to, "Universal.exe")) ? to : throw new IOException("The download doesn't look like Universal.");
+        if (Unfit(to, r.Tag) is { } why) { Directory.Delete(to, true); throw new IOException($"The new version of Universal {why}, so it was thrown away."); }
+        return to;
+    }
+    /// <summary>What's wrong with an unpacked copy of Universal, if anything.</summary>
+    internal static string? Unfit(string dir, string tag)
+    {
+        foreach (var f in new[] { "Universal.exe", "Universal.dll", @"data\catalog.json", @"data\systems.json" }) if (!File.Exists(Path.Combine(dir, f))) return $"has no {Path.GetFileName(f)}";
+        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".exe" or ".dll")) if (Fit.Broken(f, Path.GetFileName(f) == "Universal.exe") is { } why) return $"is damaged: {Path.GetFileName(f)} {why}";
+        var has = FileVersionInfo.GetVersionInfo(Path.Combine(dir, "Universal.dll")); return System.Version.TryParse(tag.TrimStart('v'), out var want) && (has.FileMajorPart, has.FileMinorPart, has.FileBuildPart) != (want.Major, want.Minor, Math.Max(0, want.Build)) ? $"says it's {has.FileMajorPart}.{has.FileMinorPart}.{has.FileBuildPart}, not {tag}" : null;
     }
     public async Task<AddOn> FetchAddOn(string text, AddOns addons)
     {
@@ -175,7 +207,7 @@ internal sealed class StoreService
         try
         {
             var rel = await Latest(repo); var a = rel?.Assets.FirstOrDefault(x => x.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ?? new Asset("source.zip", $"https://api.github.com/repos/{repo}/zipball" + (rel is null ? "" : "/" + Uri.EscapeDataString(rel.Tag)), 0, null);
-            var f = Path.Combine(tmp, "addon.zip"); await Download(a, f, new Job { Repo = repo, Name = repo }, default); Extract(f, to, default); return addons.Put(repo, to);
+            var f = Path.Combine(tmp, "addon.zip"); await Download(a, f, new Job { Repo = repo, Name = repo }, default); Extract(f, to, default); return addons.Put(repo, to, rel?.Tag);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }
@@ -207,6 +239,7 @@ internal sealed class StoreService
         var rel = await Latest(job.Repo, item?.Prerelease == true) ?? throw new IOException("This project hasn't published any releases.");
         List<Asset> files;
         if (item?.Url != null) files = [.. new[] { item.Url }.Concat(item.Extra ?? []).Select(u => Fill(u, rel.Tag)).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
+        else if (assetName is null && Here.FirstOrDefault(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase)) is { } mine && Like(rel.Assets, mine.Asset) is { } same) files = [same, .. (item?.Extra ?? []).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
         else files = [(assetName != null ? rel.Assets.FirstOrDefault(a => a.Name == assetName) : Choose(rel.Assets, item?.Asset)) ?? throw new IOException("The latest release has no Windows download."), .. (item?.Extra ?? []).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))];
 
         var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); var stage = Path.Combine(tmp, "files"); Directory.CreateDirectory(stage);
@@ -227,13 +260,15 @@ internal sealed class StoreService
             if (installer != null) { if (Paths.Testing) throw new IOException("Setup programs are blocked while testing."); await RunInstaller(job, rel, installer, Stage, ct); return; }
 
             Stage("installing");
-            var from = Flatten(stage); var had = Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(); Directory.CreateDirectory(dir);
-            // Copy over the top on updates, so saves, settings and ROMs placed next to the program stay put.
-            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) { ct.ThrowIfCancellationRequested(); var to = Path.Combine(dir, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Move(f, to, true); }
+            var from = Flatten(stage); var had = Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(); Directory.CreateDirectory(dir); ct.ThrowIfCancellationRequested();
+            var before = InstalledList.FirstOrDefault(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase))?.EntryId is { } was && lib.Get(was)?.Launch.Target is { } target && Util.Under(target, dir) && File.Exists(target) ? Path.GetRelativePath(dir, target) : null;
+            var program = before is null ? null : await Task.Run(() => Fit.Check(from, dir, before, item?.Exe, job.Name), ct);
+            // Saves, settings and ROMs next to the program stay put.
+            await Task.Run(() => Fit.Replace(from, dir, job.Repo), CancellationToken.None); if (item?.Id == "retroarch") Emulation.Backends.Updated(dir);
             // Only for a new copy: an update must not move where an existing one keeps its saves.
             if (!had) foreach (var (name, text) in item?.Files ?? []) { var p = Path.GetFullPath(Path.Combine(dir, name)); if (Util.Under(p, dir) && !File.Exists(p)) { Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); } }
 
-            var entry = Identify(dir, item, job) ?? throw new IOException("It downloaded fine, but there's no program inside that Universal can start.");
+            var entry = Identify(dir, item, job, program) ?? throw new IOException("It downloaded fine, but there's no program inside that Universal can start.");
             if (installed.FirstOrDefault(i => i.Repo.Equals(job.Repo, StringComparison.OrdinalIgnoreCase))?.EntryId is { } oldId && oldId != entry.Id && lib.Get(oldId) is { } old) { entry.KeepUserData(old); lib.Remove(oldId); }
             lib.Add(entry); job.EntryId = entry.Id; Remember(job, rel, dir, entry.Id, files[0].Name); Stage("done");
         }
@@ -272,7 +307,14 @@ internal sealed class StoreService
         var root = Path.GetFullPath(dest) + "\\";
         string Target(string key) { var p = Path.GetFullPath(Path.Combine(dest, key.Replace('/', '\\'))); return p.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? p : throw new IOException("The archive tries to write outside its folder, so it was rejected."); }
         using var a = ArchiveFactory.Open(archive, new ReaderOptions());
-        void Write(SharpCompress.Common.IEntry e, Func<Stream> open) { if (e.IsDirectory || e.Key is null) return; var p = Target(e.Key); Directory.CreateDirectory(Path.GetDirectoryName(p)!); using var o = File.Create(p); using var i = open(); i.CopyTo(o); }
+        // Checks each file against the size and checksum the archive gives for it, which the unpacker itself doesn't do for every format.
+        var zip = a.Type == SharpCompress.Common.ArchiveType.Zip; var buf = new byte[1 << 17];
+        void Write(SharpCompress.Common.IEntry e, Func<Stream> open)
+        {
+            if (e.IsDirectory || e.Key is null) return; var p = Target(e.Key); Directory.CreateDirectory(Path.GetDirectoryName(p)!); long size = 0; var crc = 0xFFFFFFFFu;
+            using (var o = File.Create(p)) using (var i = open()) for (int n; (n = i.Read(buf)) > 0;) { o.Write(buf, 0, n); size += n; if (zip) crc = Util.CrcMore(crc, buf.AsSpan(0, n)); }
+            if (zip && (size != e.Size || ~crc != (uint)e.Crc)) throw new IOException($"The archive is damaged: {Path.GetFileName(p)} doesn't match its checksum.");
+        }
         if (a.Type == SharpCompress.Common.ArchiveType.SevenZip || a.IsSolid) { using var rd = a.ExtractAllEntries(); while (rd.MoveToNextEntry()) { ct.ThrowIfCancellationRequested(); Write(rd.Entry, rd.OpenEntryStream); } }
         else foreach (var e in a.Entries) { ct.ThrowIfCancellationRequested(); Write(e, e.OpenEntryStream); }
     }
@@ -313,10 +355,10 @@ internal sealed class StoreService
         job.EntryId = hit?.Id; Remember(job, rel, "", hit?.Id, Path.GetFileName(file)); stage("done");
     }
 
-    Entry? Identify(string dir, CatalogItem? item, Job job)
+    Entry? Identify(string dir, CatalogItem? item, Job job, string? program)
     {
-        string? exe = null;
-        if (item?.Exe != null) exe = Directory.EnumerateFiles(dir, "*.exe", SearchOption.AllDirectories).Where(f => Regex.IsMatch(Path.GetFileName(f), item.Exe, RegexOptions.IgnoreCase)).OrderBy(f => f.Length).FirstOrDefault();
+        var exe = program is null ? null : Path.Combine(dir, program);
+        if (exe is null && item?.Exe != null) exe = Directory.EnumerateFiles(dir, "*.exe", SearchOption.AllDirectories).Where(f => Regex.IsMatch(Path.GetFileName(f), item.Exe, RegexOptions.IgnoreCase)).OrderBy(f => f.Length).FirstOrDefault();
         var sc = new DiskScanner(lib.Systems, lib.Emulators, lib.Known, settings);
         Entry? e = null;
         if (exe is null) { sc.WalkOnly(dir); e = sc.Programs([], []).OrderBy(x => x.Launch.Target.Length).FirstOrDefault(); if (e is null) return null; exe = e.Launch.Target; }
@@ -332,7 +374,7 @@ internal sealed class StoreService
     {
         Installed? i; lock (installed) i = installed.FirstOrDefault(x => x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); if (i is null) return;
         if (i.Dir.Length == 0) throw new IOException("This came with its own installer. Remove it from Windows Settings, Apps.");
-        if (Util.Under(i.Dir, AppsDir) && !i.Dir.TrimEnd('\\').Equals(AppsDir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(i.Dir)) Files.FileService.Recycle([i.Dir]);
+        if (Util.Under(i.Dir, AppsDir) && !i.Dir.TrimEnd('\\').Equals(AppsDir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(i.Dir)) Files.FileService.Recycle([i.Dir]); Fit.Forget(i.Repo);
         if (i.EntryId != null) lib.Remove(i.EntryId);
         lock (installed) { installed.Remove(i); Json.Save(DbPath, installed, true); }
         jobs.TryRemove(repo, out _);

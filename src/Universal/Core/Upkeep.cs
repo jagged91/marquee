@@ -77,6 +77,12 @@ internal static class Upkeep
         }
         Process.Start(new ProcessStartInfo(Path.Combine(target, File.Exists(Path.Combine(target, "Universal.dll")) ? "Universal.exe" : "Marquee.exe"), Paths.DataArg + "--updated") { UseShellExecute = true, WorkingDirectory = target });
     }
+    /// <summary>The unpacked new version and the old one it replaced. Reaching this point means the new one starts.</summary>
+    public static void Tidy()
+    {
+        var d = Path.Combine(Paths.Cache, "update"); if (!Directory.Exists(d) || AppContext.BaseDirectory.StartsWith(d, StringComparison.OrdinalIgnoreCase)) return;
+        try { Directory.Delete(d, true); Log.Info("cleared the last update's files"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("clearing the last update: " + e.Message); }
+    }
     static void Retry(Action a) { for (var i = 0; ; i++) try { a(); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 40) { Thread.Sleep(250); } }
     public static bool CanWrite(string dir) { try { var f = Path.Combine(dir, ".universal-write-test"); File.WriteAllText(f, ""); File.Delete(f); return true; } catch { return false; } }
 

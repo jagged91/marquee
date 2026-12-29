@@ -32,7 +32,7 @@
 | Themes and extensions | [Add-ons](ADDONS.md), including [many Playnite extensions](ADDONS.md#playnite-extensions). |
 | `playnite://` links and command line | `universal://start/<id>`, `universal://show/<id>` and `--start <id>`. Links are off until you turn them on. |
 | Desktop shortcuts | Options, Put a shortcut on the desktop. |
-| Backups, updates, safe mode, diagnostics | Settings, Backups and updates. |
+| Backups, updates, safe mode, diagnostics | Settings, Backups and Settings, Updates. |
 | Portable copy | Start with `--data <folder>`. |
 | Languages | English, Spanish, German, French, Brazilian Portuguese, Italian, Polish, Russian, Simplified Chinese. |
 | Full-screen settings | Settings, Look and sound: theme, text and cover size, names, clock, battery, backgrounds, music and volumes. |

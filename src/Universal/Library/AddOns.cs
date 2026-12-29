@@ -25,6 +25,8 @@ internal sealed class AddOn
     public Dictionary<string, string> Events { get; set; } = [];
     public List<AddOnAction> Actions { get; set; } = [];
     public string? Repo { get; set; }
+    /// <summary>The release it was installed from.</summary>
+    public string? Tag { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string Dir { get; set; } = "";
     /// <summary>What kind of Playnite extension this is, or null for one of Universal's own.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? Extension { get; set; }
@@ -115,11 +117,11 @@ internal sealed class AddOns(Settings settings)
     public void Do(string id, int action, Entry? e) { var a = On.FirstOrDefault(x => x.Id == id) ?? throw new IOException("That add-on is switched off."); using var _ = Start(a, a.Actions[action].Command, e is null ? new() { ["EVENT"] = "action" } : Around.Facts(e, "action"), false); }
 
     /// <summary>Unpacks a downloaded archive into place. The folder name comes from the project, never from the archive.</summary>
-    public AddOn Put(string repo, string unpacked)
+    public AddOn Put(string repo, string unpacked, string? tag = null)
     {
         var at = Directory.EnumerateFiles(unpacked, "addon.json", SearchOption.AllDirectories).MinBy(f => f.Length) ?? throw new IOException("There's no addon.json in that project, so it isn't a Universal add-on.");
         var a = Json.Load<AddOn>(at) ?? throw new IOException("Its addon.json can't be read."); var id = repo.Replace('/', '.').ToLowerInvariant(); var to = Path.Combine(Root, id); Directory.CreateDirectory(Root);
-        if (Directory.Exists(to)) Directory.Delete(to, true); CopyAll(Path.GetDirectoryName(at)!, to); a.Repo = repo; Json.Save(Path.Combine(to, "addon.json"), a, true); a.Id = id; a.Dir = to; return a;
+        a.Repo = repo; a.Tag = tag; Json.Save(at, a, true); var from = Path.GetDirectoryName(at)!; Store.Fit.Replace(from, to, "addon." + id, f => f.Equals("addon.json", StringComparison.OrdinalIgnoreCase) ? false : null); a.Id = id; a.Dir = to; return a;
     }
     internal static void CopyAll(string from, string to) { foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) { var t = Path.Combine(to, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t, true); } }
 }

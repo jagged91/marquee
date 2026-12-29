@@ -47,7 +47,7 @@ export const marking = signal(false);
 export const sleepAt = signal<string | null>(null);
 export interface Remote { state: "off" | "starting" | "ready" | "missing" | "failed"; streaming?: { name: string; width: number; height: number; fps: number } | null; connected: boolean }
 export const remote = signal<Remote>({ state: "off", connected: false });
-export type Cat = "remote" | "library" | "look" | "pads" | "games" | "emulators" | "addons" | "upkeep" | "pc";
+export type Cat = "remote" | "library" | "look" | "pads" | "games" | "emulators" | "addons" | "updates" | "upkeep" | "pc";
 export const settingsAt = signal<Cat>("library");
 export const screen = signal<Screen>({ name: "home" });
 export const hero = signal<Entry | null>(null);

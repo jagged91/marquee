@@ -45,8 +45,26 @@ Limits:
 ## Downloads
 
 Nothing is bundled. RetroArch and its cores come from libretro's own server, and each core has to match the checksum
-published there. PCSX2 comes from its GitHub releases. Each project has its own licence, and some RetroArch cores
+published there. PCSX2 comes from its GitHub releases, the latest finished version. Each project has its own licence, and some RetroArch cores
 (Snes9x, Genesis Plus GX, FBNeo) don't allow commercial use.
+
+## Updates
+
+Settings, Updates lists what Universal installed and checks GitHub for newer releases (libretro's server for cores). Nothing
+updates until you say so. For each update, Universal:
+
+1. downloads the same kind of file you have now, and compares it with the checksum GitHub publishes, when there is one;
+2. unpacks it into a separate folder, and checks the files inside against the archive;
+3. makes sure the program is there, is whole, is made for this kind of PC, and sits where the old one did;
+4. stops if the old version is running;
+5. moves the old files aside, puts the new ones in, and leaves alone every setting or save that was changed;
+6. deletes the archive, the unpacked copy and the old files.
+
+If a step fails, the old version goes back. If the PC goes down in the middle, that happens on the next start. A finished
+version is never replaced by a test version. Save states belong to the version that made them, so save inside the game first.
+
+Emulators you installed yourself, and Vibepollo or Sunshine's own setup, are not handled this way: the first are left alone, and
+the second opens its own setup window.
 
 ## BIOS files
 

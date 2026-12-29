@@ -21,14 +21,14 @@ internal sealed partial class Host : IDisposable
     readonly Settings settings = Settings.Load(); readonly int testPort;
     readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Backends backends;
     readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly KeyboardOverlay keyboard = new();
-    readonly RemotePlay remote; BrowserWindow? browser; bool restored;
+    readonly RemotePlay remote; readonly Updater updater; BrowserWindow? browser; bool restored;
 
     public Host(int port)
     {
         testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
         addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
-        router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps();
+        router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps(); updater = new(store, recomps, addons, remote!, settings); updater.Changed += j => shell.Emit("job", j);
     }
 
     void Ui(Action a) => shell.Dispatcher.BeginInvoke(a);
@@ -39,7 +39,7 @@ internal sealed partial class Host : IDisposable
         await shell.Load(testPort);
 
         shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(async () => { await Task.Delay(2500); await addons.Playnite.Settle(); }); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
-        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game } it) _ = Task.Run(() => Dress(fresh, it)); if (j.Stage == "done" && RemotePlay.Hosts.Contains(j.Repo)) _ = Task.Run(remote.Restart); };
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game } it) _ = Task.Run(() => Dress(fresh, it)); if (RemotePlay.Hosts.Contains(j.Repo)) { if (j.Stage == "setup" && j.Error is null) remote.Stop().Wait(10_000); else if (j.Stage == "done" || j.Error != null) _ = Task.Run(remote.Restart); } };
         wm.Changed += () => shell.Emit("windows", Windows());
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };

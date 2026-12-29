@@ -55,6 +55,14 @@ internal sealed class RemotePlay(Settings settings, LibraryService lib, ArtServi
         foreach (var n in Names) if (Path.Combine(pf, n, "sunshine.exe") is var f && File.Exists(f)) return new(n, f, null, n != "Sunshine" && headless);
         return null;
     }
+    /// <summary>What Windows' list of programs says. A setup can leave two entries, and the one under the program's own name is the one it keeps right.</summary>
+    internal static string? VersionOf(string name)
+    {
+        var l = new List<(string Key, string Version)>();
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            try { using var hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view); using var k = hk.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"); foreach (var n in k?.GetSubKeyNames() ?? []) { using var s = k!.OpenSubKey(n); if (s?.GetValue("DisplayName") is string d && d.StartsWith(name, StringComparison.OrdinalIgnoreCase) && s.GetValue("DisplayVersion") is string v) l.Add((n, v)); } } catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return l.OrderBy(x => x.Key.StartsWith('{')).Select(x => x.Version).FirstOrDefault();
+    }
     /// <summary>The service program sits in a tools folder beside the host itself.</summary>
     static string? Home(string image)
     {

@@ -7,7 +7,7 @@ export const LANGUAGES: [string, string][] = [["en", "English"], ["es", "Españo
 
 let exact: Map<string, string> | null = null; let shapes: { re: RegExp; to: string }[] = []; const seen = new Map<string, string>();
 // Short shapes that start with a gap would also match the names of games, so there the gap has to be a number.
-const NUMBERS = /^\{0\} (games|times|hours|to \{1\}|selected|more open|hours played|min played|folders checked|free of \{1\})$/;
+const NUMBERS = /^\{0\} (games|times|hours|to \{1\}|selected|more open|hours played|min played|folders checked|free of \{1\}|installed|updates are ready|of \{1\} have newer builds)$/;
 
 export function speak(language: string) {
   const code = (language === "auto" ? navigator.language : language).slice(0, 2), at = CODES.indexOf(code) + 1; seen.clear(); shapes = []; exact = null; document.documentElement.lang = at ? code : "en"; if (!at) return;

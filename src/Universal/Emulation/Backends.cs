@@ -85,9 +85,43 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         foreach (var f in Directory.EnumerateFiles(Path.GetDirectoryName(done)!, "*.cfg", SearchOption.AllDirectories))
         {
             var l = File.ReadAllLines(f); var k = l.Where(x => !x.TrimStart().StartsWith("input_menu_toggle_btn")).ToArray();
-            if (k.Length != l.Length) File.WriteAllLines(f, k);
+            if (k.Length != l.Length) { var at = File.GetLastWriteTimeUtc(f); File.WriteAllLines(f, k); File.SetLastWriteTimeUtc(f, at); }
         }
         File.WriteAllText(done, "");
+    }
+
+    /// <summary>An update brings its own controller profiles, so the home button has to be taken out of them again.</summary>
+    public static void Updated(string dir) => File.Delete(Path.Combine(dir, "autoconfig", ".marquee"));
+
+    // ---------- updating cores ----------
+    const string Cores = Bot + "nightly/windows/x86_64/latest/";
+    /// <summary>The cores that are installed, and which of them libretro has a newer build of.</summary>
+    public static async Task<(List<string> All, List<(string Core, uint Crc)> Old, string? Date)> OldCores(string retroarch)
+    {
+        var dir = Path.Combine(retroarch, "cores"); if (!Directory.Exists(dir)) return ([], [], null);
+        var all = Directory.GetFiles(dir, "*_libretro.dll").Select(f => Path.GetFileName(f)[..^"_libretro.dll".Length]).ToList(); if (all.Count == 0) return ([], [], null);
+        var index = await Net.Http.GetStringAsync(Cores + ".index-extended"); var old = new List<(string, uint)>(); string? date = null;
+        foreach (var c in all) if (CrcFor(index, c + "_libretro.dll.zip") is { } crc && await Task.Run(() => Util.Crc32(File.ReadAllBytes(Path.Combine(dir, c + "_libretro.dll")))) != crc) { old.Add((c, crc)); var d = index.Split('\n').First(l => l.TrimEnd().EndsWith(" " + c + "_libretro.dll.zip")).Split(' ')[0]; if (string.CompareOrdinal(d, date) > 0) date = d; }
+        return (all, old, date);
+    }
+    /// <summary>All of them together or none, each one checked against libretro's list first.</summary>
+    public static async Task UpdateCores(string retroarch, Job job, Action<Job> tell)
+    {
+        void Say(string s) { job.Stage = s; tell(job); }
+        Say("finding"); var (_, old, _) = await OldCores(retroarch); if (old.Count == 0) return; var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); Directory.CreateDirectory(tmp);
+        try
+        {
+            foreach (var (core, crc) in old)
+            {
+                var zip = Path.Combine(tmp, core + ".zip"); Say("downloading"); await StoreService.Download(new(core + ".zip", Cores + core + "_libretro.dll.zip", 0, null), zip, job, tell, default); Say("unpacking"); await Task.Run(() => StoreService.Extract(zip, tmp, default)); File.Delete(zip);
+                var dll = Path.Combine(tmp, core + "_libretro.dll"); if (!File.Exists(dll) || Util.Crc32(File.ReadAllBytes(dll)) != crc || Fit.Broken(dll) != null) throw new IOException($"The {core.Replace('_', ' ')} core didn't match its published checksum, so nothing was changed. Try again later.");
+            }
+            Say("installing"); Fit.Idle(retroarch, "RetroArch");
+            using (var swap = new Swap(Path.Combine(retroarch, "cores"))) { foreach (var (core, _) in old) swap.Put(Path.Combine(tmp, core + "_libretro.dll"), core + "_libretro.dll"); swap.Finish(); }
+            foreach (var (core, _) in old) if (SystemFiles.TryGetValue(core, out var sys)) File.Delete(Path.Combine(Bios, ".have-" + sys)); // its data files are fetched again on the next start
+            Log.Info("cores updated: " + string.Join(", ", old.Select(o => o.Core)));
+        }
+        finally { try { Directory.Delete(tmp, true); } catch (IOException) { } }
     }
 
     static readonly SemaphoreSlim one = new(1);

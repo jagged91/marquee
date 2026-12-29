@@ -37,7 +37,7 @@ public partial class App : Application
         SessionEnding += (_, _) => host?.RestoreDesktop();
         try
         {
-            Upkeep.RestoreIfPlanned();
+            await Task.Run(Store.Swap.Recover); Upkeep.RestoreIfPlanned();
             host = new Host(int.TryParse(Arg("--test-port"), out var p) ? p : 0);
             await host.Start();
             ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => { if (System.IO.File.Exists(mail)) { var c = System.IO.File.ReadAllText(mail); System.IO.File.Delete(mail); foreach (var one in c.Split('\n', StringSplitOptions.RemoveEmptyEntries)) host.Do(one); } else host.GoHome(); }, null, -1, false);
