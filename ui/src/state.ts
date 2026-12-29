@@ -18,12 +18,12 @@ export interface Pad { key: string; name: string; family: "xbox" | "playstation"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; ambient: number; sites: string[]; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
   showUninstalled: boolean; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   theme: string; cardSize: number; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
 /** Null follows the setting for all games. */
 export interface PerGame { args: string; version: number; emulator: string | null; resume: boolean | null; steamInput: boolean | null; setUpPads: boolean | null }
-export type Screen = { name: "home" | "games" | "systems" | "recomps" | "apps" | "store" | "files" | "settings" | "stats" } | { name: "system"; id: string };
+export type Screen = { name: "home" | "games" | "systems" | "recomps" | "apps" | "store" | "files" | "settings" | "stats" | "captures" | "trophies" } | { name: "system"; id: string };
 
 export const ready = signal(false);
 /** The launch video for this start. */
@@ -44,6 +44,7 @@ export const addons = signal<AddOn[]>([]);
 export const loadAddons = () => call<AddOn[]>("addons").then((a) => { addons.value = a; apply(); });
 /** Several games are being marked, so the buttons do something else. */
 export const marking = signal(false);
+export const sleepAt = signal<string | null>(null);
 export interface Remote { state: "off" | "starting" | "ready" | "missing" | "failed"; streaming?: { name: string; width: number; height: number; fps: number } | null; connected: boolean }
 export const remote = signal<Remote>({ state: "off", connected: false });
 export type Cat = "remote" | "library" | "look" | "pads" | "games" | "emulators" | "addons" | "upkeep" | "pc";
@@ -154,7 +155,7 @@ export async function boot() {
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
   on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
   on("started", (d) => { music.pause(); if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });
-  on("media", playing); on("remote", (r: Remote) => { const was = remote.value.connected; remote.value = r; if (r.connected && !was) music.pause(); });
+  on("media", playing); on("timer", (t: string | null) => { sleepAt.value = t; }); on("remote", (r: Remote) => { const was = remote.value.connected; remote.value = r; if (r.connected && !was) music.pause(); });
   on("rehearse", (d) => { starting.value = byId.value.get(d.id) ?? d.entry ?? null; });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
   on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });

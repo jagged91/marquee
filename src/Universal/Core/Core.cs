@@ -183,6 +183,10 @@ internal sealed class Settings
     public bool RemotePlay { get; set; } public string RemoteName { get; set; } = "Universal"; public bool RemoteGames { get; set; } = true;
     /// <summary>Turns this PC's own screens off while a device has a screen of its own.</summary>
     public bool RemoteAlone { get; set; } = true;
+    /// <summary>Minutes without a press before the artwork show starts. 0 never does.</summary>
+    public int Ambient { get; set; } = 5;
+    /// <summary>Streaming sites on the Apps page, by id.</summary>
+    public List<string> Sites { get; set; } = [];
     /// <summary>auto | full | balanced | light: how much the graphics card has to do for the looks.</summary>
     public string Effects { get; set; } = "auto";
     /// <summary>The room takes on the color of the game or console being looked at.</summary>

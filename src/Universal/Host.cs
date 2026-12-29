@@ -92,6 +92,7 @@ internal sealed partial class Host : IDisposable
                 SetPointer(Win32.GetForegroundWindow(), wm.ModeNow() != Mode.Mouse); break;
             case Btn.Y: Ui(ToggleKeyboard); break;
             case Btn.Menu: QuickMenu(); break;
+            case Btn.View: _ = TakePicture(Win32.GetForegroundWindow()); break;
             case Btn.B: if (Win32.GetForegroundWindow() is var h && h != shell.Handle) wm.Close(h); break;
         }
     }
@@ -175,6 +176,25 @@ internal sealed partial class Host : IDisposable
         var again = lib.Get(id) ?? r.S.Entry; await Task.Run(() => launcher.Launch(again, r.S.Variant, slot)); return new { ok = true };
     }
     void ToggleKeyboard() { if (keyboard.IsOpen) keyboard.Dismiss(); else keyboard.Open(); }
+    async Task TakePicture(nint h)
+    {
+        var w = wm.Find(h); var e = w?.Session?.Entry ?? (w is null ? null : lib.GameByExe(w.Exe)); var name = h == shell.Handle ? "Universal" : e?.CustomName ?? e?.Name ?? w?.Title ?? "Screenshot";
+        try { await Task.Run(() => Captures.Take(name, h)); pads.Rumble(0x2000, 0x3000, 40); shell.Emit("captured"); Say("Screenshot saved", "It's in Captures."); } catch (Exception x) when (x is IOException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException or UnauthorizedAccessException) { Log.Error("screenshot", x); Say("That screenshot didn't work", x.Message); }
+    }
+    /// <summary>Windows' own recorder listens for Win+Alt and a letter.</summary>
+    static async void Chords(ushort key) { ushort[] all = [0x5B, 0x12, key]; foreach (var k in all) Win32.Key(k, true); await Task.Delay(90); foreach (var k in all.Reverse()) Win32.Key(k, false); }
+
+    Timer? sleeper; DateTime? sleepAt;
+    void SleepIn(int minutes)
+    {
+        sleeper?.Dispose(); sleeper = null; sleepAt = minutes > 0 ? DateTime.Now.AddMinutes(minutes) : null; shell.Emit("timer", sleepAt); if (minutes <= 0) return; var warned = false;
+        sleeper = new(_ =>
+        {
+            var left = sleepAt - DateTime.Now; if (left is null) return;
+            if (!warned && left < TimeSpan.FromSeconds(61)) { warned = true; Say("Going to sleep in a minute", "Turn off the sleep timer under Power to stay awake.", 12); }
+            if (left > TimeSpan.Zero) return; SleepIn(0); if (Paths.Testing) Log.Info("the timer would put the PC to sleep now"); else SystemControl.Power("sleep");
+        }, null, 1000, 1000);
+    }
     void Say(string t, string? b = null, double s = 3.2) => Ui(() => hud.Say(t, b, s));
 
     NowPlaying? media; Discord? discord;
@@ -293,6 +313,15 @@ internal sealed partial class Host : IDisposable
             case "settings.set": SetSettings(p); if (p.TryGetProperty("discordStatus", out _) || p.TryGetProperty("discordApp", out _)) ShowPlaying(); return settings;
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
+            case "capture": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); await Task.Delay(900); await TakePicture(h); return true; }
+            case "capture.video": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); if (Win32.GetForegroundWindow() != h) throw new IOException("The game didn't come back to the front."); await Task.Delay(500); Chords((ushort)(F("last") ? 0x47 : 0x52)); return true; }
+            case "captures": return await Task.Run(Captures.All);
+            case "captures.small": { var f = S("file"); return await Task.Run(() => Captures.Small(f)); }
+            case "captures.delete": { var f = S("file"); await Task.Run(() => FileService.Recycle([Captures.Find(f)])); return true; }
+            case "captures.use": { var e = E(); await art.Use(e.Id, "hero", Captures.Find(S("file"))); return true; }
+            case "trophies": return await Task.Run(() => { var by = lib.All.Where(e => e.SteamAppId != null && !e.Hidden).GroupBy(e => $"{e.SteamAppId}").ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Installed).First().Id); return Trophies.All().Values.Where(t => t.Got > 0 && by.ContainsKey(t.App)).Select(t => new { id = by[t.App], t.Total, t.Got, last = t.List.Max(o => o.At), rarest = t.List.Where(o => o.Got && o.Share > 0).Select(o => (double?)o.Share).Min() }).OrderByDescending(t => t.last).ToList(); });
+            case "entry.trophies": { if (E().SteamAppId is not { } app || await Task.Run(() => Trophies.For($"{app}")) is not { } t) return null; var pics = settings.ArtOnline ? await ArtService.Local(t.List.Select(o => o.Pic ?? ""), 128) : []; return new { t.Total, t.Got, list = t.List.Select((o, i) => new { o.Name, o.About, o.Got, o.At, o.Share, o.Done, o.Goal, pic = pics.ElementAtOrDefault(i) }) }; }
+            case "timer": if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("minutes", out var mins)) SleepIn(mins.GetInt32()); return sleepAt;
             case "art.sharp": return await art.Sharp(E());
             case "remote": return await remote.Status();
             case "remote.set": { var before = (settings.RemotePlay, settings.RemoteName, settings.RemoteGames, settings.RemoteAlone); SetSettings(p); if (F("retry") || before != (settings.RemotePlay, settings.RemoteName, settings.RemoteGames, settings.RemoteAlone)) await Task.Run(remote.Restart); return await remote.Status(); }

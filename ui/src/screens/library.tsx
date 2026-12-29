@@ -8,6 +8,7 @@ import { sfx } from "../sfx";
 import { arrange, busy, matches, run, type Filter } from "../filter";
 import { FilterSheet, label, listed, PickOne, setView, sortedBy, SortSheet, useSelect, viewOf } from "./browse";
 import { PlatformIcon, Rebuilt } from "../icons";
+import { SITES } from "./captures";
 import { Gone } from "./recomps";
 import { Advanced, Artwork, Edit, Lists, More, statusPick } from "./game";
 
@@ -24,6 +25,8 @@ export const BUILTIN = [
   { id: "browser", name: "Browser", glyph: "\uE774", go: () => { asleep.value = true; call("browser", {}).catch(fail); } },
   { id: "files", name: "Files", glyph: "\uE8B7", go: () => { screen.value = { name: "files" }; } },
   { id: "stats", name: "Statistics", glyph: "\uE9D2", go: () => { screen.value = { name: "stats" }; } },
+  { id: "captures", name: "Captures", glyph: "\uE722", go: () => { screen.value = { name: "captures" }; } },
+  { id: "trophies", name: "Achievements", glyph: "\uE734", go: () => { screen.value = { name: "trophies" }; } },
   { id: "store", name: "Store", glyph: "\uE719", go: () => { screen.value = { name: "store" }; } },
 ];
 export const Builtins = () => <>{BUILTIN.map((b) => <button key={b.id} class="card tile" data-f onFocus={() => { hero.value = null; }} onClick={b.go}><span class="art"><span class="initial glyphface">{b.glyph}</span></span><span class="name">{b.name}</span></button>)}</>;
@@ -113,11 +116,17 @@ function EmuChip({ emus, chosen, set }: { emus: Copy[]; chosen?: string; set: (k
   return <><button class="chip" data-f onClick={() => setOpen(true)}>Plays with {now.name}</button>{open && <Copies title="Play these games with" list={emus} chosen={now.key} onClose={() => setOpen(false)} set={(k) => { set(k!); setOpen(false); }} />}</>;
 }
 
+/** Streaming sites open in Universal's own browser, where the controller works. The player picks which ones to see. */
+function Sites() {
+  const [pick, setPick] = useState(false), have = settings.value.sites, flip = (id: string) => setSettings({ sites: have.includes(id) ? have.filter((x) => x !== id) : [...have, id] });
+  return <section class="shelf"><h2>Watch and listen</h2><div class="tiles small">{SITES.filter(([id]) => have.includes(id)).map(([id, name, url, color]) => <button key={id} class="card tile site" data-f onFocus={() => { hero.value = null; }} onClick={() => { asleep.value = true; call("browser", { url }).catch(fail); }}><span class="art" style={{ "--tint": color }}><strong translate={false}>{name}</strong></span><span class="name" translate={false}>{name}</span></button>)}<button class="card tile" data-f onClick={() => setPick(true)}><span class="art"><span class="initial glyphface">{"\uE710"}</span></span><span class="name">Add or remove</span></button></div>
+    {pick && <Sheet label="Watch and listen" side onClose={() => setPick(false)} hints={[["a", "On or off"], ["b", "Done"]]}><h1>Watch and listen</h1><p class="lead">These open in Universal's browser. You sign in there once.</p>{SITES.map(([id, name]) => <Item key={id} title={<span translate={false}>{name}</span>} value={have.includes(id) ? "✓" : undefined} onClick={() => flip(id)} />)}</Sheet>}</section>;
+}
 export function Apps() {
   const [tools, setTools] = useState(false); const of = (k: Kind) => shown.value.filter((e) => e.kind === k).sort(byName);
-  const Shelf = ({ t, l, first }: { t: string; l: Entry[]; first?: boolean }) => l.length || first ? <section class="shelf"><h2>{t}</h2><div class="tiles small">{first && <Builtins />}{l.map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</div></section> : null;
+  const Shelf = ({ t, l }: { t: string; l: Entry[] }) => l.length ? <section class="shelf"><h2>{t}</h2><div class="tiles small">{l.map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</div></section> : null;
   const extra = of("tool");
-  return <><Title text="Apps" /><Shelf t="Launchers and stores" l={of("launcher")} first /><Shelf t="Apps" l={of("app")} /><Shelf t="Emulators" l={of("emulator")} />{extra.length > 0 && (tools ? <Shelf t="Everything else" l={extra} /> : <button class="big ghost" data-f onClick={() => setTools(true)}>Show {extra.length} other programs found on this PC</button>)}</>;
+  return <><Title text="Apps" /><section class="shelf"><h2>Built in</h2><div class="tiles small"><Builtins /></div></section><Sites /><Shelf t="Launchers and stores" l={of("launcher")} /><Shelf t="Apps" l={of("app")} /><Shelf t="Emulators" l={of("emulator")} />{extra.length > 0 && (tools ? <Shelf t="Everything else" l={extra} /> : <button class="big ghost" data-f onClick={() => setTools(true)}>Show {extra.length} other programs found on this PC</button>)}</>;
 }
 
 const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });

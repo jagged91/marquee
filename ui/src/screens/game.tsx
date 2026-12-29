@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { Achievements, type Goals } from "./captures";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
 import { ago, Bulbs, Cover, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
@@ -16,7 +17,8 @@ export const statusPick = (e: Entry) => <Pick title="Status" value={e.status ?? 
 
 /** Everything about one game, readable from the sofa. */
 export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
-  const id = page.value!, e = byId.value.get(id); const [p, setP] = useState<Page | null>(null), [shots, setShots] = useState<string[] | null>(null), [big, setBig] = useState<number | null>(null), [status, setStatus] = useState(false);
+  const id = page.value!, e = byId.value.get(id); const [p, setP] = useState<Page | null>(null), [shots, setShots] = useState<string[] | null>(null), [big, setBig] = useState<number | null>(null), [status, setStatus] = useState(false), [goals, setGoals] = useState<Goals | null>(null), [all, setAll] = useState(false);
+  useEffect(() => { let on = true; call<Goals | null>("entry.trophies", { id }).then((x) => on && setGoals(x)).catch(() => {}); return () => { on = false; }; }, [id]);
   const close = () => { page.value = null; };
   useEffect(() => { let on = true; loadPage(id).then((x) => on && setP(x)).catch(fail); return () => { on = false; }; }, [id, e?.modified]);
   useEffect(() => { let on = true; call<string[]>("entry.shots", { id }).then((x) => on && setShots(x)).catch(() => on && setShots([])); return () => { on = false; }; }, [id]);
@@ -28,6 +30,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   if (!e) return null;
   const f = e.facts, facts: [string, string | undefined][] = [["Released", date(f.released)], ["Developer", f.developers?.join(", ")], ["Publisher", f.publishers?.join(", ")], ["Genre", f.genres?.join(", ")], ["Series", f.series?.join(", ")], ["Features", f.features?.join(", ")], ["Tags", f.tags?.join(", ")], ["Region", f.regions?.join(", ")], ["Rated", f.age], ["Size on disk", e.installed && e.size ? size(e.size) : ""], ["Time played", playedFor(e.played).replace(" played", "")], ["Started", e.count ? `${e.count} ${e.count === 1 ? "time" : "times"}` : ""], ["Lists", e.lists?.join(", ")], ["Your score", typeof e.score === "number" ? String(e.score) : ""]];
   const bg = e.hero ?? shots?.[0];
+
   return createPortal(<div class="gamepage" data-layer role="dialog" translate={false} aria-label={e.name}>
     {bg && settings.value.backgrounds && <div class={`behind ${e.kind === "rom" ? "soft" : ""}`} style={{ backgroundImage: `url(${art(bg)})` }} />}
     <div class="scroll" data-scroll="y">
@@ -38,6 +41,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
       {!p ? <Bulbs /> : <>
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}
         {shots && shots.length > 0 && <section class="row" data-block><h2>Pictures</h2><div class="track" data-row data-scroll="x">{shots.map((s, i) => <button key={s} class="card window" data-f onClick={() => setBig(i)}><span class="art"><img src={art(s)} alt="" /></span></button>)}<span class="end" /></div></section>}
+        {goals && <section class="row" data-block><h2>Achievements<small>{goals.got} / {goals.total}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic" />}<span><b>{g.name}</b><small>{g.about}</small></span></button>)}<span class="end" /></div></section>}
         <OtherLife e={e} />
         <section class="factlist" data-block data-f tabIndex={-1}>{facts.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</section>
         {(p.links?.length || p.manual) && <section data-block><div class="chips" data-row>{p.manual && <button class="chip" data-f onClick={() => call("entry.manual", { id }).catch(fail)}>Read the manual</button>}{p.links?.filter((l) => l.url !== p.manual).map((l) => <button key={l.url} class="chip" data-f onClick={() => { close(); call("browser", { url: l.url }).catch(fail); }}>{l.name}</button>)}</div></section>}
@@ -45,7 +49,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
     </div>
     <Hints items={big !== null ? [["b", "Close"]] : [["a", "Select"], ["x", "Options"], ["b", "Back"]]} />
     {big !== null && <div class="bigshot"><img src={art(shots![big])} alt="" /></div>}
-    {status && <Sheet label="Status" onClose={() => setStatus(false)}><h1>Status</h1>{["", ...settings.value.statuses].map((s) => <Item key={s} auto={(e.status ?? "") === s} title={s || "Not sorted"} value={(e.status ?? "") === s ? "✓" : undefined} onClick={() => { setEntry(e.id, { status: s }); setStatus(false); }} />)}</Sheet>}
+    {all && goals && <Achievements g={goals} onClose={() => setAll(false)} />}{status && <Sheet label="Status" onClose={() => setStatus(false)}><h1>Status</h1>{["", ...settings.value.statuses].map((s) => <Item key={s} auto={(e.status ?? "") === s} title={s || "Not sorted"} value={(e.status ?? "") === s ? "✓" : undefined} onClick={() => { setEntry(e.id, { status: s }); setStatus(false); }} />)}</Sheet>}
   </div>, document.getElementById("layers")!);
 }
 

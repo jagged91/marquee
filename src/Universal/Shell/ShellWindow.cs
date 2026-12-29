@@ -48,6 +48,7 @@ internal sealed class ShellWindow : Window
         c.SetVirtualHostNameToFolderMapping("app.universal", Path.Combine(Paths.App, "ui"), CoreWebView2HostResourceAccessKind.DenyCors);
         Directory.CreateDirectory(Library.AddOns.Root); c.SetVirtualHostNameToFolderMapping("addons.universal", Library.AddOns.Root, CoreWebView2HostResourceAccessKind.DenyCors);
         Directory.CreateDirectory(LaunchVideos.Mine); foreach (var (h, d) in LaunchVideos.Hosts()) if (Directory.Exists(d)) c.SetVirtualHostNameToFolderMapping(h, d, CoreWebView2HostResourceAccessKind.DenyCors);
+        Directory.CreateDirectory(Captures.Folder); c.SetVirtualHostNameToFolderMapping("captures.universal", Captures.Folder, CoreWebView2HostResourceAccessKind.DenyCors);
         c.SetVirtualHostNameToFolderMapping("art.universal", Paths.Art, CoreWebView2HostResourceAccessKind.Allow);
         // The bridge can launch programs, so nothing but our own page may ever load here or talk to it.
         c.NavigationStarting += (_, a) => { if (!a.Uri.StartsWith(Origin + "/", StringComparison.OrdinalIgnoreCase)) a.Cancel = true; };
