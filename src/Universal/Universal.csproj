@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\universal.ico</ApplicationIcon>
     <AssemblyName>Universal</AssemblyName>
-    <Version>0.5.4</Version>
+    <Version>0.6.0</Version>
     <Product>Universal</Product>
     <Description>Universal - every game on this PC, from the couch</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

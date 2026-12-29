@@ -40,6 +40,8 @@ Libraries and fonts:
 | [SQLite](https://sqlite.org) through [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Public domain, Apache 2.0 |
 | [Big Shoulders](https://github.com/xotypeco/big_shoulders), [Instrument Sans](https://github.com/Instrument/instrument-sans) | SIL OFL 1.1 |
 
-Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam. None is included here. Game details are fetched from Steam, GOG, Wikipedia (CC BY-SA) and [Wikidata](https://www.wikidata.org) (CC0).
+Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam, from the pictures linked in [RecompLauncher's catalog](https://recomplauncher.com), and from [SteamGridDB](https://www.steamgriddb.com) if you add your own key. None is included here. Game details are fetched from Steam, GOG, Wikipedia (CC BY-SA) and [Wikidata](https://www.wikidata.org) (CC0).
 
-Steam Big Picture, Playnite, GameConsoleMode, CouchMode, RecompLauncher and AmericasLauncher were looked at for ideas. No code from them is included.
+Steam Big Picture, Playnite, GameConsoleMode, CouchMode, RecompLauncher and AmericasLauncher were looked at for ideas. No code from them is included. The recomp list and its setup files are published by RecompLauncher for any launcher to use.
+
+The platform icons, start animations and launch video were made for Universal.

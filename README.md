@@ -1,10 +1,12 @@
 # Universal
 
-Console mode for Windows PCs. Universal finds every game, ROM, emulator and launcher on the machine, puts them in one full-screen library, and lets you run the whole PC from a controller.
+The one place to play. Universal is a console mode for Windows PCs: it finds every game, ROM, emulator and launcher on the machine, puts them in one full-screen library, and lets you run the whole PC from a controller.
+
+![Universal](docs/welcome.jpg)
 
 ![The store](docs/store.jpg)
 
-> **Early release (0.5).** It has been used on one PC, with simulated controllers. See [what hasn't been tested](#not-tested-yet).
+> **Early release (0.6).** Universal was called Marquee until 0.5.4. Updating keeps your library, settings and shortcuts. It has been used on one PC, with simulated controllers. See [what hasn't been tested](#not-tested-yet).
 
 ## What it does
 
@@ -17,9 +19,12 @@ Console mode for Windows PCs. Universal finds every game, ROM, emulator and laun
 - **A pointer when you need one.** Windows that weren't built for a controller get a pointer, scrolling and an on-screen keyboard. Turn it on or off for a program in the quick menu and Universal remembers.
 - **Steam Input for every game.** Steam games already have it. One hidden Steam shortcut extends it to emulators and everything else (optional, in Settings).
 - **Emulators that set themselves up.** Install RetroArch or PCSX2 from the store and Universal handles cores, BIOS placement, folders and controls. Save, load, fast forward or restart from the quick menu, and pick up where you left off next time. [How emulators work here](docs/EMULATORS.md).
-- **A store for open source.** Install recompiled console games, emulators and open source games straight from their GitHub releases, or search GitHub for more.
+- **Recomps and decomps, set up from the couch.** Browse about 3,000 console games rebuilt for PC, see which ones match games you own, and let Universal build them from your own copy. Settings, saves and updates work from the controller too. A ribbon shows which console each one came from, so it never looks like a second copy of the ROM. [More](#recomps-and-decomps).
+- **Every game starts in style.** Cartridges drop in, discs spin up, tapes load and handhelds switch on, with the game's own cover on them. Before that, a launch video: Universal's own, yours, or the ones from your Steam library, picked at random if you like.
+- **Music and Discord.** Pause or skip Spotify and anything else that shows up in Windows' media controls from the quick menu. Universal can also show friends on Discord what you're playing.
+- **A store for open source.** Install emulators and open source games straight from their GitHub releases, or search GitHub for more.
 - **A library you can shape.** Descriptions, scores, statuses, lists, notes, saved filters, statistics, and a random pick when you can't decide. Games you own but haven't installed show up too. Coming from Playnite? [Bring your library along](docs/PLAYNITE.md#moving-over).
-- **Yours to change.** Themes, text and cover size, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md), including many made for Playnite. In nine languages.
+- **Yours to change.** Ten themes, backgrounds that take on the color of the game, text and cover size, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md), including many made for Playnite. In nine languages.
 - **A browser and a file manager**, both built for the couch.
 
 Universal doesn't include or download games you need to own. Ports that need original game files say so.
@@ -47,6 +52,14 @@ The program isn't code-signed, so Windows may warn you the first time. Your libr
 
 Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to turn the pointer on or off, Y for the keyboard, or B to close what's open. If Windows can't see your controller's home button, hold View and Menu together.
 
+## Recomps and decomps
+
+The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog, and Universal follows the setup steps written there. If you use RecompLauncher already, one button brings in what it installed. Its files stay where they are.
+
+- Most projects need your own copy of the original game. Universal looks for it among your ROMs and never supplies one.
+- These are programs by many different people. Universal shows who made each one before installing, and you decide.
+- Projects that need keys from a console, and PC versions of Switch games, aren't offered.
+
 ## Good to know
 
 - **Games can still see your controller** while Universal is on screen. Most ignore it in the background; a few don't.
@@ -54,7 +67,7 @@ Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to
 - **Other programs and the home button.** Steam and the Xbox Game Bar can react to it too. Universal checks their settings when it starts and tells you what to turn off. It doesn't change Steam's settings itself. Holding the button for long can open Windows' own app switcher, so just press it.
 - **Steam Controllers** are read directly, so they work here while Steam is open. If buttons register twice, turn that off in Settings, or disable Steam's desktop layout for the controller.
 - **Store installs run with your permissions.** Items in the built-in list were chosen by hand; anything else shows a warning first. Downloads are checked against the checksum GitHub publishes, when there is one.
-- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam, GOG, Wikipedia and Wikidata, which see the names of your games. Settings can turn this off. Universal asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub. RetroArch and its cores come from libretro's server. Playnite extensions you turn on go wherever their makers decided. There's no telemetry.
+- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam, GOG, Wikipedia and Wikidata, which see the names of your games. Settings can turn this off. Universal asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub. RetroArch and its cores come from libretro's server. Playnite extensions you turn on go wherever their makers decided. The recomp list and its pictures come from RecompLauncher's site. SteamGridDB is asked only if you add your own key. Discord status is off until you turn it on; hidden games are never shown, and it goes through the Discord app on your PC. There's no telemetry.
 - **Nintendo Switch.** Universal can start a Switch emulator you already have. If you have more than one, it asks which to use. It doesn't install, link to, configure or recommend one, and doesn't touch keys or firmware. [Why](docs/EMULATORS.md#nintendo-switch).
 
 ### Not tested yet
@@ -66,6 +79,9 @@ Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to
 - Most Playnite extensions. [Eleven have been tried](docs/ADDONS.md#playnite-extensions). Signing in through one hasn't been tried.
 - Multiple monitors, HDR switching, Windows 10.
 - Signing in for the full Steam list, and games from Amazon, itch.io, Humble and Rockstar. These were written against sample files, not real accounts.
+- Discord status with the real Discord app. It has been checked against a stand-in, and needs a [Discord application ID](https://discord.com/developers/applications) for now.
+- Setting up most recomps. The steps have been tested from start to finish with a small made-up project; the catalog has thousands.
+- Media controls with Spotify itself. They were tested with a small player that uses the same Windows feature.
 - Translations. No native speaker has checked them.
 
 ## Build
