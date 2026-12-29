@@ -103,6 +103,7 @@ internal sealed partial class Host
     void Heard(string ev, JsonElement p)
     {
         string? V(string k) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (ev == "window" && V("hwnd") is { } own && p.TryGetProperty("pad", out var pad) && pad.ValueKind == JsonValueKind.True) wm.Panes[nint.Parse(own)] = true;
         switch (ev)
         {
             case "changed" when V("id") is { } id && lib.Get(id) != null: { var set = Changes(p.GetProperty("set"), settings); lib.Update(id, e => SetFields(e, set, settings)); break; }
@@ -112,6 +113,7 @@ internal sealed partial class Host
             case "show" when V("id") is { } id: GoHome(); shell.Emit("show", new { id }); break;
             case "scan": _ = Scan(false); break;
             case "ready": shell.Emit("addons"); break;
+            case "keys": if (!keyboard.IsOpen) Ui(ToggleKeyboard); break;
             case "window" when V("hwnd") is { } h && wm.Active && !wm.Sessions.Any(s => s.IsGame): _ = Task.Run(async () => { await Task.Delay(400); Back(nint.Parse(h)); }); break;
         }
     }

@@ -34,7 +34,7 @@ namespace Marquee.Playnite
             app.DispatcherUnhandledException += (s, e) => { Say("error", "" + e.Exception); e.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Say("error", "stopped: " + e.ExceptionObject);
             TaskScheduler.UnobservedTaskException += (s, e) => { Say("error", "" + e.Exception.GetBaseException()); e.SetObserved(); };
-            EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, e) => { if (s is Window w && w.ShowInTaskbar && w.Left > -30000) Say("window", new { hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle.ToString() }); }));
+            Couch.Watch();
             AppDomain.CurrentDomain.AssemblyResolve += (s, e) => Find(e.Name); Host = new Host();
             new Thread(() =>
             {
@@ -48,7 +48,8 @@ namespace Marquee.Playnite
         static System.Reflection.Assembly Find(string full)
         {
             var want = new System.Reflection.AssemblyName(full); if (want.Name.EndsWith(".resources")) return null; bool Fits(System.Reflection.AssemblyName n) => n.Name == want.Name && (want.Version == null || n.Version.Major == want.Version.Major);
-            var had = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == want.Name).ToList(); if (had.FirstOrDefault(a => Fits(a.GetName())) is System.Reflection.Assembly same) return same;
+            var had = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == want.Name).ToList(); if (want.Name == "Newtonsoft.Json" && had.Count > 0) return had[0]; // a second copy wouldn't recognise the first one's attributes, and settings would be saved whole
+            if (had.FirstOrDefault(a => Fits(a.GetName())) is System.Reflection.Assembly same) return same;
             var files = Homes.Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Playnite") }).Select(d => Path.Combine(d, want.Name + ".dll")).Where(File.Exists).ToList();
             foreach (var strict in new[] { true, false })
             {

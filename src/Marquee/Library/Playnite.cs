@@ -116,6 +116,13 @@ internal sealed class PlayniteHost(Settings settings) : IDisposable
         var t = await Ready() ?? throw new IOException("That add-on is switched off."); var p = new Dictionary<string, object?> { ["ext"] = id[Prefix.Length..], ["game"] = game }; if (more != null) foreach (var x in more.GetType().GetProperties()) p[x.Name] = x.GetValue(more);
         return await Send(t, m, p, seconds);
     }
+    /// <summary>A controller button for whichever extension window is in front.</summary>
+    public void Pad(string button, string? text = null)
+    {
+        if (talk is null) return; // one after another, so quick presses and letters arrive in order
+        lock (about) presses = presses.ContinueWith(async _ => { try { await Ask(Prefix, "pad", null, new { button, text }, 5); } catch (Exception e) { Log.Warn("playnite: " + e.Message); } }, TaskScheduler.Default).Unwrap();
+    }
+    Task presses = Task.CompletedTask;
     /// <summary>Tells every running extension about something. Doesn't start any.</summary>
     public async Task<JsonElement> Tell(string what, object? game, object? more = null, int seconds = 60) { if (talk is null || On.Count == 0) return default; return await Ask(Prefix, "event", game, Join(new { what }, more), seconds); }
     static object Join(object a, object? b) => b is null ? a : new { what = a.GetType().GetProperty("what")!.GetValue(a), rom = V(b, "rom"), pid = V(b, "pid"), seconds = V(b, "seconds"), games = V(b, "games") };

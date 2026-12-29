@@ -3,11 +3,11 @@ using Marquee.Native;
 
 namespace Marquee.Input;
 
-internal enum Mode { Ui, Mouse, Game }
+internal enum Mode { Ui, Mouse, Game, Pane }
 
 /// <summary>
 /// Decides where controller input goes: to the Marquee UI, to the on-screen keyboard, to a synthetic mouse
-/// (for windows that were never built for a pad), or nowhere (a game is reading the pad itself).
+/// (for windows that were never built for a pad), to the window of a Playnite extension, or nowhere (a game is reading the pad itself).
 /// </summary>
 internal sealed class Router
 {
@@ -19,6 +19,7 @@ internal sealed class Router
 
     public event Action<string, bool>? UiButton;       // button, isRepeat
     public event Action<string, bool>? KeyboardButton;
+    public event Action<string, bool>? PaneButton;     // a Playnite extension's window; also scrollup and scrolldown
     public event Action? Home;
     public event Action<Btn>? Chord;
     public event Action<bool>? MouseActive;
@@ -29,7 +30,7 @@ internal sealed class Router
     Btn prev, swallow, held;
     Mode lastMode = Mode.Ui; bool lastKb, mouseShown;
     bool chordUsed, comboFired;
-    double comboHeld, repeatIn, fx, fy, scrollY, scrollX;
+    double comboHeld, repeatIn, scrollIn, fx, fy, scrollY, scrollX;
     string? repeatDir;
 
     public void Tick(PadState s, double dt)
@@ -55,6 +56,11 @@ internal sealed class Router
         if (kb) Navigate(live, down, dt, KeyboardButton);
         else if (mode == Mode.Ui) Navigate(live, down, dt, UiButton);
         else if (mode == Mode.Mouse) DriveMouse(s, live, down, up, dt);
+        else if (mode == Mode.Pane)
+        {
+            Navigate(live, down, dt, PaneButton);
+            if (Math.Abs(s.RY) < 0.3) scrollIn = 0; else if ((scrollIn -= dt) <= 0) { scrollIn = 0.05; PaneButton?.Invoke(s.RY > 0 ? "scrollup" : "scrolldown", true); }
+        }
     }
 
     bool HandleGuide(Btn live, Btn down, Btn up, double dt)

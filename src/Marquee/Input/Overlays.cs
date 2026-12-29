@@ -149,6 +149,10 @@ internal sealed class KeyboardOverlay : OverlayWindow
             }
     }
 
+    /// <summary>Takes a text or a key instead of Windows, for windows Marquee can type into directly.</summary>
+    public Func<string?, ushort, bool>? Into;
+    void Tap(ushort vk) { if (Into?.Invoke(null, vk) != true) Win32.Tap(vk); }
+    void Type(string text) { if (Into?.Invoke(text, 0) != true) Win32.TypeText(text); }
     static double Centre(int r, int c) => Rows[r].Take(c).Sum(k => k.Span) + Rows[r][c].Span / 2;
     public void Button(string b)
     {
@@ -162,13 +166,13 @@ internal sealed class KeyboardOverlay : OverlayWindow
                 col = Enumerable.Range(0, Rows[row].Length).MinBy(c => Math.Abs(Centre(row, c) - x)); break;
             case "a": Press(); return;
             case "b": Dismiss(); return;
-            case "x": Win32.Tap(0x08); return;
-            case "y": Win32.TypeText(" "); return;
+            case "x": Tap(0x08); return;
+            case "y": Type(" "); return;
             case "lt": shift = !shift; break;
             case "rt": sym = !sym; break;
-            case "lb": Win32.Tap(0x25); return;
-            case "rb": Win32.Tap(0x27); return;
-            case "menu": Win32.Tap(0x0D); Dismiss(); return;
+            case "lb": Tap(0x25); return;
+            case "rb": Tap(0x27); return;
+            case "menu": Tap(0x0D); Dismiss(); return;
         }
         Paint();
     }
@@ -178,15 +182,15 @@ internal sealed class KeyboardOverlay : OverlayWindow
         var k = Rows[row][col];
         switch (k.Action)
         {
-            case "back": Win32.Tap(0x08); break;
+            case "back": Tap(0x08); break;
             case "shift": shift = !shift; break;
             case "sym": sym = !sym; break;
-            case "left": Win32.Tap(0x25); break;
-            case "right": Win32.Tap(0x27); break;
-            case "esc": Win32.Tap(0x1B); break;
-            case "enter": Win32.Tap(0x0D); Dismiss(); return;
-            case " ": Win32.TypeText(" "); break;
-            default: Win32.TypeText(sym ? k.Symbol : shift ? k.Upper : k.Lower); shift = false; break;
+            case "left": Tap(0x25); break;
+            case "right": Tap(0x27); break;
+            case "esc": Tap(0x1B); break;
+            case "enter": Tap(0x0D); Dismiss(); return;
+            case " ": Type(" "); break;
+            default: Type(sym ? k.Symbol : shift ? k.Upper : k.Lower); shift = false; break;
         }
         Paint();
     }

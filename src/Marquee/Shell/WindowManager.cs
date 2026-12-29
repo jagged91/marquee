@@ -389,10 +389,13 @@ internal sealed class WindowManager : IDisposable
     /// <summary>Programs that read the controller themselves, so a pointer would only be in the way.</summary>
     static readonly HashSet<string> PadApps = new(StringComparer.OrdinalIgnoreCase) { "kodi.exe", "Plex HTPC.exe", "Playnite.FullscreenApp.exe", "BigBox.exe", "EmulationStation.exe", "ES-DE.exe", "retrobat.exe", "pegasus-fe.exe", "Moonlight.exe", "chiaki.exe", "chiaki-ng.exe", "GeForceNOW.exe", "retroarch.exe" };
     public static bool IsBigPicture(Win w) => Path.GetFileName(w.Exe).StartsWith("steam", StringComparison.OrdinalIgnoreCase) && w.Title.Contains("Big Picture");
+    /// <summary>Windows of Playnite extensions, which are walked through with the controller instead of a pointer.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<nint, bool> Panes = new();
     public Mode ModeFor(nint h) => Decide(h);
     Mode Decide(nint fg)
     {
         var w = Find(fg);
+        if (Panes.ContainsKey(fg) && w?.Override != Mode.Mouse && !(settings.Pointer.TryGetValue("marquee.playnite.exe", out var point) && point)) return Mode.Pane;
         if (w?.Override is { } o) return o;
         if (w is null && (SkipClass.Contains(Win32.ClassName(fg)) || SkipExe.Contains(Path.GetFileName(ExeOf(fg))))) return modeCache; // a notification or an overlay in passing
         var entry = w?.Session?.Entry ?? (w is null ? null : FindGameByExe(w.Exe));

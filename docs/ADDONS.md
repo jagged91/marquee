@@ -22,14 +22,16 @@ What was tried, without anyone's account:
 | --- | --- |
 | IGDB | Finds game details |
 | DuplicateHider | Settings, menus and hiding work |
-| Steam News and Players Viewer | The news page opens, and a game's Options show its news and player count. Pictures in the news are missing |
+| Steam News and Players Viewer | The news page opens, and a game's Options show its news and player count. Some pictures are missing, because Steam's news lists addresses that don't exist |
 | Steam Search | Searches the Steam store |
 | Local Library, Nexus Mods checker, LaunchBox, SteamGridDB | Start and show their menus and settings. LaunchBox needs its download first, SteamGridDB a key |
-| HowLongToBeat | Settings, search window and panel open, but the search found nothing |
+| HowLongToBeat | Settings, search window and panel open, but searches fail in Playnite too ([reported](https://github.com/Lacro59/playnite-howlongtobeat-plugin/issues/413)) |
 | Steam Reviews Viewer | Its panel opens, but Steam no longer answers at the address it asks (December 2026), so it finds no reviews |
 | Install Button | Starts, but it only adds a button to Playnite's own page, so there's nothing to see |
 
 What an extension draws on a game's page in Playnite opens from that game's Options here. Its searches and top bar buttons are in Settings, Add-ons.
+
+Extension windows fill the screen and work with the controller: the D-pad moves, A selects, B goes back, X opens a context menu, LB and RB switch tabs, the right stick scrolls, and choosing a text field opens the keyboard. Web pages, such as a sign-in, use the pointer. If a window has something the D-pad can't reach, turn the pointer on in the quick menu.
 
 These can't work: Playnite themes, and extensions that rework Playnite's own screens. Some extensions are also broken at their source; the IGN one no longer finds anything in Playnite either.
 

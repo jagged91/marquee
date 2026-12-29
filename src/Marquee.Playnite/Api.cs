@@ -87,14 +87,15 @@ namespace Marquee.Playnite
                 if (again.Count == left.Count || round > 5) { Program.Say("error", "look: " + why); break; } left = again;
             }
             // Extensions build on Playnite's style for each kind of control. Empty ones cover the kinds that have none.
-            foreach (var t in typeof(Button).Assembly.GetTypes().Where(t => t.IsPublic && !t.IsAbstract && !t.IsGenericType && typeof(FrameworkElement).IsAssignableFrom(t) && t.Namespace.StartsWith("System.Windows.Controls") && t != typeof(TextBlock))) if (!r.Contains(t)) r[t] = new Style(t);
+            foreach (var t in typeof(Button).Assembly.GetTypes().Where(t => t.IsPublic && !t.IsAbstract && !t.IsGenericType && typeof(FrameworkElement).IsAssignableFrom(t) && t.Namespace.StartsWith("System.Windows.Controls") && t != typeof(TextBlock))) if (!r.Contains(t)) { var s = new Style(t); if (typeof(Control).IsAssignableFrom(t)) s.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("TextBrush"))); r[t] = s; }
         }
         public static Window Window(string title) { var w = new Window { Title = string.IsNullOrEmpty(title) ? "Add-on" : title, Width = 1200, Height = 760, WindowStartupLocation = WindowStartupLocation.CenterScreen, FontFamily = new FontFamily("Segoe UI"), FontSize = 14 }; w.SetResourceReference(Control.BackgroundProperty, "WindowBackgourndBrush"); w.SetResourceReference(Control.ForegroundProperty, "TextBrush"); return w; }
         public static Button Button(string t, Action go) { var b = new Button { Content = t, MinWidth = 130, Padding = new Thickness(18, 8, 18, 8), Margin = new Thickness(0, 0, 12, 0), FontSize = 16 }; b.Click += (s, e) => go(); return b; }
         /// <summary>Bigger than on a desk, because this is read from a sofa.</summary>
         public static void Fill(Window w, UIElement body, params Button[] buttons)
         {
-            var d = new DockPanel { Margin = new Thickness(28), LayoutTransform = new ScaleTransform(1.35, 1.35) }; var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) }; foreach (var b in buttons) row.Children.Add(b); DockPanel.SetDock(row, Dock.Bottom); d.Children.Add(row); d.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); w.Content = d;
+            var d = new DockPanel(); var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) }; foreach (var b in buttons) row.Children.Add(b);
+            DockPanel.SetDock(row, Dock.Bottom); d.Children.Add(row); d.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); w.Content = d;
         }
     }
 
@@ -174,7 +175,7 @@ namespace Marquee.Playnite
     class Serializer : IDataSerializer
     {
         internal static readonly YamlDotNet.Serialization.IDeserializer Yaml = new YamlDotNet.Serialization.DeserializerBuilder().IgnoreUnmatchedProperties().Build();
-        sealed class Shape : DefaultContractResolver { protected override JsonProperty CreateProperty(MemberInfo m, MemberSerialization s) { var p = base.CreateProperty(m, s); if (m.GetCustomAttribute<DontSerializeAttribute>() != null) p.Ignored = true; if (m.GetCustomAttribute<SerializationPropertyNameAttribute>() is SerializationPropertyNameAttribute n) p.PropertyName = n.PropertyName; return p; } }
+        sealed class Shape : DefaultContractResolver { protected override List<MemberInfo> GetSerializableMembers(Type t) => t.GetMembers(BindingFlags.Public | BindingFlags.Instance).Where(m => (m is PropertyInfo || m is FieldInfo) && m.GetCustomAttribute<DontSerializeAttribute>() == null && m.GetCustomAttribute<JsonIgnoreAttribute>() == null).ToList(); protected override JsonProperty CreateProperty(MemberInfo m, MemberSerialization s) { var p = base.CreateProperty(m, s); if (m.GetCustomAttribute<DontSerializeAttribute>() != null) p.Ignored = true; if (m.GetCustomAttribute<SerializationPropertyNameAttribute>() is SerializationPropertyNameAttribute n) p.PropertyName = n.PropertyName; return p; } }
         static readonly JsonSerializerSettings Set = new JsonSerializerSettings { ContractResolver = new Shape(), NullValueHandling = NullValueHandling.Ignore, MaxDepth = 128 };
         static bool Go<T>(Func<T> f, out T r, out Exception e) { try { r = f(); e = null; return true; } catch (Exception x) { r = default; e = x; return false; } }
         public string ToYaml(object o) => new YamlDotNet.Serialization.SerializerBuilder().Build().Serialize(o); public T FromYaml<T>(string s) where T : class => Yaml.Deserialize<T>(s); public bool TryFromYaml<T>(string s, out T r) where T : class => Go(() => FromYaml<T>(s), out r, out _); public bool TryFromYaml<T>(string s, out T r, out Exception e) where T : class => Go(() => FromYaml<T>(s), out r, out e); public T FromYamlFile<T>(string f) where T : class => FromYaml<T>(File.ReadAllText(f)); public bool TryFromYamlFile<T>(string f, out T r) where T : class => Go(() => FromYamlFile<T>(f), out r, out _); public bool TryFromYamlFile<T>(string f, out T r, out Exception e) where T : class => Go(() => FromYamlFile<T>(f), out r, out e);

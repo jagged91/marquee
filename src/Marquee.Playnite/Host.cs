@@ -40,6 +40,7 @@ namespace Marquee.Playnite
             Game G() => Db.Put((JObject)p["game"]);
             switch (m)
             {
+                case "pad": Program.Ui.BeginInvoke(new Action(() => Couch.Press((string)p["button"], (string)p["text"]))); return true;
                 case "read": return Reader.Read((string)p["dir"]);
                 case "start": return Start(p);
                 case "library": return X().Plugins.OfType<LibraryPlugin>().SelectMany(Games).ToList();
