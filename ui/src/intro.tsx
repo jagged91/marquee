@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { call } from "./bridge";
 import { Item, PickPath, Sheet, Toggle, usePad } from "./components";
 import { fail, settings, setSettings, toast } from "./state";
+import { focus } from "./nav";
 import { sound } from "./sfx";
 
 export interface Video { id: string; name: string; url: string; from: string; own: boolean }
@@ -21,6 +22,8 @@ export function Intro({ src, onDone }: { src: string; onDone: () => void }) {
 
 export function LaunchVideo({ onClose }: { onClose: () => void }) {
   const s = settings.value, [l, setL] = useState<Video[]>([]), [add, setAdd] = useState(false), [mix, setMix] = useState(false); const load = () => call<Video[]>("intro.list").then(setL).catch(fail); useEffect(() => { load(); }, []);
+  // The list arrives after the sheet opens, so the chosen one takes the focus then.
+  const first = useRef(true); useEffect(() => { if (!l.length || !first.current) return; first.current = false; const el = document.querySelector<HTMLElement>(".videos .on"); if (el) focus(el, true); }, [l]);
   const use = (id: string) => { setSettings({ launchVideo: id }); }, groups = [...new Set(l.map((x) => x.from))];
   if (add) return <PickPath title="Choose a video" ext={/\.(webm|mp4)$/i} onClose={() => setAdd(false)} onPick={(path) => call<string>("intro.add", { path }).then((id) => { use(id); load(); }).catch(fail)} />;
   if (mix) return <Sheet key="mix" label="Which ones" side onClose={() => setMix(false)}><h1>Surprise me with</h1>{l.map((x) => <Toggle key={x.id} title={x.name} on={!s.launchVideoSkip.includes(x.id)} set={(on) => setSettings({ launchVideoSkip: on ? s.launchVideoSkip.filter((y) => y !== x.id) : [...s.launchVideoSkip, x.id] })} />)}</Sheet>;
