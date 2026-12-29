@@ -7,6 +7,7 @@ import { Clock, Empty, Glyph, Hints, usePad, type HintSpec } from "./components"
 import { focusFirst } from "./nav";
 import { Mark } from "./icons";
 import { Intro, intro } from "./intro";
+import { Air, keepSmooth, level } from "./fx";
 import { Starting } from "./start";
 import { useTint } from "./themes";
 import { music, sfx } from "./sfx";
@@ -32,10 +33,12 @@ function Bar({ go }: { go: (n: any) => void }) {
 
 /** Crossfades artwork behind everything. Waits a beat so flicking through a row doesn't strobe. */
 function Backdrop() {
-  const [layers, set] = useState<{ k: number; src?: string; out?: boolean }[]>([]); const k = useRef(0); const e = hero.value; const on = screen.value.name === "home"; const src = on && settings.value.backgrounds && e?.hero ? art(e.hero) : undefined; const soft = e?.kind === "rom";
-  useEffect(() => { let gone = 0; const t = setTimeout(() => { if (!src) { set((l) => l.slice(-1).map((x) => ({ ...x, out: true }))); gone = window.setTimeout(() => set([]), 520); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src }].filter((x) => !x.out)); i.src = src; }, 220); return () => { clearTimeout(t); clearTimeout(gone); }; }, [src]);
+  const [layers, set] = useState<{ k: number; src?: string; out?: boolean; small?: boolean }[]>([]); const k = useRef(0); const e = hero.value; const on = screen.value.name === "home"; const src = on && settings.value.backgrounds && e?.hero ? art(e.hero) : undefined; const soft = e?.kind === "rom", [sharp, setSharp] = useState<string | null>(null);
+  // Someone who stops on a game gets its picture at full size.
+  useEffect(() => { setSharp(null); if (!src || !e || soft || level.value === "light" || innerWidth * devicePixelRatio < 1700) return; const t = setTimeout(() => { call<string | null>("art.sharp", { id: e.id }).then((r) => { if (r && hero.value?.id === e.id) { const i = new Image(); i.src = art(r)!; i.decode().then(() => { if (hero.value?.id === e.id) setSharp(i.src); }).catch(() => {}); } }).catch(() => {}); }, 650); return () => clearTimeout(t); }, [src]);
+  useEffect(() => { let gone = 0; const t = setTimeout(() => { if (!src) { set((l) => l.slice(-1).map((x) => ({ ...x, out: true }))); gone = window.setTimeout(() => set([]), 520); return; } const i = new Image(); i.onload = () => set((l) => [...l.slice(-1), { k: ++k.current, src, small: i.naturalWidth < 1000 }].filter((x) => !x.out)); i.src = src; }, 220); return () => { clearTimeout(t); clearTimeout(gone); }; }, [src]);
   const tint = useTint(on ? e : null, screen.value.name === "system" ? (screen.value as { id: string }).id : undefined);
-  return <div class={`backdrop ${soft ? "soft" : ""} ${tint ? "tinted" : ""}`} style={tint ? { "--room": tint } : undefined} aria-hidden="true"><span class="room" />{layers.map((l) => <div key={l.k} class={l.out ? "out" : ""} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}</div>;
+  return <div class={`backdrop ${tint ? "tinted" : ""}`} style={tint ? { "--room": tint } : undefined} aria-hidden="true"><span class="room" />{layers.map((l) => <div key={l.k} class={`${l.out ? "out" : ""} ${l.small ? "small" : ""}`} style={l.src ? { backgroundImage: `url(${l.src})` } : undefined} />)}{sharp && <div class="sharp" key={sharp} style={{ backgroundImage: `url(${sharp})` }} />}{level.value === "full" && <Air strength={on ? (src ? 0.55 : 1) : 0.8} />}</div>;
 }
 
 const Wordmark = () => <h1 class="wordmark" aria-label="Universal"><Mark /><span translate={false}>niversal</span></h1>;
@@ -55,6 +58,7 @@ function App() {
   const shift = (d: number) => { const at = TABS.findIndex(([id]) => id === ((screen.value.name === "system" ? "systems" : ["stats", "files"].includes(screen.value.name) ? "apps" : screen.value.name))); go(TABS[(at + d + TABS.length) % TABS.length][0]); };
   useLayoutEffect(() => { main.current!.scrollTop = 0; hero.value = null; requestAnimationFrame(() => focusFirst()); }, [key]);
   useEffect(() => on("home", () => { setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
+  useEffect(keepSmooth, []); const [deep, setDeep] = useState(false);
   useEffect(() => { if (settings.value.welcomeDone) lookForClashes(); }, [settings.value.welcomeDone, windows.value.some((w) => /^steam/i.test(w.exe) && w.title.includes("Big Picture"))]);
   usePad((b) => {
     if (starting.value) { if (b === "b") { sfx.back(); starting.value = null; call("launch.leave"); } return true; }
@@ -68,7 +72,7 @@ function App() {
     return false;
   }, []);
   const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "recomps" || sc.name === "settings" ? [["a", "Select"], ["y", "Search"], ["b", "Home"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", "Open"], ["x", "Options"], ["y", "Search"], ["menu", "Menu"]];
-  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "recomps" ? <Recomps /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
+  return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name} data-deep={deep && sc.name === "home" ? "" : undefined}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main" onScroll={(ev) => { const d = ev.currentTarget.scrollTop > innerHeight * 0.12; if (d !== deep) setDeep(d); }}><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "recomps" ? <Recomps /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : <Settings />}</Safe></div></main><Hints items={hints} /></div>
     <StoreDetail /><RecompDetail /><RecompSetup />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search && <Search onClose={() => setSearch(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{starting.value && <Starting key={starting.value.id} e={starting.value} note={working.value} />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }

@@ -32,11 +32,16 @@ function reveal(el: HTMLElement, instant: boolean) {
   for (let p = el.parentElement; p; p = p.parentElement) {
     const axis = p.dataset.scroll; if (!axis) continue;
     const c = p.getBoundingClientRect(), r = el.getBoundingClientRect(), behavior = instant ? "instant" : "smooth";
-    if (axis === "x") {
+    if (axis === "x" && p.dataset.pin !== undefined) {
+      // The front row slides under the focus, which stays put on the left. Cards behind it are back to their small size by then.
+      const kids = [...p.querySelectorAll<HTMLElement>("[data-f]")], i = kids.indexOf(el), gap = parseFloat(getComputedStyle(p).columnGap) || 0;
+      p.scrollTo({ left: Math.max(0, i - 1) * ((parseFloat(getComputedStyle(p).getPropertyValue("--w")) * parseFloat(getComputedStyle(document.documentElement).fontSize)) + gap), behavior });
+    } else if (axis === "x") {
       const pad = c.width * 0.18; let d = 0;
       if (r.left < c.left + pad) d = r.left - c.left - pad; else if (r.right > c.right - pad) d = r.right - c.right + pad;
       if (d) p.scrollTo({ left: p.scrollLeft + d, behavior });
     } else {
+      if (el.closest("[data-top]")) { p.scrollTo({ top: 0, behavior }); continue; }
       const block = el.closest<HTMLElement>("[data-block]") ?? el, b = block.getBoundingClientRect(), pad = c.height * 0.2; let d = 0;
       if (b.height > c.height - pad) d = r.top - c.top - pad;
       else if (b.top < c.top + pad * 0.6) d = b.top - c.top - pad * 0.6; else if (b.bottom > c.bottom - pad * 0.7) d = b.bottom - c.bottom + pad * 0.7;

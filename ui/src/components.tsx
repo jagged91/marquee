@@ -62,7 +62,7 @@ export function Card({ e, onOptions, wide, auto, style, i, onPlay, marked }: { m
     </button>
   );
 }
-function AppFace({ e }: { e: Entry }) {
+export function AppFace({ e }: { e: Entry }) {
   useEffect(() => want(e), [e.id]);
   return e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : <span class="initial" style={{ "--tint": tint(e) }}>{e.name[0]}</span>;
 }

@@ -293,6 +293,7 @@ internal sealed partial class Host : IDisposable
             case "settings.set": SetSettings(p); if (p.TryGetProperty("discordStatus", out _) || p.TryGetProperty("discordApp", out _)) ShowPlaying(); return settings;
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
+            case "art.sharp": return await art.Sharp(E());
             case "remote": return await remote.Status();
             case "remote.set": { var before = (settings.RemotePlay, settings.RemoteName, settings.RemoteGames, settings.RemoteAlone); SetSettings(p); if (F("retry") || before != (settings.RemotePlay, settings.RemoteName, settings.RemoteGames, settings.RemoteAlone)) await Task.Run(remote.Restart); return await remote.Status(); }
             case "remote.pair": await remote.Pair(S("pin"), O("name")); return await remote.Status();

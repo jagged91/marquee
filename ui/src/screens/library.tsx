@@ -2,12 +2,12 @@ import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
-import { ago, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, GameName, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
+import { ago, AppFace, Ask, Bulbs, Card, Cover, Empty, Field, From, Glyph, Grid, GameName, Item, Pick, playedFor, Row, Sheet, Toggle, usePad } from "../components";
 import { art, asleep, byId, byName, chooseEmulator, fail, hero, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, windows, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { sfx } from "../sfx";
 import { arrange, busy, matches, run, type Filter } from "../filter";
 import { FilterSheet, label, listed, PickOne, setView, sortedBy, SortSheet, useSelect, viewOf } from "./browse";
-import { PlatformIcon } from "../icons";
+import { PlatformIcon, Rebuilt } from "../icons";
 import { Gone } from "./recomps";
 import { Advanced, Artwork, Edit, Lists, More, statusPick } from "./game";
 
@@ -45,9 +45,8 @@ export function Home() {
   if (!all.length) return <NothingYet />;
   const lead = recent;
   return <>
-    <HeroTitle />
-    {lead.length > 0 && <Row title="Jump back in">{lead.map((e, i) => <Card key={e.id} e={e} auto={i === 0} onOptions={openOptions} />)}</Row>}
-    {games.length > lead.length && lead.length < 8 && <Row title={lead.length ? "Maybe tonight" : "Pick something"}>{suggest.filter((e) => !lead.includes(e)).map((e, i) => <Card key={e.id} e={e} auto={!lead.length && i === 0} onOptions={openOptions} />)}</Row>}
+    <Front list={lead.length ? lead : suggest} />
+    {lead.length > 0 && games.length > lead.length && lead.length < 8 && <Row title="Maybe tonight">{suggest.filter((e) => !lead.includes(e)).map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</Row>}
     {open.length > 0 && <Row title="Open now">{open.map((w) => <WinCard key={w.hwnd} w={w} />)}</Row>}
     {favs.length > 0 && <Row title="Favorites">{favs.map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</Row>}
     {rows.map((p) => { const l = run(all, p, settings.value.statuses).slice(0, 24); return l.length > 0 && <Row key={p.name} title={p.name}>{l.map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</Row>; })}
@@ -56,10 +55,17 @@ export function Home() {
     {recent.length > 0 && <Row title="Recently added">{fresh.map((e) => <Card key={e.id} e={e} onOptions={openOptions} />)}</Row>}
   </>;
 }
+/** The first thing on screen: what you played last along the top, and the one you're on filling the rest. */
+function Front({ list }: { list: Entry[] }) {
+  const e = hero.value, box = e && (e.kind === "rom" || !e.hero) && playable(e) && e.cover;
+  return <section class="front" data-block data-top><div class="strip" data-row data-scroll="x" data-pin>{list.map((g, i) => <button key={g.id} class={`face ${g.installed ? "" : "away"}`} data-f data-id={g.id} data-auto={i === 0 ? "" : undefined} aria-label={g.name} onFocus={() => { hero.value = g; }} onClick={() => (playable(g) ? press : launch)(g)} onContextMenu={(ev) => { ev.preventDefault(); openOptions(g); }}><span class="art">{playable(g) ? <Cover e={g} /> : <AppFace e={g} />}{g.kind === "port" && <Rebuilt system={g.origin} />}</span></button>)}<span class="end" /></div>
+    {box && <div class="boxart" key={e.id} aria-hidden="true"><img src={art(e.cover)} alt="" onLoad={(ev) => { const i = ev.currentTarget, r = i.naturalWidth / i.naturalHeight; i.parentElement!.style.width = r > 1.15 ? "31rem" : r > 0.85 ? "25rem" : "21rem"; }} /><img class="mirror" src={art(e.cover)} alt="" /></div>}<HeroTitle /></section>;
+}
 function HeroTitle() {
   const e = hero.value;
   if (!e) return <header class="billing"><p>&nbsp;</p><h1 class="quiet">{new Date().getHours() < 5 ? "Still up?" : new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening"}</h1><p class="meta">&nbsp;</p></header>;
-  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><GameName e={e} /><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p></header>;
+  const win = windows.value.find((w) => w.entry === e.id);
+  return <header class="billing" key={e.id}><p class="eyebrow"><From e={e} /></p><GameName e={e} /><p class="meta">{[ago(e.last), playedFor(e.played)].filter(Boolean).join(", ") || (playable(e) ? "Not played yet" : "\u00a0")}</p><div class="gos" data-row><button class="go main" data-f onClick={() => (win ? showWindow(win) : launch(e))}><i class="fi">{win ? "\uE72B" : e.installed ? "\uE768" : "\uE896"}</i>{win ? "Go back to it" : !e.installed ? "Install" : playable(e) ? "Play" : "Open"}</button>{playable(e) && <button class="go" data-f onClick={() => { sfx.select(); page.value = e.id; }}>About this game</button>}<button class="go round" data-f aria-label="Options" onClick={() => openOptions(e)}><i class="fi">{"\uE712"}</i></button></div></header>;
 }
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>

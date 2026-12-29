@@ -220,6 +220,8 @@ internal static class SteamStore
         tags = j.GetProperty("response").GetProperty("tags").EnumerateArray().DistinctBy(x => x.GetProperty("tagid").GetInt32()).ToDictionary(x => x.GetProperty("tagid").GetInt32(), x => x.GetProperty("name").GetString()!); Json.Save(f, tags); return tags;
     }
 
+    /// <summary>The wide picture at twice the usual size, for big screens. Many games have one.</summary>
+    public static string? Large(JsonElement x) => x.TryGetProperty("assets", out var a) && a.TryGetProperty("library_hero_2x", out var h) && a.TryGetProperty("asset_url_format", out var f) && h.GetString() is { } name && f.GetString() is { } fmt ? "https://shared.steamstatic.com/store_item_assets/" + fmt.Replace("${FILENAME}", name) : null;
     public static async Task<Meta> Read(string appid, JsonElement x) => Read(appid, x, await Tags());
     internal static Meta Read(string appid, JsonElement x, Dictionary<int, string> tagNames)
     {

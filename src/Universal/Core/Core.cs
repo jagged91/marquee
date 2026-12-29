@@ -183,6 +183,8 @@ internal sealed class Settings
     public bool RemotePlay { get; set; } public string RemoteName { get; set; } = "Universal"; public bool RemoteGames { get; set; } = true;
     /// <summary>Turns this PC's own screens off while a device has a screen of its own.</summary>
     public bool RemoteAlone { get; set; } = true;
+    /// <summary>auto | full | balanced | light: how much the graphics card has to do for the looks.</summary>
+    public string Effects { get; set; } = "auto";
     /// <summary>The room takes on the color of the game or console being looked at.</summary>
     public bool GameColors { get; set; } = true;
     public string Theme { get; set; } = "midnight";

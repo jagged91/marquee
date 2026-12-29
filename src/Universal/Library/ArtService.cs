@@ -52,7 +52,7 @@ internal sealed partial class ArtService
     public async Task Use(string id, string what, string from)
     {
         var data = File.Exists(from) ? await File.ReadAllBytesAsync(from) : Uri.TryCreate(from, UriKind.Absolute, out var u) && u.Scheme == "https" ? await Get2(from) : null;
-        var name = $"{what}-own-{DateTime.Now:yyMMddHHmmss}"; var rel = (what == "logo" ? Logo(id, data, name) : Store(id, name, data, what == "hero" ? 1920 : 720)) ?? throw new IOException("That picture couldn't be read.");
+        var name = $"{what}-own-{DateTime.Now:yyMMddHHmmss}"; var rel = (what == "logo" ? Logo(id, data, name) : Store(id, name, data, what == "hero" ? 3840 : 720)) ?? throw new IOException("That picture couldn't be read.");
         var a = index.GetValueOrDefault(id) ?? new(); var n = new Art { Cover = what == "cover" ? rel : a.Cover, Hero = what == "hero" ? rel : a.Hero, Logo = what == "logo" ? rel : a.Logo, Icon = a.Icon, Round = Now }; index[id] = n; dirty = 1; Flush(); Ready?.Invoke(id, n);
     }
     static bool Shows(Entry e) => !e.Hidden && e.Kind is Kind.Game or Kind.Rom or Kind.Port;
@@ -85,6 +85,15 @@ internal sealed partial class ArtService
         try { if (clear) return Logo(id, await Get2(u), "choice"); return Store("web/" + id[..2] + "/" + id, side.ToString(), await Get2(u), side, rel); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return null; }
     }))];
     public void Flush() { if (Interlocked.Exchange(ref dirty, 0) == 1) try { Json.Save(IndexPath, new Dictionary<string, Art>(index)); } catch (Exception e) { Log.Warn("art index: " + e.Message); } }
+    readonly ConcurrentDictionary<string, bool> plain = new();
+    /// <summary>The wide picture good enough for a 4K screen. Only fetched for a game somebody stops on, as it's four times the size.</summary>
+    public async Task<string?> Sharp(Entry e)
+    {
+        if (Get(e.Id)?.Hero is not { } now || now.Contains("-own-") || e.SteamAppId is not { } app) return null; var rel = $"{e.Id[..2]}/{e.Id}-sharp.jpg"; if (File.Exists(Path.Combine(Paths.Art, rel))) return rel;
+        if (!settings.ArtOnline || !plain.TryAdd(e.Id, true)) return null;
+        try { var data = await Get2($"https://shared.steamstatic.com/store_item_assets/steam/apps/{app}/library_hero_2x.jpg"); if (data is null) foreach (var (_, it) in await SteamStore.Items([$"{app}"])) if (SteamStore.Large(it) is { } u) data = await Get2(u); return Store(e.Id, "sharp", data, 3840, rel); }
+        catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { plain.TryRemove(e.Id, out _); return null; }
+    }
     public Art? Get(string id) => index.GetValueOrDefault(id);
 
     /// <summary>Most recent requests win: if you scroll past a thousand games, the ones you stopped on load first.</summary>
