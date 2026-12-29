@@ -83,7 +83,7 @@ internal static class SteamBridge
         foreach (var f in new[] { Pending, Pending + ".bak" }) try { File.Delete(f); } catch { }
         var args = r.Args; var start = new ProcessStartInfo(r.Exe) { WorkingDirectory = r.Cwd, UseShellExecute = false };
         // Steam gives its games controllers of its own making, so the look around has to happen on this side.
-        if (r.Pads is { } plan) { args = plan.Prepare(r.Exe, args); foreach (var (k, v) in Emulation.PadSetup.Pins) start.Environment[k] = v; }
+        if (r.Pads is { } plan) args = plan.Ready(start, r.Exe, args);
         start.Arguments = args; using var p = Process.Start(start);
         p?.WaitForExit(); return p?.ExitCode ?? 1;
     }

@@ -12,12 +12,20 @@ namespace Universal.Library;
 internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; /* the recomp that needs setting up */ public string? Setup { get; init; } }
 
 /// <summary>What's needed to line up controllers right before an emulator starts. Players are controller paths, player 1 first.</summary>
-internal sealed record PadPlan(string Emulator, bool Own, List<string> Players)
+internal sealed record PadPlan(string Emulator, bool Own, List<string> Players, string? System = null, string? Layout = null)
 {
+    /// <summary>Everything the game's process should be started with: which controllers to count, and where A and B are.</summary>
+    public string Ready(ProcessStartInfo start, string exe, string args)
+    {
+        foreach (var (k, v) in Emulation.PadSetup.Pins) start.Environment[k] = v;
+        if (Emulation.PadSetup.Supported.Contains(Emulator)) return Prepare(exe, args);
+        if (Emulation.Buttons.Sdl(System, Layout, Input.PadProbe.Look()) is { } map) { start.Environment["SDL_GAMECONTROLLERCONFIG"] = start.Environment.TryGetValue("SDL_GAMECONTROLLERCONFIG", out var had) && had is { Length: > 0 } ? had + "\n" + map : map; Log.Info($"buttons: A {(Layout == "bottom" ? "at the bottom" : "on the right")} for {Path.GetFileName(exe)}"); }
+        return args;
+    }
     /// <summary>Returns the command line, with RetroArch's extra config file added if there is one.</summary>
     public string Prepare(string exe, string args)
     {
-        var pads = Emulation.PadSetup.Order(Input.PadProbe.Look(), Players); var cfg = new Emulation.PadSetup().Apply(Emulator, exe, Own, pads);
+        var pads = Emulation.PadSetup.Order(Input.PadProbe.Look(), Players); var cfg = new Emulation.PadSetup().Apply(Emulator, exe, Own, pads, System, Layout);
         Emulation.PadSetup.Remember(pads);
         Log.Info($"controllers for {Emulator}: {string.Join(", ", pads.Select((p, i) => $"{i + 1}={p.Name}#{p.Index}"))}");
         return cfg.Length == 0 ? args : args.Contains("--appendconfig marquee.cfg") ? args.Replace("--appendconfig marquee.cfg", $"--appendconfig \"marquee.cfg|{Path.GetFileName(cfg)}\"") : $"--appendconfig \"{cfg}\" " + args;
@@ -141,11 +149,11 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
     void Run(Session s, string exe, string args, string? cwd, PadPlan? pads = null)
     {
         cwd = cwd != null && Directory.Exists(cwd) ? cwd : Path.GetDirectoryName(exe)!;
-        s.ExePath = exe;
+        s.ExePath = exe; if (pads is null && s.Entry.Origin is { } from && Emulation.Buttons.For(from, settings.NintendoButtons) is { } want) pads = new("", false, Players(), from, want); // a Nintendo game made to run by itself
         if ((s.Entry.SteamInput ?? settings.SteamBridge) && s.IsGame && SteamBridge.TryLaunch(exe, args, cwd, pads)) return;
         if (pads != null)
         {
-            args = pads.Prepare(exe, args); var start = new ProcessStartInfo(exe, args) { WorkingDirectory = cwd, UseShellExecute = false }; foreach (var (k, v) in Emulation.PadSetup.Pins) start.Environment[k] = v;
+            var start = new ProcessStartInfo(exe) { WorkingDirectory = cwd, UseShellExecute = false }; start.Arguments = pads.Ready(start, exe, args);
             try { using var p = Process.Start(start); s.RootPid = (uint)(p?.Id ?? 0); return; }
             catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 740) { } // set to run as administrator, which only the shell can ask for
         }
@@ -168,9 +176,10 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         var args = Fill(emu.Profile.Args, file);
         if (emu.Managed && emu.EmulatorId == "retroarch" && slot is >= 0) args = $"-e {slot} " + args;
         if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args = e.ExtraArgs.Contains("{Image") ? Expand(e.ExtraArgs, e, file, emu.Folder) : args + " " + Expand(e.ExtraArgs, e, file, emu.Folder); // naming the file means "this is the whole command line"
-        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players()) : null;
+        var layout = Store.Policy.HandsOff(e.System) ? null : Emulation.Buttons.For(e.System, settings.NintendoButtons);
+        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players(), e.System, layout) : layout != null && !Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, false, Players(), e.System, layout) : null;
         Log.Info($"emulator {emu.Key}: {args}");
-        s.PadSetup = pads is { Own: false }; s.HasPads = pads != null; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
+        var known = pads != null && Emulation.PadSetup.Supported.Contains(pads.Emulator); s.PadSetup = known && !pads!.Own; s.HasPads = known; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
         try { Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe), pads); } catch { if (s.PadSetup) { Starting = null; new Emulation.PadSetup().Restore(emu.Exe); } throw; }
     }
 

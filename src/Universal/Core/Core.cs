@@ -183,6 +183,8 @@ internal sealed class Settings
     public bool RemotePlay { get; set; } public string RemoteName { get; set; } = "Universal"; public bool RemoteGames { get; set; } = true;
     /// <summary>Turns this PC's own screens off while a device has a screen of its own.</summary>
     public bool RemoteAlone { get; set; } = true;
+    /// <summary>Where A is in Nintendo games: "auto" as each was made, "right" like Nintendo, "bottom" like everyone else.</summary>
+    public string NintendoButtons { get; set; } = "auto";
     /// <summary>Which pair of typefaces the interface uses.</summary>
     public string Font { get; set; } = "marquee";
     /// <summary>Minutes without a press before the artwork show starts. 0 never does.</summary>

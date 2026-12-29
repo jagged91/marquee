@@ -8,7 +8,7 @@ using static SDL.SDL3;
 namespace Universal.Input;
 
 /// <summary>One gamepad, the way a program that starts right now will see it.</summary>
-internal sealed record SeenPad(int Index, string Name, string Guid, string Path, string Serial, int Vendor, int Product, int PlayerIndex, string Type);
+internal sealed record SeenPad(int Index, string Name, string Guid, string Path, string Serial, int Vendor, int Product, int PlayerIndex, string Type, string? Mapping = null);
 
 /// <summary>
 /// Emulators number controllers by the order they find them at startup, which isn't the order they were plugged in or the
@@ -51,6 +51,6 @@ internal static unsafe class PadProbe
     {
         var g = SDL_GetGamepadGUIDForID(id); var b = stackalloc byte[33]; SDL_GUIDToString(g, b, 33); var guid = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)b) ?? "";
         var o = SDL_GetGamepadFromID(id); var serial = o != null ? SDL_GetGamepadSerial(o) ?? "" : "";
-        return new(index, SDL_GetGamepadNameForID(id) ?? "", guid, SDL_GetGamepadPathForID(id) ?? "", serial, SDL_GetGamepadVendorForID(id), SDL_GetGamepadProductForID(id), SDL_GetGamepadPlayerIndexForID(id), SDL_GetGamepadTypeForID(id).ToString());
+        return new(index, SDL_GetGamepadNameForID(id) ?? "", guid, SDL_GetGamepadPathForID(id) ?? "", serial, SDL_GetGamepadVendorForID(id), SDL_GetGamepadProductForID(id), SDL_GetGamepadPlayerIndexForID(id), SDL_GetGamepadTypeForID(id).ToString(), SDL_GetGamepadMappingForID(id));
     }
 }

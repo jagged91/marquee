@@ -65,7 +65,7 @@ internal sealed class PadSetup(string? data = null)
     public static int? XSlot(SeenPad p) => p.Path.StartsWith("XInput#") && int.TryParse(p.Path.AsSpan(7), out var n) ? n : null;
 
     /// <summary>Returns extra command line arguments. Failing here never stops a game from starting.</summary>
-    public string Apply(string emulator, string exe, bool own, List<SeenPad> pads)
+    public string Apply(string emulator, string exe, bool own, List<SeenPad> pads, string? system = null, string? layout = null)
     {
         if (!Supported.Contains(emulator) || pads.Count == 0 && !(own && emulator == "retroarch")) return "";
         try
@@ -76,11 +76,11 @@ internal sealed class PadSetup(string? data = null)
                 Load();
                 switch (emulator)
                 {
-                    case "retroarch": return RetroArch(dir, exe, own, pads);
+                    case "retroarch": return RetroArch(dir, exe, own, pads, Buttons.RetroArch(system, layout));
                     case "pcsx2": Sony(PcsxIni(dir), exe, own, pads, "DualShock2"); break;
                     case "duckstation": Sony(DuckIni(dir), exe, own, pads, "AnalogController"); break;
-                    case "dolphin": Dolphin(DolphinDir(dir), exe, own, pads); break;
-                    case "cemu": Cemu(Directory.Exists(Path.Combine(dir, "portable")) ? Path.Combine(dir, "portable") : File.Exists(Path.Combine(dir, "settings.xml")) ? dir : Path.Combine(Roaming, "Cemu"), exe, own, pads); break;
+                    case "dolphin": Dolphin(DolphinDir(dir), exe, own, pads, layout); break;
+                    case "cemu": Cemu(Directory.Exists(Path.Combine(dir, "portable")) ? Path.Combine(dir, "portable") : File.Exists(Path.Combine(dir, "settings.xml")) ? dir : Path.Combine(Roaming, "Cemu"), exe, own, pads, layout); break;
                     case "xemu": Xemu(File.Exists(Path.Combine(dir, "xemu.toml")) ? Path.Combine(dir, "xemu.toml") : Path.Combine(Roaming, "xemu", "xemu", "xemu.toml"), exe, own, pads); break;
                     case "rpcs3": Rpcs3(new[] { Path.Combine(dir, "portable"), dir }.Select(d => Path.Combine(d, "config", "input_configs", "global", "Default.yml")).FirstOrDefault(File.Exists), exe, own, pads); break;
                 }
@@ -120,7 +120,7 @@ internal sealed class PadSetup(string? data = null)
         }
         return l;
     }
-    string RetroArch(string dir, string exe, bool own, List<SeenPad> pads)
+    string RetroArch(string dir, string exe, bool own, List<SeenPad> pads, (string, string)[]? face)
     {
         var main = Path.Combine(dir, "retroarch.cfg"); var lines = RetroArchLines(pads);
         if (!own)
@@ -129,6 +129,7 @@ internal sealed class PadSetup(string? data = null)
             var mine = File.Exists(main) ? new Ini(File.ReadAllText(main)) : new(""); var driver = mine.Get("", "input_joypad_driver")?.Trim('"'); if (driver is not (null or "" or "xinput" or "sdl2")) return "";
             lines = Keep(lines, mine, driver != "sdl2");
         }
+        if (face != null) lines = [.. lines.Select(x => face.FirstOrDefault(f => Regex.IsMatch(x.Key, $"^input_player\\d_{f.Item1}$")) is { Item2: { } to } ? (x.Key, to) : x)];
         var file = Path.Combine(own ? dir : root, "marquee-pads.cfg"); Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, string.Join("\n", lines.Select(x => $"{x.Key} = \"{x.Value}\"")) + "\n", new UTF8Encoding(false));
         // RetroArch may save these into its main config when it closes, so note what was there.
@@ -182,13 +183,19 @@ internal sealed class PadSetup(string? data = null)
         ("Main Stick/Up", "`Left Y+`"), ("Main Stick/Down", "`Left Y-`"), ("Main Stick/Left", "`Left X-`"), ("Main Stick/Right", "`Left X+`"), ("C-Stick/Up", "`Right Y+`"), ("C-Stick/Down", "`Right Y-`"), ("C-Stick/Left", "`Right X-`"), ("C-Stick/Right", "`Right X+`"),
         ("Triggers/L", "`Trigger L`"), ("Triggers/R", "`Trigger R`"), ("Triggers/L-Analog", "`Trigger L`"), ("Triggers/R-Analog", "`Trigger R`"), ("D-Pad/Up", "`Pad N`"), ("D-Pad/Down", "`Pad S`"), ("D-Pad/Left", "`Pad W`"), ("D-Pad/Right", "`Pad E`"), ("Rumble/Motor", "Motor"),
     ];
-    void Dolphin(string user, string exe, bool own, List<SeenPad> pads)
+    /// <summary>Dolphin calls the buttons A, B, X, Y on Xbox controllers and by compass point on others.</summary>
+    static (string, string)[] Face(string? layout)
+    {
+        const string S = "`Button A` | `Button S`", E = "`Button B` | `Button E`", W = "`Button X` | `Button W`", N = "`Button Y` | `Button N`";
+        return layout switch { "right" => [("Buttons/A", E), ("Buttons/B", S), ("Buttons/X", N), ("Buttons/Y", W)], "bottom" => [("Buttons/A", S), ("Buttons/B", W), ("Buttons/X", E), ("Buttons/Y", N)], _ => [] };
+    }
+    void Dolphin(string user, string exe, bool own, List<SeenPad> pads, string? layout)
     {
         var cfg = Path.Combine(user, "Config"); if (!Directory.Exists(cfg)) return;
         static bool Pad(string? d) => d != null && (d.StartsWith("XInput/") || d.StartsWith("SDL/"));
         Edit(Path.Combine(cfg, "GCPadNew.ini"), exe, own, ini =>
         {
-            for (var i = 0; i < Math.Min(4, pads.Count); i++) { var s = $"GCPad{i + 1}"; if (!Pad(ini.Get(s, "Device")) || !ini.Has(s, "Buttons/A")) foreach (var (k, v) in GameCube) ini.Set(s, k, v); ini.Set(s, "Device", DolphinDevice(pads[i], pads)); }
+            for (var i = 0; i < Math.Min(4, pads.Count); i++) { var s = $"GCPad{i + 1}"; if (!Pad(ini.Get(s, "Device")) || !ini.Has(s, "Buttons/A")) foreach (var (k, v) in GameCube) ini.Set(s, k, v); ini.Set(s, "Device", DolphinDevice(pads[i], pads)); foreach (var (k, v) in Face(layout)) ini.Set(s, k, v); }
         });
         // A Wii Remote layout is personal, so only move ones that already use a gamepad. Real Wii Remotes are left alone.
         Edit(Path.Combine(cfg, "WiimoteNew.ini"), exe, own, ini => { for (var i = 0; i < Math.Min(4, pads.Count); i++) { var s = $"Wiimote{i + 1}"; if (Pad(ini.Get(s, "Device")) && ini.Get(s, "Source") is not "2") ini.Set(s, "Device", DolphinDevice(pads[i], pads)); } });
@@ -209,18 +216,29 @@ internal sealed class PadSetup(string? data = null)
     }
     static readonly (int, int)[] CemuPro = [(1, 13), (2, 12), (3, 15), (4, 14), (5, 8), (6, 9), (7, 42), (8, 43), (9, 4), (10, 5), (12, 0), (13, 1), (14, 2), (15, 3), (16, 6), (17, 7), (18, 39), (19, 45), (20, 44), (21, 38), (22, 41), (23, 47), (24, 46), (25, 40)];
     static readonly (int, int)[] CemuPad = [(1, 13), (2, 12), (3, 15), (4, 14), (5, 8), (6, 9), (7, 42), (8, 43), (9, 4), (10, 5), (11, 0), (12, 1), (13, 2), (14, 3), (15, 6), (16, 7), (17, 39), (18, 45), (19, 44), (20, 38), (21, 41), (22, 47), (23, 46), (24, 40)];
+    /// <summary>A, B, X and Y are the first four entries, whichever Wii U controller is being played.</summary>
+    internal static string? CemuFace(string? xml, string? layout)
+    {
+        if (xml is null || layout is null) return xml; var x = System.Xml.Linq.XDocument.Parse(xml);
+        foreach (var c in x.Root!.Elements("controller").Where(c => c.Element("api")?.Value is "XInput" or "SDLController").Take(1))
+        {
+            var first = c.Element("api")!.Value == "XInput" ? 12 : 0; int[] at = layout == "bottom" ? [0, 1, 2, 3] : [1, 0, 3, 2]; // bottom, right, left, top
+            foreach (var e in c.Descendants("entry")) if (int.TryParse(e.Element("mapping")?.Value, out var m) && m is >= 1 and <= 4) e.SetElementValue("button", first + at[m - 1]);
+        }
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + x.Root + "\n";
+    }
     static string CemuDefault(int player)
     {
         const string Range = "<deadzone>0.15</deadzone><range>1</range>";
         return $"<emulated_controller><type>{(player == 0 ? "Wii U GamePad" : "Wii U Pro Controller")}</type><controller><api>XInput</api><uuid>0</uuid><display_name></display_name><rumble>0.5</rumble><axis>{Range}</axis><rotation>{Range}</rotation><trigger>{Range}</trigger><mappings>{string.Concat((player == 0 ? CemuPad : CemuPro).Select(m => $"<entry><mapping>{m.Item1}</mapping><button>{m.Item2}</button></entry>"))}</mappings></controller></emulated_controller>";
     }
-    void Cemu(string root, string exe, bool own, List<SeenPad> pads)
+    void Cemu(string root, string exe, bool own, List<SeenPad> pads, string? layout)
     {
         var dir = Path.Combine(root, "controllerProfiles"); if (!Directory.Exists(root)) return; Directory.CreateDirectory(dir);
         for (var i = 0; i < Math.Min(4, pads.Count); i++)
         {
             var f = Path.Combine(dir, $"controller{i}.xml"); var old = File.Exists(f) ? File.ReadAllText(f) : null;
-            var now = CemuProfile(old ?? CemuDefault(i), pads[i], pads); if (now is null || now == old) continue;
+            var now = CemuFace(CemuProfile(old ?? CemuDefault(i), pads[i], pads), layout); if (now is null || now == old) continue;
             Whole(f, old, now, exe, own);
         }
     }
