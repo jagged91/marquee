@@ -13,11 +13,11 @@ internal static class RetroOptions
     {
         ["shape"] = ["game", "full", "wide", "tv", "pixels"], ["look"] = ["plain", "tv", "handheld"], ["edges"] = ["sharp", "soft"], ["whole"] = ["off", "on"], ["delay"] = ["normal", "less", "least"], ["speed"] = ["most", "2", "3", "5"], ["fps"] = ["off", "on"]
     };
-    /// <summary>One game's choices over the ones for all games. Anything unknown counts as not chosen.</summary>
-    public static Dictionary<string, string> Merge(Dictionary<string, string>? all, Dictionary<string, string>? game)
+    /// <summary>The last one wins: all games, then one console, then one game. Anything unknown counts as not chosen.</summary>
+    public static Dictionary<string, string> Merge(params Dictionary<string, string>?[] from)
     {
         string? Of(Dictionary<string, string>? d, string k) => d?.GetValueOrDefault(k) is { } v && All[k].Contains(v) ? v : null;
-        return All.Keys.ToDictionary(k => k, k => Of(game, k) ?? Of(all, k) ?? All[k][0]);
+        return All.Keys.ToDictionary(k => k, k => from.Reverse().Select(d => Of(d, k)).FirstOrDefault(v => v != null) ?? All[k][0]);
     }
     /// <summary>Always every line, also for the usual choice: RetroArch remembers what it was last told.</summary>
     public static IEnumerable<(string, string)> Lines(Dictionary<string, string> o, bool shader)

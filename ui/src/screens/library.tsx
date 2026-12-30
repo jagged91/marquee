@@ -6,6 +6,7 @@ import { call, on } from "../bridge";
 import { focus } from "../nav";
 import { ago, Ask, Bulbs, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, Sheet, Toggle, usePad, Write } from "../components";
 import { APP, here, installed, want, art, asleep, byId, byName, chooseEmulator, fail, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, type Entry, type Kind, type PerGame, type Win } from "../state";
+import { ConsoleSheet, GameTuning } from "./consoles";
 import { sfx } from "../sfx";
 import { Box, Deck, Fi, Plate, sized, type Spot } from "../deck";
 import { appSpot, AppSquare, glyphSpot, low, story } from "./home";
@@ -64,7 +65,7 @@ function NoMatch({ k, base }: { k: string; base?: Entry[] }) {
 /** Installed only is a switch of its own. It stays the way it is whichever tab or filter is on. */
 const flipOwned = () => { sfx.select(); setSettings({ installedOnly: !settings.value.installedOnly }); };
 const useOwned = (on = true) => usePad((b) => { if (b !== "l3" || !on || !settings.value.showUninstalled) return false; flipOwned(); return true; }, []);
-type Finer = "" | "filter" | "sort" | "pick" | "find";
+type Finer = "" | "filter" | "sort" | "pick" | "find" | "console";
 const Keys = ({ n, open, owned }: { n: number; open: () => void; owned?: boolean }) => <span class="keys-r">{owned && settings.value.showUninstalled && <button tabIndex={-1} role="switch" aria-checked={settings.value.installedOnly} onClick={flipOwned}><Glyph b="l3" />Installed only<i class={`switch slim ${settings.value.installedOnly ? "on" : ""}`} /></button>}<button tabIndex={-1} onClick={open}><Glyph b="view" />{n ? `Filter (${n})` : "Filter"}</button><span><Glyph b="rt" />Jump</span></span>;
 /** Filter, sort and pick, the same for every list of games. */
 function Finer({ k, base, sheet, set, items, onSelect, children }: { k: string; base?: Entry[]; sheet: Finer; set: (s: Finer) => void; items: Entry[]; onSelect: () => void; children?: ComponentChildren }) {
@@ -97,9 +98,9 @@ export function System({ id }: { id: string }) {
   const with_ = emus?.find((e) => e.key === chosen) ?? emus?.[0];
   return <><header class="title system"><PlatformIcon id={id} /><div><h1 translate={false}>{s.name}</h1>{sel.bar ? null : <p>{say(items.length === 1 ? "{0} game" : "{0} games").replace("{0}", items.length.toLocaleString())}{with_ && ", " + say("played with {0}").replace("{0}", with_.name)}{q && `, "${q}"`}</p>}</div>{emus && !emus.length && <button class="go" data-f onClick={() => { screen.value = { name: "store" }; }}>No emulator installed. Get one from the store</button>}<div class="tabs"><Keys n={busy(v.filter)} open={() => setSheet("filter")} owned={away} /></div></header>{sel.bar}
     {items.length ? <Grid items={items} onOptions={openOptions} marked={sel.on ?? undefined} onPlay={sel.on ? sel.flip : undefined} kind={WIDE.has(id) ? "wide" : SQUARE.has(id) ? "square" : "poster"} /> : q ? <Empty title="No games match" body="Take something out of the filter to see more."><button class="big" data-f data-auto onClick={() => { setQ(""); setView(k, { ...v, filter: { pick: {} } }); }}>Clear the filter</button></Empty> : <NoMatch k={k} base={every} />}
-    <Finer k={k} base={every} sheet={sheet} set={setSheet} items={items} onSelect={sel.start}><Item title="Find by name" value={q || undefined} onClick={() => setSheet("find")} />{emus && emus.length > 0 && <EmuItem emus={emus} chosen={chosen} set={(k) => { setSettings({ systemEmulator: { ...settings.value.systemEmulator, [id]: k } }); }} />}</Finer>{sheet === "find" && <Write title={`Find in ${s.short}`} value={q} placeholder="Part of a name" onSave={setQ} onClose={() => setSheet("")} />}{sel.sheet}</>;
+    <Finer k={k} base={every} sheet={sheet} set={setSheet} items={items} onSelect={sel.start}><Item title="Find by name" value={q || undefined} onClick={() => setSheet("find")} />{emus && emus.length > 0 && <EmuItem emus={emus} chosen={chosen} set={(k) => { setSettings({ systemEmulator: { ...settings.value.systemEmulator, [id]: k } }); }} />}<Item title="Console settings" note="Picture, speed and what this console can do" onClick={() => setSheet("console")} /></Finer>{sheet === "console" && <ConsoleSheet id={id} onClose={() => setSheet("filter")} />}{sheet === "find" && <Write title={`Find in ${s.short}`} value={q} placeholder="Part of a name" onSave={setQ} onClose={() => setSheet("")} />}{sel.sheet}</>;
 }
-function EmuItem({ emus, chosen, set }: { emus: Copy[]; chosen?: string; set: (k: string) => void }) {
+export function EmuItem({ emus, chosen, set }: { emus: Copy[]; chosen?: string; set: (k: string) => void }) {
   const [open, setOpen] = useState(false); const now = emus.find((e) => e.key === chosen) ?? emus[0];
   return <><Item title="Plays with" value={now.name} onClick={() => setOpen(true)} />{open && <Copies title="Play these games with" list={emus} chosen={now.key} onClose={() => setOpen(false)} set={(k) => { set(k!); setOpen(false); }} />}</>;
 }
@@ -122,24 +123,10 @@ interface GameInfo { hwnd?: string; can: string[]; states: { slot: number; at: s
 
 // ---------- options for one entry ----------
 export interface Copy { key: string; name: string; folder: string; managed: boolean }
-interface Details extends PerGame { path: string; dir?: string; emulators?: Copy[]; chosen?: string; uses?: string; command?: string; canResume: boolean; canPads: boolean; steam: boolean; github?: string }
+interface Details extends PerGame { path: string; dir?: string; emulators?: Copy[]; chosen?: string; uses?: string; command?: string; canResume: boolean; canTune: boolean; canPads: boolean; steam: boolean; github?: string }
 const tri = (v?: boolean | null) => (v === undefined || v === null ? "" : v ? "on" : "off");
 /** Follows the setting for all games, or overrides it for this one. */
 const Tri = ({ title, note, value, all, set }: { title: string; note?: string; value?: boolean | null; all: boolean; set: (v: boolean | null) => void }) => <Pick title={title} note={note} value={tri(value)} options={[["", `Same as other games (${all ? "on" : "off"})`], ["on", "On"], ["off", "Off"]]} set={(v) => set(v === "" ? null : v === "on")} />;
-
-/** What people change most in RetroArch. The first choice is the usual one. */
-const RETRO: [key: string, title: string, note: string | undefined, options: [string, string][]][] = [
-  ["shape", "Picture shape", undefined, [["game", "As the game was made"], ["full", "Fill the screen"], ["wide", "16:9"], ["tv", "4:3"], ["pixels", "Square pixels"]]],
-  ["look", "Picture style", "Lines like the screens these games were made for", [["plain", "Plain"], ["tv", "Old TV"], ["handheld", "Handheld screen"]]],
-  ["edges", "Pixel edges", undefined, [["sharp", "Sharp"], ["soft", "Soft"]]],
-  ["whole", "Even pixels", "Every pixel the same size, with a border around the game", [["off", "Off"], ["on", "On"]]],
-  ["delay", "Button delay", "Less needs a faster PC. Go back to normal if a game stutters.", [["normal", "Normal"], ["less", "Less"], ["least", "Least"]]],
-  ["speed", "Fast forward speed", undefined, [["most", "As fast as it goes"], ["2", "2×"], ["3", "3×"], ["5", "5×"]]],
-  ["fps", "Show frames per second", undefined, [["off", "Off"], ["on", "On"]]],
-];
-/** With all, these are one game's own choices over the ones for every game. */
-export const RetroRows = ({ value, all, set }: { value: Record<string, string>; all?: Record<string, string>; set: (v: Record<string, string>) => void }) => <>{RETRO.map(([k, title, note, options]) => { const usual = options.find((o) => o[0] === all?.[k]) ?? options[0];
-  return <Pick key={k} title={title} note={note} value={value[k] ?? (all ? "" : options[0][0])} options={all ? [["", say("Same as other games ({0})").replace("{0}", say(usual[1]))], ...options] : options} set={(v) => { const next = { ...value }; if (v) next[k] = v; else delete next[k]; set(next); }} />; })}</>;
 
 /** Lists copies with their folder, because two installs of one emulator look the same otherwise. */
 export function Copies({ title, lead, list, chosen, none, set, onClose }: { title: string; lead?: string; list: Copy[]; chosen?: string | null; none?: string; set: (k: string | null) => void; onClose: () => void }) {
@@ -174,10 +161,7 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
   if (sub === "lists") return <Lists e={e} onClose={() => setSub("more")} />;
   if (sub === "advanced") return <Advanced e={e} args={d?.args} onArgs={() => { setText(d?.args ?? ""); setSub("args"); }} onClose={() => setSub("settings")} />;
   if (sub === "more") return <More e={e} path={d?.path && /^[a-z]:/i.test(d.path) ? d.path : d?.dir} github={d?.github} onExit={close} onClose={() => setSub("")} onSub={setSub} onFiles={() => { close(); page.value = null; jumpTo.value = d!.path && /^[a-z]:/i.test(d!.path) ? d!.path.replace(/\\[^\\]+$/, "") : d!.dir!; screen.value = { name: "files" }; }} />;
-  if (sub === "retro") return <Sheet key="retro" label="Picture and speed" side onClose={() => setSub("settings")}><h1>Picture and speed</h1><p class="lead">Only for this game. The ones for all games are in Settings, under Emulators.</p>
-    {game?.hwnd && changed && <Item title="Use these now" note="Restarts from here" onClick={() => { close(); quick.value = null; call("game.rejoin", { id: e.id }).catch(fail); }} />}
-    <RetroRows value={d?.retro ?? {}} all={settings.value.retro} set={(retro) => { setChanged(true); change({ retro }); }} />
-    {d?.retro && <Item title="Same as all other games" onClick={() => { setChanged(true); change({ retro: null }); }} />}</Sheet>;
+  if (sub === "retro") return <GameTuning e={e} value={d?.retro ?? {}} now={!!game?.hwnd && changed && !!d?.canResume} later={!!game?.hwnd && !d?.canResume} onNow={() => { close(); quick.value = null; call("game.rejoin", { id: e.id }).catch(fail); }} set={(retro) => { setChanged(true); change({ retro: Object.keys(retro).length ? retro : null }); }} onClose={() => setSub("settings")} />;
   if (sub === "settings") return <Sheet key="settings" label="Game settings" side onClose={() => (at === "settings" ? close() : setSub(""))}><h1>Settings for {e.name}</h1>
     {d?.emulators && d.emulators.length > 0 && <Item auto title="Emulator" value={d.uses} note={d.chosen ? "Only for this game" : undefined} onClick={() => setSub("emulator")} />}
     {e.versions && <Pick title="Version" value={String(Math.max(0, d?.version ?? 0))} options={e.versions.map((v, i) => [String(i), v] as [string, string])} set={(v) => change({ version: Number(v) })} />}
@@ -186,7 +170,7 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
     {d?.steam && playable(e) && <Tri title="Steam Input" value={d.steamInput} all={settings.value.steamBridge} set={(steamInput) => change({ steamInput })} />}
     {e.source === "steam" && playable(e) && <Item title="Button layout" note="Opens Steam's controller settings for this game" onClick={() => { close(); call("steam.layout", { id: e.id }).catch(fail); }} />}
     {d?.canResume && <Tri title="Pick up where you left off" value={d.resume} all={settings.value.resumeGames} set={(resume) => change({ resume })} />}
-    {d?.canResume && <Item title="Picture and speed" note="Shape, style, button delay, fast forward" value={d.retro ? "Changed" : undefined} onClick={() => setSub("retro")} />}
+    {d?.canTune && <Item title="Emulator settings" note={d.canResume ? "Picture, speed and what this console can do" : "What this console can do"} value={d.retro ? "Changed" : undefined} onClick={() => setSub("retro")} />}
     {playable(e) && <Toggle title="Stretch to full screen" note="Turn off if the game looks wrong or won't start" on={e.borderless ?? settings.value.borderlessGames} set={(v) => setEntry(e.id, { borderless: v })} />}
     <Item title="Advanced" note="Launch options, other ways to start, scripts" onClick={() => setSub("advanced")} />
   </Sheet>;

@@ -147,6 +147,8 @@ internal sealed class Settings
     public bool ResumeGames { get; set; } = true;
     /// <summary>What RetroArch does in every game. See RetroOptions.</summary>
     public Dictionary<string, string> Retro { get; set; } = [];
+    /// <summary>System id to what was chosen for that console: things from Retro, and its own from ConsoleOptions.</summary>
+    public Dictionary<string, Dictionary<string, string>> Consoles { get; set; } = [];
     /// <summary>Point each player in an emulator at the right controller when a game starts.</summary>
     public bool SetUpPads { get; set; } = true;
     /// <summary>Whoever starts the game is player 1, whatever the order says.</summary>

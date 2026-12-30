@@ -175,6 +175,54 @@ public class BackendTests
         Assert.DoesNotContain(Universal.Emulation.Backends.Commands("retroarch"), k => k.Id == "menu");
     }
     [Fact]
+    public void A_game_wins_over_its_console_and_the_console_over_all_games()
+    {
+        var o = Universal.Emulation.RetroOptions.Merge(new() { ["shape"] = "full", ["speed"] = "3", ["fps"] = "on" }, new() { ["shape"] = "tv", ["speed"] = "5" }, new() { ["shape"] = "wide" });
+        Assert.Equal("wide", o["shape"]); Assert.Equal("5", o["speed"]); Assert.Equal("on", o["fps"]);
+        var c = Universal.Emulation.ConsoleOptions.Chosen("mupen64plus_next", "nintendo_64", new() { ["detail"] = "4", ["wide"] = "on" }, new() { ["wide"] = "off", ["dead"] = "nonsense" }).ToDictionary(x => x.Key, x => x.Value);
+        Assert.Equal("1280x960", c["mupen64plus-43screensize"]); Assert.Equal("4:3", c["mupen64plus-aspect"]); Assert.Equal(3, c.Count);
+        Assert.Empty(Universal.Emulation.ConsoleOptions.Chosen("mupen64plus_next", "nintendo_64", null, null)); Assert.Empty(Universal.Emulation.ConsoleOptions.Chosen("unknown", "nintendo_64", new() { ["detail"] = "4" }, null));
+    }
+    [Fact]
+    public void Console_questions_are_sound()
+    {
+        foreach (var (core, list) in Universal.Emulation.ConsoleOptions.All)
+        {
+            Assert.Equal(list.Length, list.Select(t => t.Id).Distinct().Count());
+            foreach (var t in list)
+            {
+                Assert.Contains(t.Choices, c => c.Id == t.Usual); Assert.Equal(t.Choices.Length, t.Choices.Select(c => c.Id).Distinct().Count()); Assert.False(Universal.Emulation.RetroOptions.All.ContainsKey(t.Id), core + " " + t.Id);
+                if (t.Only != null) Assert.All(t.Only, s => Assert.Matches("^[a-z0-9_]+$", s));
+            }
+        }
+        Assert.DoesNotContain(Universal.Emulation.ConsoleOptions.For("genesis_plus_gx", "sega_genesis"), t => t.Id == "ghost"); Assert.Contains(Universal.Emulation.ConsoleOptions.For("genesis_plus_gx", "sega_gamegear"), t => t.Id == "ghost");
+        Assert.True(Universal.Emulation.ConsoleOptions.Valid("detail", "4")); Assert.True(Universal.Emulation.ConsoleOptions.Valid("shape", "tv")); Assert.False(Universal.Emulation.ConsoleOptions.Valid("detail", "nope")); Assert.False(Universal.Emulation.ConsoleOptions.Valid("other", "4"));
+    }
+    static string Here([System.Runtime.CompilerServices.CallerFilePath] string p = "") => p;
+    [Fact]
+    public void Every_console_phrase_is_translated()
+    {
+        var d = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "..", ".."));
+        var have = File.ReadLines(Path.Combine(d, "ui", "src", "words.txt")).Select(l => l.Split('|')[0]).ToHashSet();
+        var say = Universal.Emulation.ConsoleOptions.All.Values.SelectMany(l => l).SelectMany(t => t.Choices.Select(c => c.Name).Append(t.Title).Append(t.Note ?? "")).Where(s => s.Any(char.IsLetter)).Distinct();
+        Assert.Equal([], say.Where(s => !have.Contains(s)));
+    }
+    [Fact]
+    public void A_core_keeps_the_options_nobody_chose()
+    {
+        var f = Universal.Emulation.ConsoleOptions.CoreFile("a = \"1\"\r\nb = \"x y\"\n", [("b", "2"), ("c", "+25%")]);
+        Assert.Equal("a = \"1\"\nb = \"2\"\nc = \"+25%\"\n", f);
+    }
+    [Fact]
+    public void Taking_a_choice_back_leaves_the_emulator_as_it_was()
+    {
+        const string text = "[EmuCore]\nOther = 1\n\n[EmuCore/GS]\nupscale_multiplier = 3\n"; var before = new Dictionary<string, string?>();
+        List<(string, string)> chosen = [("EmuCore/GS|upscale_multiplier", "6"), ("EmuCore|EnableWideScreenPatches", "true")];
+        var one = new Universal.Emulation.Ini(text); Universal.Emulation.ConsoleOptions.Write(one, chosen, before); Assert.Equal("6", one.Get("EmuCore/GS", "upscale_multiplier")); Assert.Equal("true", one.Get("EmuCore", "EnableWideScreenPatches"));
+        var two = new Universal.Emulation.Ini(one.ToString()); Universal.Emulation.ConsoleOptions.Write(two, chosen, before); var three = new Universal.Emulation.Ini(two.ToString()); Universal.Emulation.ConsoleOptions.Write(three, [], before);
+        Assert.Equal(new Universal.Emulation.Ini(text).ToString(), three.ToString()); Assert.Empty(before);
+    }
+    [Fact]
     public void One_games_picture_wins_over_all_games()
     {
         var o = Universal.Emulation.RetroOptions.Merge(new() { ["shape"] = "full", ["speed"] = "3" }, new() { ["shape"] = "tv", ["look"] = "nonsense" });

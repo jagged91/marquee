@@ -17,14 +17,20 @@ Switch games are the exception, see below. You can choose the emulator for a who
 Emulators run by Universal keep saves in Universal's data folder, under `saves` and `states`, so uninstalling the emulator
 doesn't remove them. They don't share saves with other copies of the same emulator.
 
-## RetroArch's settings
+## Settings for consoles and games
+
+Settings, Consoles has them all, in three steps. The last one that says something wins:
+
+1. **All consoles:** picture shape and style, pixel edges, even pixels, button delay, fast forward speed and the frame counter, for everything RetroArch plays.
+2. **One console:** its own version of those, and what only that console can do, such as 3D detail and widescreen on Nintendo 64, screens on Nintendo DS or less slowdown on Super Nintendo.
+3. **One game:** Options, Game settings, Emulator settings. Also from the quick menu while it runs.
+
+They work in the emulators Universal runs, RetroArch and PCSX2, from the next start. In RetroArch, **Use these now** saves, restarts and carries on
+from the same moment. Anything you never touched stays as the emulator has it, and a choice you take back leaves no trace.
+Consoles whose emulator has nothing to offer here show only the first step's settings.
 
 RetroArch's own menu is switched off in the copy Universal runs, because it answers to the same buttons as the quick menu.
-What people change most is in Universal instead: picture shape and style, pixel edges, even pixels, button delay, fast forward
-speed and the frame counter. Settings, Emulators has them for all games. One game can have its own under Options, Game settings,
-Picture and speed, also from the quick menu while it runs. **Use these now** saves, restarts and carries on from the same moment.
-
-A RetroArch you installed yourself keeps its menu and its settings.
+An emulator you installed yourself keeps its menu and its settings.
 
 ## Controllers
 

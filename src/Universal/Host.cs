@@ -296,7 +296,7 @@ internal sealed partial class Host : IDisposable
                 return new
                 {
                     path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = all?.Select(Copy), chosen = all is null ? null : LibraryService.Find(all, e.Emulator)?.Key, uses = use?.Name,
-                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.Retro, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
+                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.Retro, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canTune = use is { Managed: true }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
                 };
             }
             case "game.menu": { var e = E(); var r = Running(e.Id); return new { layout = SteamLayout(e, r?.S) is > 0, rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
@@ -306,6 +306,16 @@ internal sealed partial class Host : IDisposable
             case "entry.set":
                 lib.Update(S("id"), e => SetFields(e, p, settings)); return true;
             case "entry.remove": lib.Remove(S("id")); return true;
+            case "console.options":
+            {
+                var sys = S("system"); var all = lib.EmulatorsFor(sys); var use = O("id") is { } one && lib.Get(one) is { } g ? lib.Pick(g) : LibraryService.Find(all, settings.SystemEmulator.GetValueOrDefault(sys)) ?? all.FirstOrDefault();
+                return new
+                {
+                    uses = use?.Name, managed = use?.Managed == true, shared = use is { Managed: true, EmulatorId: "retroarch" }, app = use is null ? null : lib.All.FirstOrDefault(e => e.EffectiveKind == Kind.Emulator && e.Launch.Target.Equals(use.Exe, StringComparison.OrdinalIgnoreCase))?.Id, emulators = all.Select(Copy),
+                    options = use is { Managed: true } ? ConsoleOptions.For(use.Core ?? use.EmulatorId, sys).Select(t => new { t.Id, t.Title, t.Note, t.Usual, choices = t.Choices.Select(c => new[] { c.Id, c.Name }) }) : null
+                };
+            }
+            case "console.uses": return lib.Systems.Where(s => !Policy.HandsOff(s.Id) && lib.All.Any(e => e.Kind == Kind.Rom && e.System == s.Id)).ToDictionary(s => s.Id, s => { var all = lib.EmulatorsFor(s.Id); var use = LibraryService.Find(all, settings.SystemEmulator.GetValueOrDefault(s.Id)) ?? all.FirstOrDefault(); return new { name = use?.Name, managed = use?.Managed == true }; });
             case "system.emulators": { var sys = S("system"); return lib.EmulatorsFor(sys).Select(Copy); }
             case "system.hunt": { var sys = S("system"); await Task.Run(() => lib.Hunt(sys)); return lib.EmulatorsFor(sys).Select(Copy); }
             case "pads.seat": pads.Seat(S("key"), p.GetProperty("player").GetInt32()); return true;

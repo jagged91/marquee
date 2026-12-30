@@ -129,7 +129,7 @@ internal sealed class Entry
     public bool? Resume { get; set; }
     public bool? SteamInput { get; set; }
     public bool? SetUpPads { get; set; }
-    /// <summary>RetroArch choices for this game only.</summary>
+    /// <summary>Emulator choices for this game only. See RetroOptions and ConsoleOptions.</summary>
     public Dictionary<string, string>? Retro { get; set; }
     public bool Manual { get; set; }
     public int PlayCount { get; set; }

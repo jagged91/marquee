@@ -154,9 +154,9 @@ export function Stepper({ title, note, value, text, min, max, step, set }: { tit
   usePad((b) => { if (document.activeElement !== ref.current || (b !== "left" && b !== "right")) return false; go(b === "right" ? 1 : -1); return true; }, []);
   return <button class="item" data-f ref={ref} onClick={() => go(value >= max ? -(max - min) / step : 1)}><span><b>{title}</b>{note && <small>{note}</small>}</span><span class="value stepper"><i class="meter"><u style={{ width: ((value - min) / (max - min)) * 100 + "%" }} /></i>{text}</span></button>;
 }
-export function Pick<T extends string>({ title, note, value, options, set }: { title: string; note?: string; value: T; options: [T, string][]; set: (v: T) => void }) {
+export function Pick<T extends string>({ title, note, value, shown, options, set }: { title: string; note?: string; value: T; shown?: string; options: [T, string][]; set: (v: T) => void }) {
   const [open, setOpen] = useState(false);
-  return <><Item title={title} note={note} value={options.find((o) => o[0] === value)?.[1] ?? "Choose"} onClick={() => setOpen(true)} />
+  return <><Item title={title} note={note} value={shown ?? options.find((o) => o[0] === value)?.[1] ?? "Choose"} onClick={() => setOpen(true)} />
     {open && <Sheet label={title} onClose={() => setOpen(false)}><h1>{title}</h1>{options.map(([v, t]) => <Item key={v} title={t} auto={v === value} value={v === value ? "✓" : undefined} onClick={() => { set(v); setOpen(false); }} />)}</Sheet>}</>;
 }
 export function Field({ value, set, placeholder, onEnter, auto }: { value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {

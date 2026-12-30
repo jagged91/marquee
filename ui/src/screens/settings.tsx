@@ -9,15 +9,15 @@ import { focus } from "../nav";
 import { sfx } from "../sfx";
 import { art, useAside, type AddOn, reopen, settingsAt, type Cat, about, addons, asleep, fail, library, loadAddons, page, pads, quick, scan, setEntry, settings, setSettings, systems, toast, type CustomEmulator } from "../state";
 import { LANGUAGES, say } from "../words";
-import { RetroRows } from "./library";
+import { Consoles } from "./consoles";
 import { ManyOf, ScriptEdit, Scripts } from "./game";
 import { lookForClashes } from "./clashes";
 import { RemotePlay } from "./remote";
 import { Updates } from "./updates";
 
 const win = (p: string) => { asleep.value = true; call("winsettings", { page: p }).catch(fail); };
-const CATS = [["library", "Library"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["remote", "Remote play"], ["addons", "Add-ons"], ["updates", "Updates"], ["upkeep", "Backups"], ["pc", "This PC"]] as const;
-const PANES: Record<Cat, () => any> = { library: Library, look: Look, pads: Pads, games: Starting, emulators: Emulators, remote: RemotePlay, addons: AddOns, updates: Updates, upkeep: Upkeep, pc: ThisPc };
+const CATS = [["library", "Library"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["consoles", "Consoles"], ["remote", "Remote play"], ["addons", "Add-ons"], ["updates", "Updates"], ["upkeep", "Backups"], ["pc", "This PC"]] as const;
+const PANES: Record<Cat, () => any> = { library: Library, look: Look, pads: Pads, games: Starting, emulators: Emulators, consoles: Consoles, remote: RemotePlay, addons: AddOns, updates: Updates, upkeep: Upkeep, pc: ThisPc };
 
 export function Settings() {
   const at = settingsAt.value, Pane = PANES[at], inPane = () => !!document.activeElement?.closest(".pane");
@@ -123,7 +123,6 @@ function Emulators() {
   const save = (l: CustomEmulator[]) => setSettings({ customEmulators: l }); const e = edit?.e, set = (p: Partial<CustomEmulator>) => setEdit({ ...edit!, e: { ...e!, ...p } });
   const hooked = ["retroarch", "dolphin", "pcsx2", "ppsspp", "duckstation", "cemu", "rpcs3", "xemu", "xenia", "melonds", "azahar", "mame", "scummvm", ...(s.customEmulators.length ? ["own"] : [])];
   return <><h2>Emulators</h2><Toggle title="Prefer emulators set up by Universal" note="They get saving from the quick menu, saved moments and automatic setup. Saves in your other emulators stay with those." on={s.preferOwnEmulators} set={(preferOwnEmulators) => setSettings({ preferOwnEmulators })} /><Toggle title="Pick up where you left off" note="Saves when you close a game and continues from there. Works with the built-in RetroArch." on={s.resumeGames} set={(resumeGames) => setSettings({ resumeGames })} /><Item title="Scripts for one emulator" value={Object.keys(s.emulatorHooks).length || "None"} onClick={() => setStep("scripts")} />
-    <h2>Classic games</h2><p class="lead">For every game that runs in RetroArch. One game can have its own, in its settings.</p><RetroRows value={s.retro} set={(retro) => setSettings({ retro })} />
     <Engines /><h2>Your own emulators</h2>{s.customEmulators.map((c, i) => <Item key={c.exe + i} title={c.name} note={c.systems.map((x) => systems.value.find((y) => y.id === x)?.short ?? x).join(", ")} onClick={() => setEdit({ at: i, e: c })} />)}<Item title="Add an emulator" note="One that Universal doesn't know yet" onClick={() => { setEdit({ at: null, e: { exe: "", name: "", args: '"{ImagePath}"', systems: [] } }); setStep("exe"); }} />
     {e && !step && <Sheet key="emu" label="Emulator" side onClose={() => setEdit(null)}><h1>{e.name || "New emulator"}</h1><Item title="Program" note={e.exe || undefined} value={e.exe ? undefined : "Choose"} onClick={() => setStep("exe")} /><Item title="Name" value={e.name || "Choose"} onClick={() => setStep("name")} /><Item title="Systems" note={e.systems.map((x) => systems.value.find((y) => y.id === x)?.name).join(", ") || undefined} value={e.systems.length ? undefined : "Choose"} onClick={() => setStep("systems")} /><Item title="How to start a game" note={e.args} onClick={() => setStep("args")} /><Item title="Save" disabled={!e.exe || !e.systems.length} onClick={() => { const n = { ...e, name: e.name || "Emulator" }; save(edit!.at === null ? [...s.customEmulators, n] : s.customEmulators.map((x, i) => (i === edit!.at ? n : x))); setEdit(null); toast(`${n.name} can be picked on each system's page`); }} />{edit!.at !== null && <Item danger title="Remove" onClick={() => { save(s.customEmulators.filter((_, i) => i !== edit!.at)); setEdit(null); }} />}</Sheet>}
     {e && step === "exe" && <PickPath title="Choose the emulator's program" ext={/\.exe$/i} onPick={(exe) => set({ exe, name: e.name || exe.split("\\").pop()!.replace(/\.exe$/i, "") })} onClose={() => setStep("")} />}{e && step === "name" && <Write title="Name" value={e.name} placeholder="Name" onSave={(name) => set({ name })} onClose={() => setStep("")} />}{e && step === "args" && <Write title="How to start a game" lead={<>{"{ImagePath}"} is the game's file. {"{ImageNameNoExt}"} and {"{ImageDir}"} work too.</>} value={e.args} placeholder={'"{ImagePath}"'} onSave={(args) => set({ args: args || '"{ImagePath}"' })} onClose={() => setStep("")} />}

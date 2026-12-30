@@ -171,7 +171,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         if (lib.Pick(e) is null) { backends.Say($"Looking for a {sys.Name} emulator"); lib.Hunt(sys.Id); }
         if (lib.MustAsk(e)) throw new LaunchException($"There's more than one {sys.Name} emulator on this PC.", sys.Id, true);
         var emu = lib.Pick(e) ?? throw new LaunchException($"No emulator for {sys.Name} is installed yet.", sys.Id);
-        Dictionary<string, string>? retro = null; if (emu.Managed) { retro = emu.EmulatorId == "retroarch" ? Emulation.RetroOptions.Merge(settings.Retro, e.Retro) : null; backends.Prepare(emu, slot, e.Resume, retro); s.Backend = emu.EmulatorId; }
+        Dictionary<string, string>? retro = null, own = settings.Consoles.GetValueOrDefault(sys.Id); if (emu.Managed) { retro = emu.EmulatorId == "retroarch" ? Emulation.RetroOptions.Merge(settings.Retro, own, e.Retro) : null; backends.Prepare(emu, slot, e.Resume, retro, Emulation.ConsoleOptions.Chosen(emu.Core ?? emu.EmulatorId, sys.Id, own, e.Retro)); s.Backend = emu.EmulatorId; }
         Before(e, s, emu.EmulatorId);
         file = Unpack(file, emu.Profile, sys);
         file = Playlist(e, file, emu.Profile);
