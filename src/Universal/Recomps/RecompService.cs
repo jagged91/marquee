@@ -64,7 +64,7 @@ internal sealed class RecompService
     public object Brief(Recomp r) => new { r.Id, r.Name, r.Game, r.System, r.Origin, r.Blurb, r.Downloads, r.Released, r.Easy, r.Keys, r.Genre, r.Size, r.Author, owned = OwnedAs(r), installed = Have(r.Id) != null, repo = Key(r.Id), color = lib.Systems.FirstOrDefault(s => s.Id == r.System)?.Color };
     public async Task<object> Front()
     {
-        var all = await Catalog.All(); var ok = all.Where(r => !r.Keys && r.Status != "ended").ToList();
+        var all = await Catalog.Now(); var ok = all.Where(r => !r.Keys && r.Status != "ended").ToList();
         // One tile per game: the recommended project stands for the others.
         List<Recomp> Best(IEnumerable<Recomp> l, int n) => [.. l.GroupBy(r => r.Origin + Titles.Key(r.Game)).Select(g => g.MaxBy(Rank)!).Take(n)];
         var mine = Best(ok.Where(r => OwnedAs(r) != null).OrderByDescending(Rank), 40);
@@ -78,7 +78,7 @@ internal sealed class RecompService
     }
     public async Task<object> Browse(string? system, string? genre, string? q, string sort, bool easy)
     {
-        var l = (await Catalog.All()).Where(r => !r.Keys).AsEnumerable(); if (system != null) l = l.Where(r => (r.System ?? "other") == system); if (genre != null) l = l.Where(r => r.Genre == genre); if (easy) l = l.Where(r => r.Easy);
+        var l = (await Catalog.Now()).Where(r => !r.Keys).AsEnumerable(); if (system != null) l = l.Where(r => (r.System ?? "other") == system); if (genre != null) l = l.Where(r => r.Genre == genre); if (easy) l = l.Where(r => r.Easy);
         if (q is { Length: > 0 }) { var w = q.Split(' ', StringSplitOptions.RemoveEmptyEntries); l = l.Where(r => w.All(x => $"{r.Game} {r.Name} {r.Author} {string.Join(' ', r.Games ?? [])}".Contains(x, StringComparison.OrdinalIgnoreCase))); }
         l = sort switch { "new" => l.OrderByDescending(r => r.Added), "updated" => l.OrderByDescending(r => r.Released), "name" => l.OrderBy(r => r.Game, StringComparer.OrdinalIgnoreCase), _ => l.OrderByDescending(r => (q is { Length: > 0 } && Titles.Key(r.Game) == Titles.Key(q) ? 1e12 : 0) + Rank(r)) };
         return l.Select(Brief).ToList();

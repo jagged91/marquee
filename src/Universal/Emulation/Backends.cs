@@ -35,20 +35,20 @@ internal sealed class Backends(LibraryService lib, Settings settings)
     public event Action<string>? Working;
     public void Say(string t) => Working?.Invoke(t);
 
-    static readonly Command[] RetroArchKeys = [new("save", [0x71]), new("load", [0x73]), new("fast", [0x20]), new("reset", [0x48]), new("menu", [0x70])];
+    static readonly Command[] RetroArchKeys = [new("save", [0x71]), new("load", [0x73]), new("fast", [0x20]), new("reset", [0x48])];
     static readonly Command[] Pcsx2Keys = [new("save", [0x70]), new("load", [0x72]), new("fast", [0x09]), new("menu", [0x1B])];
     public static Command[] Commands(string emulator) => emulator switch { "retroarch" => RetroArchKeys, "pcsx2" => Pcsx2Keys, _ => [] };
 
     /// <summary>Gets everything in place for one launch: core, BIOS, folders, controller, shortcuts.</summary>
-    public void Prepare(LibraryService.EmuChoice c, int? slot, bool? resume = null)
+    public void Prepare(LibraryService.EmuChoice c, int? slot, bool? resume = null, Dictionary<string, string>? retro = null)
     {
         var dir = Path.GetDirectoryName(c.Exe)!;
-        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames); else if (c.EmulatorId == "pcsx2") Pcsx2(dir);
+        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames, retro); else if (c.EmulatorId == "pcsx2") Pcsx2(dir);
     }
 
     // ---------- RetroArch ----------
     const string Bot = "https://buildbot.libretro.com/";
-    void RetroArch(string dir, string core, int? slot, bool keep)
+    void RetroArch(string dir, string core, int? slot, bool keep, Dictionary<string, string>? retro)
     {
         EnsureCore(dir, core);
         var info = CoreInfo.Load(Path.Combine(dir, "info", core + "_libretro.info"));
@@ -58,10 +58,10 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         QuietGuideButton(dir);
 
         string saves = Saves("retroarch"), states = States("retroarch"); Directory.CreateDirectory(saves); Directory.CreateDirectory(states); Directory.CreateDirectory(Bios);
-        File.WriteAllText(Path.Combine(dir, "marquee.cfg"), RetroArchConfig(saves, states, Bios, keep, slot is null ? keep : slot < 0), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "marquee.cfg"), RetroArchConfig(saves, states, Bios, keep, slot is null ? keep : slot < 0, RetroOptions.Lines(retro ?? RetroOptions.Merge(settings.Retro, null), retro != null && RetroOptions.Shader(retro, dir) != null)), new UTF8Encoding(false));
     }
 
-    internal static string RetroArchConfig(string saves, string states, string bios, bool keep, bool resume)
+    internal static string RetroArchConfig(string saves, string states, string bios, bool keep, bool resume, IEnumerable<(string, string)>? options = null)
     {
         static string P(string p) => p.Replace('\\', '/'); static string B(bool b) => b ? "true" : "false";
         var kv = new (string, string)[]
@@ -72,10 +72,12 @@ internal sealed class Backends(LibraryService lib, Settings settings)
             ("video_fullscreen", "true"), ("video_windowed_fullscreen", "true"), ("pause_nonactive", "true"), ("quit_press_twice", "false"), ("menu_show_start_screen", "false"), ("notification_show_save_state", "false"),
             // Nothing outside this PC can talk to it.
             ("network_cmd_enable", "false"), ("network_remote_enable", "false"), ("stdin_cmd_enable", "false"),
-            ("input_enable_hotkey", "nul"), ("input_save_state", "f2"), ("input_load_state", "f4"), ("input_toggle_fast_forward", "space"), ("input_reset", "h"), ("input_menu_toggle", "f1"),
+            ("input_enable_hotkey", "nul"), ("input_save_state", "f2"), ("input_load_state", "f4"), ("input_toggle_fast_forward", "space"), ("input_reset", "h"),
+            // Its own menu would answer to the same buttons as the quick menu. What people change most is in Universal instead.
+            ("input_menu_toggle", "nul"), ("input_menu_toggle_btn", "nul"), ("input_menu_toggle_axis", "nul"), ("input_menu_toggle_mbtn", "nul"),
             ("input_menu_toggle_gamepad_combo", "0"), ("input_quit_gamepad_combo", "0"),
         };
-        return string.Join("\n", kv.Select(x => $"{x.Item1} = \"{x.Item2}\"")) + "\n";
+        return string.Join("\n", kv.Concat(options ?? []).Select(x => $"{x.Item1} = \"{x.Item2}\"")) + "\n";
     }
 
     /// <summary>RetroArch's controller profiles open its own menu on the home button, which is ours.</summary>

@@ -46,7 +46,8 @@ function reveal(el: HTMLElement, instant: boolean) {
     } else {
       if (el.closest("[data-top]")) { p.scrollTo({ top: 0, behavior }); continue; }
       const block = el.closest<HTMLElement>("[data-block]") ?? el, b = block.getBoundingClientRect(), pad = c.height * 0.2; let d = 0;
-      if (b.height > c.height - pad) d = r.top - c.top - pad;
+      if (el.closest(".grid")) { const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), huge = document.documentElement.dataset.big === "2", up = c.top + rem * (huge ? 7.4 : 12.4), low = c.bottom - rem * (huge ? 9 : 12); if (b.top < up) d = b.top - up; else if (b.bottom > low) d = b.bottom - low; }
+      else if (b.height > c.height - pad) d = r.top - c.top - pad;
       else if (b.top < c.top + pad * 0.6) d = b.top - c.top - pad * 0.6; else if (b.bottom > c.bottom - pad * 0.7) d = b.bottom - c.bottom + pad * 0.7;
       if (d) p.scrollTo({ top: p.scrollTop + d, behavior });
     }

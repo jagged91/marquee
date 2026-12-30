@@ -35,7 +35,7 @@
 | Backups, updates, safe mode, diagnostics | Settings, Backups and Settings, Updates. |
 | Portable copy | Start with `--data <folder>`. |
 | Languages | English, Spanish, German, French, Brazilian Portuguese, Italian, Polish, Russian, Simplified Chinese. |
-| Full-screen settings | Settings, Look and sound: theme, text and cover size, names, clock, battery, backgrounds, music and volumes. |
+| Full-screen settings | Settings, Look and sound: theme, text size, games in a row, names, clock, battery, backgrounds, music and volumes. |
 
 ## Different on purpose
 

@@ -76,6 +76,15 @@ internal static class Around
 
     // ---------- launchers ----------
     static readonly Dictionary<string, string[]> Clients = new() { ["steam"] = ["steam"], ["epic"] = ["EpicGamesLauncher"], ["gog"] = ["GalaxyClient"], ["ubisoft"] = ["upc", "UbisoftConnect"], ["ea"] = ["EADesktop"], ["battlenet"] = ["Battle.net"], ["amazon"] = ["Amazon Games UI", "Amazon Games"], ["itch"] = ["itch"], ["humble"] = ["Humble App"], ["rockstar"] = ["Launcher", "RockstarService"] };
+    /// <summary>Programs whose windows belong to a store's own app: its main one, sign-in, updates.</summary>
+    static readonly Dictionary<string, string> Windows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["steam"] = "steam", ["steamwebhelper"] = "steam", ["EpicGamesLauncher"] = "epic", ["EpicWebHelper"] = "epic", ["GalaxyClient"] = "gog", ["GalaxyClient Helper"] = "gog", ["upc"] = "ubisoft", ["UbisoftConnect"] = "ubisoft", ["UplayWebCore"] = "ubisoft", ["UbisoftGameLauncher"] = "ubisoft", ["UbisoftGameLauncher64"] = "ubisoft",
+        ["EADesktop"] = "ea", ["EALauncher"] = "ea", ["EALaunchHelper"] = "ea", ["Origin"] = "ea", ["Battle.net"] = "battlenet", ["Battle.net Launcher"] = "battlenet", ["Amazon Games UI"] = "amazon", ["Amazon Games"] = "amazon", ["itch"] = "itch", ["Humble App"] = "humble",
+        ["Launcher"] = "rockstar", ["LauncherPatcher"] = "rockstar", ["SocialClubHelper"] = "rockstar", ["XboxPcApp"] = "xbox", ["WinStore.App"] = "xbox", ["RiotClientServices"] = "riot", ["RiotClientUx"] = "riot", ["Riot Client"] = "riot"
+    };
+    /// <summary>The store whose app this program is, or nothing.</summary>
+    public static string? StoreOf(string exe) => Windows.TryGetValue(Path.GetFileNameWithoutExtension(exe), out var s) && (s != "rockstar" || exe.Contains("Rockstar", StringComparison.OrdinalIgnoreCase)) ? s : null;
     public static bool ClientOpen(string source) => Clients.TryGetValue(source, out var n) && n.Any(x => { var l = Process.GetProcessesByName(x); foreach (var p in l) p.Dispose(); return l.Length > 0; });
     public static void CloseClient(string source)
     {

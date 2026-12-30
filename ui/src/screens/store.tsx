@@ -2,10 +2,14 @@ import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call } from "../bridge";
 import { focusFirst } from "../nav";
-import { Ask, Bulbs, Case, Item, Row, Sheet, size } from "../components";
+import { say } from "../words";
+import { Ask, Bulbs, Doing, Facts, Item, Sheet, size } from "../components";
+import { Behind, Deck, sized, type Spot } from "../deck";
+import { PlatformIcon } from "../icons";
+import { glyphSpot } from "./home";
+import { brief } from "./recomps";
 import { useColor } from "../themes";
-import { art, byId, fail, forget, jobs, launch, noEmulator, screen, sysById, toast, type Job } from "../state";
-import { Title } from "./library";
+import { playable, scene, useAside, art, byId, fail, forget, jobs, launch, noEmulator, screen, sysById, toast, type Job } from "../state";
 
 interface Item0 { id: string; repo: string; name: string; kind: string; about: string; systems?: string[]; needs?: string; featured?: boolean; players?: number }
 interface Found { repo: string; name: string; about?: string; stars: number; license?: string }
@@ -19,26 +23,27 @@ const STAGE: Record<string, string> = { queued: "Waiting", finding: "Finding the
 export const stageText = (j: Job) => (j.stage === "downloading" ? (j.total ? `Downloading, ${Math.floor((j.done / j.total) * 100)}%` : `Downloading, ${size(j.done)}`) : STAGE[j.stage] ?? j.stage);
 const active = (j?: Job) => !!j && !j.error && j.stage !== "done";
 
-/** In a case like everything else you can own, or wide with a picture of it running. */
-function Tile({ c, big, auto, tag }: { c: Item0; big?: boolean; auto?: boolean; tag?: string }) {
-  const j = jobs.value[c.repo], got = installed.value.some((i) => i.repo === c.repo), p = pics.value[c.id], tint = useColor(art(p?.icon ?? p?.shot) ?? undefined);
-  const state = active(j) ? stageText(j) : tag ?? (got ? "Installed" : (c.players ?? 1) > 1 ? `Up to ${c.players} players` : c.kind === "app" ? "App" : "Free");
-  return <button class={`card pack ${big ? "wide" : "poster"}`} data-f data-auto={auto ? "" : undefined} aria-label={c.name} style={{ "--tint": tint ?? "var(--ink-3)" }} onClick={() => { viewing.value = c.repo; }}><span class="art">{p?.shot && <img class="shot" src={art(p.shot)} alt="" />}{!big && <Case kind={c.kind === "app" ? "App" : "Game"} tint={tint}>{p?.icon ? <img class="icon" src={art(p.icon)} alt="" /> : <strong translate={false}>{c.name}</strong>}</Case>}{big && <em translate={false}>{c.name}</em>}{active(j) && <i class="meter"><u style={{ width: (j.stage === "downloading" && j.total ? (j.done / j.total) * 100 : j.stage === "queued" ? 0 : 100) + "%" }} /></i>}</span><span class="name"><span translate={false}>{c.name}</span><small>{state}</small></span></button>;
+const part = (j: Job) => (j.stage === "downloading" && j.total ? j.done / j.total : null);
+/** A picture of it running, or its icon on its own color. */
+function Face({ c }: { c: Item0 }) {
+  const p = pics.value[c.id], j = jobs.value[c.repo], tint = useColor(art(p?.icon ?? p?.shot) ?? undefined);
+  return <span class="wideface">{p?.shot ? <img src={art(p.shot)} alt="" /> : <span class="stand-in" style={{ "--tint": tint ?? "#4b5575" }}>{p?.icon ? <img class="icon" src={art(p.icon)} alt="" /> : <PlatformIcon id="pc" />}</span>}{active(j) && <i class="meter over"><u style={{ width: (part(j) ?? 0.1) * 100 + "%" }} /></i>}</span>;
 }
+const kindOf = (c?: Item0) => (c && (c.players ?? 1) > 1 ? say("Free, up to {0} players").replace("{0}", String(c.players)) : say(c?.kind === "app" ? "Free app" : "Free game"));
+const itemSpot = (c: Item0, tag?: string): Spot => { const j = jobs.value[c.repo], got = installed.value.some((i) => i.repo === c.repo); return { id: c.id, name: c.name, caption: c.name, face: <Face c={c} />, icon: got && !tag ? "\uE76C" : "\uE896", go: "Open", from: <><PlatformIcon id="pc" />{kindOf(c)}</>, meta: active(j) ? stageText(j) : tag ?? (got ? "Installed" : brief(c.about)), look: () => { looking.value = c.id; }, act: () => { viewing.value = c.repo; } }; };
+const looking = signal<string | null>(null);
 
 export function Store() {
   useEffect(() => { loadCatalog().then(() => { if (installed.value.length) call("store.updates").then((u) => { updates.value = u; }).catch(() => {}); }).catch(fail); if (!Object.keys(pics.value).length) call("store.art").then((a) => { if (a) pics.value = a; }).catch(() => {}); }, []);
-  const l = catalog.value, loaded = l.length > 0; useEffect(() => { if (loaded) focusFirst(undefined, ".pack[data-auto]"); }, [loaded]);
+  const l = catalog.value, loaded = l.length > 0; useEffect(() => { if (loaded) focusFirst(undefined, "[data-auto]"); }, [loaded]);
   const done = Object.values(jobs.value).filter((j) => j.stage === "done").length; useEffect(() => { loadCatalog().catch(() => {}); }, [done]);
   const top = l.filter((c) => c.featured && c.kind !== "emulator"), games = l.filter((c) => c.kind === "game" && !c.featured), fresh = updates.value.map((u) => ({ u, c: l.find((c) => c.repo === u.repo) })).filter((x) => x.c && (x.c.kind === "game" || x.c.kind === "app"));
-  if (!loaded) return <><Title text="Store" /><Bulbs /></>;
-  return <><Title text="Store" note="All free, tested, and ready for a controller" />
-    <Row title="Good places to start">{top.map((c, i) => <Tile big auto={i === 0} key={c.id} c={c} />)}</Row>
-    {fresh.length > 0 && <Row title="Updates ready">{fresh.map(({ u, c }) => <Tile key={u.repo} c={c!} tag={`${u.from} to ${u.to}`} />)}</Row>}
-    <Row title="Play together">{games.filter((c) => (c.players ?? 1) > 1).map((c) => <Tile key={c.id} c={c} />)}</Row>
-    <Row title="Play alone">{games.filter((c) => (c.players ?? 1) < 2).map((c) => <Tile key={c.id} c={c} />)}</Row>
-    <Row title="For your TV">{l.filter((c) => c.kind === "app" && !c.featured).map((c) => <Tile key={c.id} c={c} />)}</Row>
-    <section class="shelf"><Item title="Looking for console games rebuilt for PC?" note="Recomps has thousands, and sets them up with your own copies" onClick={() => { screen.value = { name: "recomps" }; }} /></section></>;
+  const shot = looking.value ? pics.value[looking.value]?.shot : undefined; useEffect(() => { scene.value = art(shot) ?? null; }, [shot]); useEffect(() => () => { scene.value = null; looking.value = null; }, []);
+  useAside(say("All free, tested and ready for a controller"));
+  if (!loaded) return <div class="finding"><Bulbs /></div>;
+  return <Deck shelves={[{ title: "Good places to start", wide: true, spots: top.map((c) => itemSpot(c)) }, { title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) },
+    { title: "Play together", wide: true, spots: games.filter((c) => (c.players ?? 1) > 1).map((c) => itemSpot(c)) }, { title: "Play alone", wide: true, spots: games.filter((c) => (c.players ?? 1) < 2).map((c) => itemSpot(c)) }, { title: "For your TV", wide: true, spots: l.filter((c) => c.kind === "app" && !c.featured).map((c) => itemSpot(c)) },
+    { title: "Console games, rebuilt for PC", spots: [glyphSpot("recomps", "Recomps", "\uE7FC", "Thousands, set up with your own copies", () => { screen.value = { name: "recomps" }; })] }]} />;
 }
 
 /** Emulators Universal brings along by itself. */
@@ -61,19 +66,18 @@ function Detail({ repo }: { repo: string }) {
   useEffect(() => { call<Detail>("store.details", { repo }).then(setD).catch((e) => setErr(e.message)); }, [repo]);
   const j = jobs.value[repo], got = installed.value.find((i) => i.repo === repo), entry = byId.value.get(j?.entryId ?? got?.entryId ?? ""); const close = () => { viewing.value = null; };
   const install = () => { call("store.install", { repo }).catch(fail); }; const notes = useMemo(() => plain(d?.release?.notes ?? "").slice(0, 1400), [d]), shot = d?.item && pics.value[d.item.id]?.shot;
-  if (gone) return <Ask title={`Uninstall ${d?.item?.name ?? got?.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setGone(false)} onYes={() => { call("store.uninstall", { repo }).then(loadCatalog).then(() => toast("Moved to the Recycle Bin")).catch(fail); }} />;
+  if (gone) return <Ask title={`Uninstall ${d?.item?.name ?? got?.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger pic={art(shot)} onClose={() => setGone(false)} onYes={() => { call("store.uninstall", { repo }).then(loadCatalog).then(() => toast("Moved to the Recycle Bin")).catch(fail); }} />;
   const update = got && d?.release && got.tag !== d.release.tag && new Date(d.release.date) > new Date(got.releaseDate);
-  return <Sheet label={repo} side onClose={close}>{shot && <img class="storeshot" src={art(shot)} alt="" />}<p class="eyebrow">{(d?.item?.players ?? 1) > 1 ? `Up to ${d!.item!.players} players` : repo}</p><h1>{d?.item?.name ?? d?.info.name ?? repo.split("/")[1]}</h1>
-    {err ? <p class="lead">{err}</p> : !d ? <Bulbs /> : <><p class="lead">{d.item?.about ?? d.info.about}</p>
-      {d.item?.needs && <p class="needs"><b>You'll need</b> {d.item.needs}. Universal doesn't provide it.</p>}
-      {active(j) ? <><div class="progress"><b>{stageText(j)}</b><i class="meter"><u style={{ width: (j.stage === "downloading" && j.total ? (j.done / j.total) * 100 : 100) + "%" }} /></i></div>{j.stage !== "installing" && <Item key="cancel" auto title="Cancel" onClick={() => call("store.cancel", { repo })} />}</> : <>
-        {j?.error && j.error !== "Cancelled" && <p class="needs bad">{j.error}</p>}
-        {entry && <Item key="open" auto title={entry.kind === "app" || entry.kind === "launcher" || entry.kind === "emulator" ? "Open" : "Play"} onClick={() => { close(); launch(entry); }} />}
-        {d.release && d.asset ? (!got || update) && <Item auto={!entry} title={got ? `Update to ${d.release.tag}` : "Install"} note={`${d.asset.name}${d.asset.digest ? ", checksum verified on download" : ""}`} value={d.asset.size ? size(d.asset.size) : undefined} onClick={install} /> : <p class="needs">{d.release ? "The latest release has no Windows download." : "This project hasn't published any releases."}</p>}
-        {got && <Item title="Uninstall" danger onClick={() => setGone(true)} />}</>}
-      <Item key="page" title="Project page" note={`github.com/${repo}`} onClick={() => { close(); call("browser", { url: "https://github.com/" + repo }).catch(fail); }} />
-      <p class="facts">{[`${d.info.stars.toLocaleString()} stars`, d.info.license && d.info.license !== "NOASSERTION" ? d.info.license + " license" : null, d.release ? `Released ${new Date(d.release.date).toLocaleDateString()}` : null].filter(Boolean).join("   ")}</p>
-      {notes && <button class="notes" data-f><b>What's new in {d.release!.tag}</b>{"\n"}{notes}</button>}</>}
+  const name = d?.item?.name ?? d?.info.name ?? repo.split("/")[1];
+  return <Sheet label={name} page onClose={close} left={active(j) ? say("You can leave. It finishes on its own.") : undefined} behind={<Behind src={art(shot)} />}>
+    <header><span class="src"><PlatformIcon id="pc" />{kindOf(d?.item)}</span><h1 translate={false} data-long={sized(name)}>{name}</h1>{err ? <p class="lead">{err}</p> : !d ? <Bulbs /> : <><p class="lead">{d.item?.about ?? d.info.about}</p>
+      {d.item?.needs && <p class="needs"><b>You'll need</b> {d.item.needs}. <span>Universal doesn't provide it.</span></p>}{!active(j) && j?.error && j.error !== "Cancelled" && <p class="needs bad">{j.error}</p>}{!active(j) && !(d.release && d.asset) && <p class="needs">{d.release ? "The latest release has no Windows download." : "This project hasn't published any releases."}</p>}
+      <div class="gos" data-row key={active(j) ? "busy" : "ready"}>{active(j) ? <><Doing text={stageText(j).replace(/, \d+%$/, "")} part={part(j)} />{j.stage !== "installing" && <button class="go" data-f onClick={() => call("store.cancel", { repo })}>Cancel</button>}</> : <>
+        {entry && <button class="go main" data-f data-auto onClick={() => { close(); launch(entry); }}><i class="fi">{playable(entry) ? "\uF5B0" : "\uE8A7"}</i>{playable(entry) ? "Play" : "Open"}</button>}
+        {d.release && d.asset && (!got || update) && <button class={`go ${entry ? "" : "main"}`} data-f data-auto={entry ? undefined : ""} onClick={install}>{!entry && <i class="fi">{"\uE896"}</i>}{got ? `Update to ${d.release.tag}` : "Install"}</button>}{got && <button class="go" data-f onClick={() => setGone(true)}>Uninstall</button>}</>}
+        <button class="go" data-f onClick={() => { close(); call("browser", { url: "https://github.com/" + repo }).catch(fail); }}>Project page</button></div></>}</header>
+    {d && <><Facts of={[["Version", d.release?.tag], ["Released", d.release && new Date(d.release.date).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })], ["Size", d.asset?.size ? size(d.asset.size) : ""], ["License", d.info.license && d.info.license !== "NOASSERTION" ? d.info.license : ""], ["Stars on GitHub", d.info.stars.toLocaleString()], ["Download", d.asset?.digest ? "Checked against its checksum" : ""]]} />
+      {notes && <button class="say" data-f translate={false}><b translate={undefined}>What's new</b>{"\n"}{notes}</button>}</>}
   </Sheet>;
 }
 

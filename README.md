@@ -27,7 +27,7 @@ The one place to play. Universal is a console mode for Windows PCs: it finds eve
 - **Music and Discord.** Pause or skip Spotify and anything else that shows up in Windows' media controls from the quick menu. Universal can also show friends on Discord what you're playing.
 - **A small store where everything works.** Free, open source games and TV apps, each one installed and started through Universal before it was listed. They come straight from their GitHub releases, set up to start without a mouse.
 - **A library you can shape.** Descriptions, scores, statuses, lists, notes, saved filters, statistics, and a random pick when you can't decide. Games you own but haven't installed show up too. Coming from Playnite? [Bring your library along](docs/PLAYNITE.md#moving-over).
-- **Yours to change.** Ten themes, backgrounds that take on the color of the game, ten fonts, text and cover size, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md), including many made for Playnite. In nine languages.
+- **Yours to change.** Ten themes, backgrounds that take on the color of the game, ten fonts, text size, games in a row, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md), including many made for Playnite. In nine languages.
 - **A browser and a file manager**, both built for the couch.
 
 Universal doesn't include or download games you need to own. Ports that need original game files say so.

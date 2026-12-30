@@ -45,12 +45,12 @@ internal sealed partial class Host : IDisposable
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };
         media = new(m => shell.Emit("media", m)); _ = media.Start();
         wm.SessionShown += s => _ = Task.Run(() => launcher.Began(s));
-        wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need an answer first. The left stick moves the pointer and A clicks.", 6);
+        wm.LauncherWaiting += s => Say($"{s.Entry.CustomName ?? s.Entry.Name} hasn't started yet", "Its launcher may need you first, to sign in or update. The left stick moves the pointer and A clicks.", 6);
         backends.Working += t => shell.Emit("working", t);
         wm.NothingLeft += GoHome; wm.FrontChanged += on => { shell.Emit("front", on ? true : shell.Apps.ContainsKey(Win32.GetForegroundWindow()) ? "own" : false); if (on) Ui(() => shell.SetBusy(false)); };
         wm.ElevatedWindow += w => Say("This window is running as administrator", "Windows blocks controller input to it. Restart Universal as administrator from Settings to control windows like this.", 7);
 
-        pads.Tick += (s, dt) => { if (s.Buttons != 0) SystemControl.StayAwake(); router.Tick(s, dt); };
+        pads.Tick += (s, dt) => { if (s.Buttons != 0) SystemControl.StayAwake(); if (s.Buttons != 0) pressed = Environment.TickCount64; router.Tick(s, dt); };
         pads.OrderChanged += o => { settings.PadOrder = [.. o.Where(k => !k.StartsWith("pad-"))]; settings.Save(); }; pads.Asked += (keys, done) => shell.Emit("padask", new { keys, done });
         pads.DevicesChanged += () => { shell.Emit("pads", pads.Connected); _ = PadsMoved(); };
         router.UiButton += (b, rep) => { if (shell.Apps.TryGetValue(Win32.GetForegroundWindow(), out var a)) shell.Emit(a, "pad", new { b, rep }); else shell.Emit("pad", new { b, rep }); }; wm.Pages = shell.Apps.ContainsKey; router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b)); keyboard.Into = (text, key) => { if (wm.ModeNow() != Mode.Pane) return false; addons.Playnite.Pad(text is null ? "key" : "type", text ?? key.ToString()); return true; }; router.PaneButton += (b, _) => addons.Playnite.Pad(b);
@@ -84,7 +84,10 @@ internal sealed partial class Host : IDisposable
     }
     /// <summary>What Steam calls this game: its own number, or the hidden shortcut's if that's how it was started.</summary>
     static uint? SteamLayout(Entry e, Session? s) => Stores.SteamDir is null ? null : e.Source == "steam" && uint.TryParse(e.SteamAppId, out var id) ? id : s?.ViaSteam == true ? SteamBridge.Shortcut : null;
-    void Back(nint h) { Ui(keyboard.Dismiss); shell.Emit("leaving"); wm.Activate(h); if (wm.Find(h)?.Override == Mode.Game) Park(h); Ui(() => shell.SetBusy(true)); }
+    long pressed;
+    /// <summary>Until every button is up. The press that chose "back to the game" would count in the game as well.</summary>
+    void LetGo() { for (var until = Environment.TickCount64 + 2000; Environment.TickCount64 < until && Environment.TickCount64 - Volatile.Read(ref pressed) < 90;) Thread.Sleep(15); }
+    void Back(nint h) { Ui(keyboard.Dismiss); shell.Emit("leaving"); LetGo(); wm.Activate(h); if (wm.Find(h)?.Override == Mode.Game) Park(h); Ui(() => shell.SetBusy(true)); }
     /// <summary>The real pointer stays wherever it was last put, on top of the game. The corner is out of the way.</summary>
     void Park(nint h) { if (!wm.Active || h == shell.Handle || Win32.GetForegroundWindow() != h) return; var m = Win32.MonitorRect(h); Win32.SetCursorPos(m.R - 1, m.B - 1); }
     void Chord(Btn b)
@@ -115,7 +118,7 @@ internal sealed partial class Host : IDisposable
         shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, behind, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : null });
         if (!away) return;
         await Task.WhenAny(ready.Task, Task.Delay(700)); opening = false; if (w is null) { GoHome(); return; }
-        Ui(() => { wm.StopWaiting(); keyboard.Dismiss(); wm.Active = true; restored = false; shell.SetBusy(false); Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("front", true); });
+        Ui(() => { wm.StopWaiting(); keyboard.Dismiss(); wm.Active = true; restored = false; shell.SetBusy(false); Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("front", true); wm.HoldBack(Win32.GetForegroundWindow()); });
     }
     List<string> Players()
     {
@@ -293,7 +296,7 @@ internal sealed partial class Host : IDisposable
                 return new
                 {
                     path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = all?.Select(Copy), chosen = all is null ? null : LibraryService.Find(all, e.Emulator)?.Key, uses = use?.Name,
-                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
+                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.Retro, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
                 };
             }
             case "game.menu": { var e = E(); var r = Running(e.Id); return new { layout = SteamLayout(e, r?.S) is > 0, rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
@@ -342,7 +345,7 @@ internal sealed partial class Host : IDisposable
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
             case "app": await await shell.Dispatcher.InvokeAsync(() => OpenApp(S("name"), p.TryGetProperty("at", out var spot) && spot.ValueKind == JsonValueKind.String ? spot.GetString() : null)); return true;
-            case "app.leave": { var to = S("to"); CloseApp(S("name")); if (to is "store" or "settings" or "recomps" or "games" or "systems") shell.Emit("go", to); return true; }
+            case "app.leave": { var to = S("to"); CloseApp(S("name")); if (to == "files") await await shell.Dispatcher.InvokeAsync(() => OpenApp(to, O("at"))); else if (to is "store" or "settings" or "recomps" or "games" or "systems") shell.Emit("go", new { to, view = p.TryGetProperty("view", out var v) ? v : (JsonElement?)null }); return true; }
             case "app.start": { var id = E().Id; GoHome(); shell.Emit("start", new { id }); return true; }
             case "quick.ready": quickReady?.TrySetResult(); return true;
             case "capture": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); await Task.Delay(900); await TakePicture(h); return true; }
@@ -411,7 +414,8 @@ internal sealed partial class Host : IDisposable
         while (true)
         {
             using var c = await l.AcceptTcpClientAsync(); using var r = new StreamReader(c.GetStream());
-            while (await r.ReadLineAsync() is { } line)
+            async Task<string?> Next() { try { return await r.ReadLineAsync(); } catch (IOException) { return null; } } // a client that was cut off mustn't end the port
+            while (await Next() is { } line)
                 try
                 {
                     var t = line.Split(' '); var inv = System.Globalization.CultureInfo.InvariantCulture;

@@ -171,12 +171,13 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         if (lib.Pick(e) is null) { backends.Say($"Looking for a {sys.Name} emulator"); lib.Hunt(sys.Id); }
         if (lib.MustAsk(e)) throw new LaunchException($"There's more than one {sys.Name} emulator on this PC.", sys.Id, true);
         var emu = lib.Pick(e) ?? throw new LaunchException($"No emulator for {sys.Name} is installed yet.", sys.Id);
-        if (emu.Managed) { backends.Prepare(emu, slot, e.Resume); s.Backend = emu.EmulatorId; }
+        Dictionary<string, string>? retro = null; if (emu.Managed) { retro = emu.EmulatorId == "retroarch" ? Emulation.RetroOptions.Merge(settings.Retro, e.Retro) : null; backends.Prepare(emu, slot, e.Resume, retro); s.Backend = emu.EmulatorId; }
         Before(e, s, emu.EmulatorId);
         file = Unpack(file, emu.Profile, sys);
         file = Playlist(e, file, emu.Profile);
         var args = Fill(emu.Profile.Args, file);
         if (emu.Managed && emu.EmulatorId == "retroarch" && slot is >= 0) args = $"-e {slot} " + args;
+        if (retro != null && Emulation.RetroOptions.Shader(retro, Path.GetDirectoryName(emu.Exe)!) is { } look) args = $"--set-shader \"{look}\" " + args;
         if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args = e.ExtraArgs.Contains("{Image") ? Expand(e.ExtraArgs, e, file, emu.Folder) : args + " " + Expand(e.ExtraArgs, e, file, emu.Folder); // naming the file means "this is the whole command line"
         var layout = Store.Policy.HandsOff(e.System) ? null : Emulation.Buttons.For(e.System, settings.NintendoButtons);
         var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players(), e.System, layout) : layout != null && !Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, false, Players(), e.System, layout) : null;

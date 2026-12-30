@@ -1,10 +1,13 @@
+import type { ComponentChildren } from "preact";
 import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call } from "../bridge";
 import { busy, FIXED, GROUPS, matches, plain, pool, run, SORTS, VALUES, type Group, type View } from "../filter";
-import { Ask, Card, Glyph, Item, Pick, Sheet, storeName, Toggle, usePad, Write } from "../components";
-import { marking, fail, launch, library, page, setSettings, settings, shown, sysById, toast, type Entry } from "../state";
+import { Ask, From, Glyph, Item, playedFor, Pick, Sheet, storeName, Toggle, usePad, Write } from "../components";
+import { art, installed, marking, fail, launch, library, page, setSettings, settings, shown, sysById, toast, type Entry } from "../state";
 import { sfx } from "../sfx";
+import { say } from "../words";
+import { Box, sized } from "../deck";
 
 /** One view per list, so going back to Games finds it the way you left it. */
 export const views = signal<Record<string, View>>({});
@@ -13,10 +16,10 @@ export const setView = (k: string, v: View) => { views.value = { ...views.value,
 export const label = (g: Group, v: string) => (g === "source" ? (v === "port" ? "PC ports" : v === "rom" ? "Console games" : v === "pc" ? "Other PC games" : storeName(v)) : g === "system" ? sysById.value.get(v)?.name ?? v : v);
 
 /** Everything about narrowing a list down, in one place. */
-export function FilterSheet({ k, base, onClose, onSelect }: { k: string; base?: Entry[]; onClose: () => void; onSelect?: () => void }) {
+export function FilterSheet({ k, base, onClose, onSelect, children }: { children?: ComponentChildren; k: string; base?: Entry[]; onClose: () => void; onSelect?: () => void }) {
   const v = viewOf(k), f = v.filter; const [group, setGroup] = useState<Group | null>(null), [saving, setSaving] = useState(false), [managing, setManaging] = useState(false);
   const set = (p: Partial<View["filter"]>) => setView(k, { ...v, filter: { ...f, ...p } });
-  const from = base ?? pool(f.hidden ? library.value : shown.value, f), n = from.filter((e) => matches(e, f)).length;
+  const all = base ?? pool(f.hidden ? library.value : shown.value, f), from = installed(all, f), n = from.filter((e) => matches(e, f)).length;
   const counts = (g: Group) => { const m = new Map<string, number>(); for (const e of from) if (matches(e, f, f.every ? undefined : g)) for (const x of VALUES[g](e)) m.set(x, (m.get(x) ?? 0) + 1); return m; };
   const pickIn = (g: Group, x: string) => { const now = f.pick[g] ?? []; set({ pick: { ...f.pick, [g]: now.includes(x) ? now.filter((y) => y !== x) : [...now, x] } }); };
   if (group) {
@@ -28,8 +31,7 @@ export function FilterSheet({ k, base, onClose, onSelect }: { k: string; base?: 
   if (managing) return <Presets onClose={() => setManaging(false)} />;
   const have = GROUPS.filter(([g]) => (g !== "system" || !base) && (f.pick[g]?.length || new Set(from.flatMap((e) => VALUES[g](e))).size > 1)), full = busy(f) > 0;
   return <Sheet key="main" label="Filter" side onClose={onClose}><h1>Filter</h1><p class="lead">{n.toLocaleString()} {n === 1 ? "game" : "games"}</p>
-    <Item auto title={n === 1 ? "Show it" : `Show these ${n.toLocaleString()}`} onClick={onClose} />{full && <Item title="Clear everything" onClick={() => { setView(k, { ...v, filter: { pick: {} } }); }} />}
-    {!base && settings.value.showUninstalled && <Pick title="Installed" value={f.own ?? ""} options={[["", "All I own"], ["here", "Installed"], ["away", "Not installed"]]} set={(own) => set({ own: own || undefined })} />}
+    {settings.value.showUninstalled && all.some((e) => !e.installed) && <Toggle title="Installed only" note="Stays this way on every tab, until you change it" on={settings.value.installedOnly} set={(installedOnly) => setSettings({ installedOnly })} />}<Item auto title={n === 1 ? "Show it" : `Show these ${n.toLocaleString()}`} onClick={onClose} />{full && <Item title="Clear everything" onClick={() => { setView(k, { ...v, filter: { pick: {} } }); }} />}{children}
     <Toggle title="Favorites only" on={!!f.fav} set={(fav) => set({ fav })} />{!base && <Toggle title="Include console games" on={!!f.roms} set={(roms) => set({ roms })} />}
     <h2>Narrow it down</h2>{have.map(([g, t]) => <Item key={g} title={t} value={f.pick[g]?.map((x) => label(g, x)).join(", ") || "Any"} onClick={() => setGroup(g)} />)}
     <h2>More</h2><Toggle title="Must match every pick" note="Off means any of the picks in a group will do" on={!!f.every} set={(every) => set({ every })} />{!base && <Toggle title="Hidden games" note="Shows only the ones you've hidden" on={!!f.hidden} set={(hidden) => set({ hidden })} />}
@@ -51,7 +53,7 @@ export function PickOne({ items, onClose }: { items: Entry[]; onClose: () => voi
   const from = useMemo(() => items.filter((e) => e.installed), []); const roll = (not?: Entry) => { const l = from.filter((e) => e !== not); return l[Math.floor(Math.random() * l.length)] ?? from[0]; };
   const [e, setE] = useState<Entry | undefined>(() => roll()); if (!e) return <Ask title="Nothing to pick from" body="None of the listed games are installed." yes="Close" onClose={onClose} onYes={onClose} />;
   const m = [e.facts.genres?.[0], e.facts.released?.slice(0, 4)].filter(Boolean).join(", ");
-  return <Sheet label="Pick for me" onClose={onClose}><div class="pickone"><Card key={e.id} e={e} onPlay={() => { onClose(); launch(e); }} /><div><h1 translate={false}>{e.name}</h1><p class="lead">{m || "\u00a0"}</p><Item auto title="Play this" onClick={() => { onClose(); launch(e); }} /><Item title="Another one" onClick={() => { sfx.tab(); setE(roll(e)); }} /><Item title="Tell me more" onClick={() => { onClose(); page.value = e.id; }} /></div></div></Sheet>;
+  return <Sheet label="Pick for me" onClose={onClose}><div class="pickone"><div class="picture" key={e.id} style={e.hero ? { backgroundImage: `url(${art(e.hero)})` } : undefined} aria-hidden="true">{!e.hero && <Box e={e} />}</div><p class="how">How about this one?</p><h1 translate={false} data-long={sized(e.name)}>{e.name}</h1><span class="src"><From e={e} />{(m || e.played > 0) && <span>{[m, playedFor(e.played)].filter(Boolean).map(say).join(", ")}</span>}</span><div class="gos" data-row><button class="go main" data-f data-auto onClick={() => { onClose(); launch(e); }}><i class="fi">{"\uF5B0"}</i>Play this</button><button class="go" data-f onClick={() => { sfx.tab(); setE(roll(e)); }}>Another one</button><button class="go" data-f onClick={() => { onClose(); page.value = e.id; }}>Tell me more</button></div></div></Sheet>;
 }
 
 /** Changing many games in one go. */
@@ -73,4 +75,4 @@ export function useSelect() {
   useEffect(() => { marking.value = !!on; return () => { marking.value = false; }; }, [!!on]);
   return { on, start: () => setOn(new Set()), flip, bar: on && <div class="selecting"><b>{on.size} selected</b><span><Glyph b="a" /> marks, <Glyph b="x" /> changes them, <Glyph b="b" /> stops</span></div>, sheet: bulk && on ? <Bulk ids={[...on]} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setOn(null); }} /> : null };
 }
-export const listed = (k: string) => { const v = viewOf(k); return run(v.filter.hidden ? library.value : shown.value, v, settings.value.statuses); };
+export const listed = (k: string) => { const v = viewOf(k); return run(installed(v.filter.hidden ? library.value : shown.value, v.filter), v, settings.value.statuses); };

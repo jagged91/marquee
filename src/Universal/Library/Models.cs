@@ -129,6 +129,8 @@ internal sealed class Entry
     public bool? Resume { get; set; }
     public bool? SteamInput { get; set; }
     public bool? SetUpPads { get; set; }
+    /// <summary>RetroArch choices for this game only.</summary>
+    public Dictionary<string, string>? Retro { get; set; }
     public bool Manual { get; set; }
     public int PlayCount { get; set; }
     public DateTime? Modified { get; set; }
@@ -153,7 +155,7 @@ internal sealed class Entry
     public void KeepUserData(Entry o)
     {
         CustomName = o.CustomName; CustomKind = o.CustomKind; Favorite = o.Favorite; Hidden = o.Hidden; Added = o.Added; LastPlayed = StoreLast is { } sl && sl > (o.LastPlayed ?? default) ? sl : o.LastPlayed;
-        PlaySeconds = Math.Max(o.PlaySeconds, StorePlay); Input = o.Input; Borderless = o.Borderless; Emulator = o.Emulator; ExtraArgs = o.ExtraArgs; Manual = o.Manual; Version = o.Version; Resume = o.Resume; SteamInput = o.SteamInput; SetUpPads = o.SetUpPads;
+        PlaySeconds = Math.Max(o.PlaySeconds, StorePlay); Input = o.Input; Borderless = o.Borderless; Emulator = o.Emulator; ExtraArgs = o.ExtraArgs; Manual = o.Manual; Version = o.Version; Resume = o.Resume; SteamInput = o.SteamInput; SetUpPads = o.SetUpPads; Retro = o.Retro;
         PlayCount = o.PlayCount; Modified = o.Modified; Status = o.Status; Score = o.Score; Notes = o.Notes; SortName = o.SortName; Lists = o.Lists; Edits = o.Edits; Actions = o.Actions; Way = o.Way; Hooks = o.Hooks; SkipSharedHooks = o.SkipSharedHooks; Hdr = o.Hdr; Watch = o.Watch;
         if (Size == 0) Size = o.Size; SteamAppId ??= o.SteamAppId;
     }

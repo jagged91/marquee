@@ -41,6 +41,9 @@ internal sealed class RecompCatalog(IReadOnlyList<SystemDef> systems)
     public List<Recomp> Cached { get { if (all is null && File.Exists(Slim)) Keep(Json.Load<List<Recomp>>(Slim) ?? []); return all ?? []; } }
     void Keep(List<Recomp> l) { byId = l.GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First()); byRepo = l.GroupBy(x => x.Repo.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First()); all = l; }
 
+    /// <summary>For showing the list: the copy on disk straight away, brought up to date behind it for the next visit. Only the very first visit waits.</summary>
+    public Task<List<Recomp>> Now() { var have = Cached; var fetch = Task.Run(() => All()); if (have.Count == 0) return fetch; fetch.ContinueWith(t => Log.Warn("recomp catalog: " + t.Exception!.InnerException?.Message), TaskContinuationOptions.OnlyOnFaulted); return Task.FromResult(have); }
+
     /// <summary>At most one request an hour, and the server only sends the list again when it changed.</summary>
     public async Task<List<Recomp>> All(TimeSpan? fresh = null)
     {

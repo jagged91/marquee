@@ -3,9 +3,9 @@ import { Sheet } from "./components";
 import { focus } from "./nav";
 import { addons, art, settings, setSettings, sysById, type Entry } from "./state";
 
-const THEMES: [string, string][] = [["midnight", "Midnight"], ["black", "Black, for OLED"], ["slate", "Slate"], ["forest", "Forest"], ["wine", "Wine"], ["abyss", "Deep sea"], ["sunset", "Sunset"], ["neon", "Neon grid"], ["phosphor", "Green screen"], ["plum", "Plum"]];
+const THEMES: [string, string][] = [["game", "Follows the game"], ["midnight", "Midnight"], ["black", "Black, for OLED"], ["slate", "Slate"], ["forest", "Forest"], ["wine", "Wine"], ["abyss", "Deep sea"], ["sunset", "Sunset"], ["neon", "Neon grid"], ["phosphor", "Green screen"], ["plum", "Plum"]];
 export const LIGHTS: [string, string][] = [["theme", "Match the theme"], ["amber", "Amber"], ["coral", "Coral"], ["rose", "Rose"], ["violet", "Violet"], ["ice", "Ice"], ["mint", "Mint"]];
-export const themeName = (id: string) => THEMES.find((t) => t[0] === id)?.[1] ?? addons.value.find((a) => "addon:" + a.id === id)?.name ?? "Midnight";
+export const themeName = (id: string) => THEMES.find((t) => t[0] === id)?.[1] ?? addons.value.find((a) => "addon:" + a.id === id)?.name ?? "Follows the game";
 
 /** Every theme as a small picture of itself. Moving over one tries it on. */
 export function Themes({ onClose }: { onClose: () => void }) {
@@ -13,15 +13,15 @@ export function Themes({ onClose }: { onClose: () => void }) {
   const tryOn = (theme: string, accent: string) => { root.dataset.theme = theme; root.dataset.accent = accent; };
   useEffect(() => { const el = document.querySelector<HTMLElement>(".looks .on"); if (el) focus(el, true); return () => tryOn(settings.value.theme.startsWith("addon:") ? "midnight" : settings.value.theme, settings.value.accent); }, []);
   // Each theme brings its own lights, unless the player has chosen some.
-  const lights = was.current.accent === "amber" && was.current.theme === "midnight" ? "theme" : was.current.accent, use = (theme: string) => { setSettings({ theme, accent: lights }); onClose(); };
+  const lights = was.current.accent, use = (theme: string) => { setSettings({ theme, accent: lights }); onClose(); };
   return <Sheet label="Theme" onClose={onClose} hints={[["a", "Use"], ["b", "Back"]]}><h1>Theme</h1><div class="looks">
     {THEMES.map(([id, name]) => <button key={id} data-f data-auto={id === settings.value.theme ? "" : undefined} class={id === settings.value.theme ? "on" : ""} onFocus={() => tryOn(id, lights)} onClick={() => use(id)}><span class="look" data-theme={id} data-accent={lights} aria-hidden="true"><span class="room" /><i /><i /><i /><u /></span><b>{name}</b></button>)}
     {extra.map((a) => <button key={a.id} data-f class={"addon:" + a.id === settings.value.theme ? "on" : ""} onClick={() => use("addon:" + a.id)}><span class="look" data-theme="midnight" data-accent="amber" aria-hidden="true"><span class="room" /><i /><i /><i /><u /></span><b>{a.name}</b></button>)}
   </div></Sheet>;
 }
 
-export const FONTS: [string, string, string][] = [["marquee", "Marquee", "Tall and bright, like a cinema sign"], ["clean", "Clean", "Simple and modern"], ["round", "Rounded", "Soft and friendly"], ["grotesque", "Poster", "A bit of character"], ["story", "Storybook", "Classic, with serifs"], ["speed", "Speed", "Sporty and technical"], ["space", "Space", "Wide and futuristic"], ["arcade", "Arcade", "Pixels"], ["read", "Easy to read", "Extra clear letters"], ["windows", "Windows", "The same as your PC"]];
-export const fontName = (id: string) => FONTS.find((f) => f[0] === id)?.[1] ?? "Marquee";
+export const FONTS: [string, string, string][] = [["universal", "Universal", "Light and open"], ["marquee", "Marquee", "Tall and bright, like a cinema sign"], ["clean", "Clean", "Simple and modern"], ["round", "Rounded", "Soft and friendly"], ["grotesque", "Poster", "A bit of character"], ["story", "Storybook", "Classic, with serifs"], ["speed", "Speed", "Sporty and technical"], ["space", "Space", "Wide and futuristic"], ["arcade", "Arcade", "Pixels"], ["read", "Easy to read", "Extra clear letters"], ["windows", "Windows", "The same as your PC"]];
+export const fontName = (id: string) => FONTS.find((f) => f[0] === id)?.[1] ?? "Universal";
 /** Moving over one tries it on everything. */
 export function Fonts({ onClose }: { onClose: () => void }) {
   const root = document.documentElement; useEffect(() => () => { root.dataset.font = settings.value.font; }, []);

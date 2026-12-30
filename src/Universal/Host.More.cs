@@ -81,6 +81,7 @@ internal sealed partial class Host
                 case "emulator": e.Emulator = v.GetString(); break;
                 case "version": e.Version = v.GetInt32() is >= 0 and var vi && vi < e.Files?.Count ? e.Files[vi].Path : null; break;
                 case "resume": e.Resume = Maybe(v); break;
+                case "retro": e.Retro = v.ValueKind == JsonValueKind.Object ? v.EnumerateObject().Where(o => Emulation.RetroOptions.All.TryGetValue(o.Name, out var ok) && o.Value.ValueKind == JsonValueKind.String && ok.Contains(o.Value.GetString())).ToDictionary(o => o.Name, o => o.Value.GetString()!) is { Count: > 0 } r ? r : null : null; break;
                 case "steamInput": e.SteamInput = Maybe(v); break;
                 case "setUpPads": e.SetUpPads = Maybe(v); break;
                 case "args": e.ExtraArgs = v.GetString(); break;

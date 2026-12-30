@@ -134,7 +134,7 @@ internal sealed class Settings
     public Dictionary<string, bool> Pointer { get; set; } = [];
     /// <summary>Clashes with Steam or Windows the player has dealt with or doesn't mind.</summary>
     public List<string> Settled { get; set; } = [];
-    public string Accent { get; set; } = "amber";
+    public string Accent { get; set; } = "theme";
     public string BrowserHome { get; set; } = "https://duckduckgo.com/";
     public List<string> ExtraFolders { get; set; } = [];
     public List<string> ExcludedFolders { get; set; } = [];
@@ -145,6 +145,8 @@ internal sealed class Settings
     public bool PreferOwnEmulators { get; set; } = true;
     /// <summary>Save when a game closes and pick up there next time.</summary>
     public bool ResumeGames { get; set; } = true;
+    /// <summary>What RetroArch does in every game. See RetroOptions.</summary>
+    public Dictionary<string, string> Retro { get; set; } = [];
     /// <summary>Point each player in an emulator at the right controller when a game starts.</summary>
     public bool SetUpPads { get; set; } = true;
     /// <summary>Whoever starts the game is player 1, whatever the order says.</summary>
@@ -156,6 +158,8 @@ internal sealed class Settings
     // ---------- library ----------
     /// <summary>Show games you own but haven't installed.</summary>
     public bool ShowUninstalled { get; set; } = true;
+    /// <summary>Lists leave out what isn't installed, whatever else they're narrowed down to.</summary>
+    public bool InstalledOnly { get; set; } = true;
     public bool ImportPlaytime { get; set; } = true;
     /// <summary>start | daily | never</summary>
     public string ScanWhen { get; set; } = "start";
@@ -171,6 +175,8 @@ internal sealed class Settings
     public Dictionary<string, Library.Hooks> EmulatorHooks { get; set; } = [];
     public string? OnStart { get; set; }
     public string? OnExit { get; set; }
+    /// <summary>Games from the Microsoft Store stand still while Universal is in front. They would react to the controller otherwise.</summary>
+    public bool HoldStoreGames { get; set; } = true;
     public bool CloseLaunchers { get; set; }
     // ---------- look and sound ----------
     /// <summary>default, random, off, or one of <see cref="Shell.LaunchVideos"/> by id; and the ones random leaves out.</summary>
@@ -186,7 +192,7 @@ internal sealed class Settings
     /// <summary>Where A is in Nintendo games: "auto" as each was made, "right" like Nintendo, "bottom" like everyone else.</summary>
     public string NintendoButtons { get; set; } = "auto";
     /// <summary>Which pair of typefaces the interface uses.</summary>
-    public string Font { get; set; } = "marquee";
+    public string Font { get; set; } = "universal";
     /// <summary>Minutes without a press before the artwork show starts. 0 never does.</summary>
     public int Ambient { get; set; } = 5;
     /// <summary>Streaming sites on the Apps page, by id.</summary>
@@ -195,8 +201,18 @@ internal sealed class Settings
     public string Effects { get; set; } = "auto";
     /// <summary>The room takes on the color of the game or console being looked at.</summary>
     public bool GameColors { get; set; } = true;
-    public string Theme { get; set; } = "midnight";
-    public double CardSize { get; set; } = 1;
+    /// <summary>"game" takes its colors from the picture on screen.</summary>
+    public string Theme { get; set; } = "game";
+    /// <summary>rows | one | flow | list: how Home shows games.</summary>
+    public string HomeLayout { get; set; } = "rows";
+    /// <summary>A plain background and solid colors.</summary>
+    public bool Contrast { get; set; }
+    /// <summary>More room between letters and lines.</summary>
+    public bool Airy { get; set; }
+    /// <summary>Which design the looks were last chosen in. Settings from before 0.8 are moved over once, and only where they were never changed.</summary>
+    public int Look { get; set; }
+    /// <summary>Games next to each other in a grid. Fewer when the text is so big that names wouldn't fit.</summary>
+    public int PerRow { get; set; } = 8;
     public double TextSize { get; set; } = 1;
     public bool ShowNames { get; set; } = true;
     public bool ShowClock { get; set; } = true;
@@ -221,6 +237,17 @@ internal sealed class Settings
     public bool WelcomeDone { get; set; }
 
     static string FilePath => Path.Combine(Paths.Data, "settings.json");
-    public static Settings Load() => Json.Load<Settings>(FilePath) ?? new();
+    public static Settings Load() => (Json.Load<Settings>(FilePath) ?? new()).Refresh();
+    public Settings Refresh()
+    {
+        if (Look < 1)
+        {
+            if (Theme == "midnight" && Accent == "amber") (Theme, Accent) = ("game", "theme");
+            if (Font == "marquee") Font = "universal";
+        }
+        // What used to be 80% is 100% now. Whoever had changed the size keeps the one they chose.
+        else if (Look < 2 && TextSize != 1) TextSize = Math.Clamp(Math.Round(TextSize / .8 * 20) / 20, .5, 2.2);
+        Look = 2; return this;
+    }
     public void Save() => Json.Save(FilePath, this, true);
 }

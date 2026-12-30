@@ -17,6 +17,15 @@ Switch games are the exception, see below. You can choose the emulator for a who
 Emulators run by Universal keep saves in Universal's data folder, under `saves` and `states`, so uninstalling the emulator
 doesn't remove them. They don't share saves with other copies of the same emulator.
 
+## RetroArch's settings
+
+RetroArch's own menu is switched off in the copy Universal runs, because it answers to the same buttons as the quick menu.
+What people change most is in Universal instead: picture shape and style, pixel edges, even pixels, button delay, fast forward
+speed and the frame counter. Settings, Emulators has them for all games. One game can have its own under Options, Game settings,
+Picture and speed, also from the quick menu while it runs. **Use these now** saves, restarts and carries on from the same moment.
+
+A RetroArch you installed yourself keeps its menu and its settings.
+
 ## Controllers
 
 Right before a game starts, Universal looks at the controllers the way the emulator will see them and points each player at

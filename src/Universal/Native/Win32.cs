@@ -80,6 +80,9 @@ internal static partial class Win32
     public static string Title(nint h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
     public static string ClassName(nint h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
     public static uint Pid(nint h) { GetWindowThreadProcessId(h, out var p); return p; }
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string cls, string? title);
+    /// <summary>Windows puts a frame of its own around some store apps. This is the program inside it.</summary>
+    public static uint AppPid(nint h, uint own) => ClassName(h) == "ApplicationFrameWindow" && FindWindowEx(h, 0, "Windows.UI.Core.CoreWindow", null) is not 0 and var core ? Pid(core) : own;
     public static bool Cloaked(nint h) => DwmGetWindowAttribute(h, 14, out var v, 4) == 0 && v != 0;
 
     public static string? ProcessPath(uint pid)

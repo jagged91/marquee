@@ -169,6 +169,24 @@ public class BackendTests
         Assert.Contains("network_cmd_enable = \"false\"", c); Assert.Contains("network_remote_enable = \"false\"", c); Assert.Contains("savefile_directory = \"C:/a\"", c); Assert.Contains("savestate_auto_load = \"false\"", c);
     }
     [Fact]
+    public void RetroArch_keeps_its_own_menu_closed()
+    {
+        var c = Universal.Emulation.Backends.RetroArchConfig(@"C:\a", @"C:\b", @"C:\c", true, false); Assert.Contains("input_menu_toggle = \"nul\"", c); Assert.Contains("input_menu_toggle_gamepad_combo = \"0\"", c);
+        Assert.DoesNotContain(Universal.Emulation.Backends.Commands("retroarch"), k => k.Id == "menu");
+    }
+    [Fact]
+    public void One_games_picture_wins_over_all_games()
+    {
+        var o = Universal.Emulation.RetroOptions.Merge(new() { ["shape"] = "full", ["speed"] = "3" }, new() { ["shape"] = "tv", ["look"] = "nonsense" });
+        Assert.Equal("tv", o["shape"]); Assert.Equal("3", o["speed"]); Assert.Equal("plain", o["look"]);
+        var l = Universal.Emulation.RetroOptions.Lines(o, false).ToDictionary(x => x.Item1, x => x.Item2); Assert.Equal("0", l["aspect_ratio_index"]); Assert.Equal("3.0", l["fastforward_ratio"]); Assert.Equal("false", l["run_ahead_enabled"]);
+    }
+    [Theory]
+    [InlineData(@"C:\Program Files\Epic Games\Launcher\EpicGamesLauncher.exe", "epic")] [InlineData(@"C:\Program Files\Rockstar Games\Launcher\Launcher.exe", "rockstar")] [InlineData(@"C:\Games\Some Game\Launcher.exe", null)] [InlineData("steamwebhelper.exe", "steam")]
+    public void Knows_store_windows(string exe, string? store) => Assert.Equal(store, Universal.Library.Around.StoreOf(exe));
+    [Theory] [InlineData(1, .8, 1)] [InlineData(1, 1, 1)] [InlineData(1, 1.2, 1.5)] [InlineData(0, 1.2, 1.2)] [InlineData(2, .8, .8)]
+    public void Chosen_sizes_stay_what_they_were(int look, double was, double now) => Assert.Equal(now, new Universal.Core.Settings { Look = look, TextSize = was }.Refresh().TextSize, 3);
+    [Fact]
     public void Ini_edits_keep_everything_else()
     {
         var i = new Universal.Emulation.Ini("[UI]\nTheme = dark\nA = 1\n\n[Pad1]\nCross = x\n"); i.Set("UI", "A", "2"); i.Set("UI", "B", "3"); i.Set("New", "K", "v");

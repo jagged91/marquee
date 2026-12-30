@@ -3,8 +3,9 @@ import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call } from "./bridge";
 import { focus, focusFirst, pushFloor, restore, pushHandler, type Button } from "./nav";
-import { PlatformIcon, Rebuilt } from "./icons";
+import { PlatformIcon } from "./icons";
 import { sfx } from "./sfx";
+import { columns, POSTER, remPx, sized } from "./deck";
 import { useColor } from "./themes";
 import { art, family, hero, launch, press, letter, playable, settings, sysById, want, type Entry } from "./state";
 
@@ -13,23 +14,37 @@ const LABEL: Record<string, Record<string, string>> = {
   playstation: { a: "✕", b: "○", x: "□", y: "△", lb: "L1", rb: "R1", lt: "L2", rt: "R2", menu: "☰", view: "Create" },
   nintendo: { a: "B", b: "A", x: "Y", y: "X", lb: "L", rb: "R", lt: "ZL", rt: "ZR", menu: "+", view: "−" },
 };
-export const Glyph = ({ b }: { b: string }) => <span class={`glyph ${b.length > 1 ? "pill" : ""}`} data-pad={family.value} data-b={b}>{LABEL[family.value][b]}</span>;
+const STICKS: Record<string, string> = { l3: "LS", r3: "RS" };
+export const Glyph = ({ b }: { b: string }) => <span class={`glyph ${b.length > 1 ? "pill" : ""}`} data-pad={family.value} data-b={b}>{b === "menu" && family.value !== "nintendo" ? <i class="fi">{"\uE700"}</i> : b === "view" && family.value === "xbox" ? <i class="fi">{"\uE7C4"}</i> : STICKS[b] ? (family.value === "playstation" ? b.toUpperCase() : STICKS[b]) : LABEL[family.value][b]}</span>;
 export type HintSpec = [string, string][];
-export const Hints = ({ items }: { items: HintSpec }) => <footer class="hints">{items.map(([b, t]) => <span key={b}>{b.split("+").map((x) => <Glyph key={x} b={x} />)}{t}</span>)}</footer>;
+export const Hints = ({ items, left }: { items: HintSpec; left?: string }) => <footer class="hints">{left && <span class="left">{left}</span>}{items.map(([b, t]) => <span key={b}>{b.split("+").map((x) => <Glyph key={x} b={x} />)}{t}</span>)}</footer>;
 
-export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: unknown[] = []) {
+/** The newest listener hears a button first. `last` is for the shell around a page: it listens from before the page does, so the page goes first. */
+export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: unknown[] = [], last = false) {
   const ref = useRef(h); ref.current = h;
-  useEffect(() => pushHandler((b, r) => ref.current(b, r)), deps);
+  (last ? useLayoutEffect : useEffect)(() => pushHandler((b, r) => ref.current(b, r)), deps);
 }
 
 const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", battlenet: "Battle.net", xbox: "Xbox", github: "Store", recomp: "Recomp", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
 export const storeName = (s: string) => SOURCE[s] ?? s;
 export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? (e.origin && sysById.value.has(e.origin) ? `${sysById.value.get(e.origin)!.name}, rebuilt for PC` : "Rebuilt for PC") : SOURCE[e.source] ?? e.source);
 /** The name, as its own artwork when there is some. */
-export const GameName = ({ e }: { e: Entry }) => e.logo && settings.value.logos ? <h1 class="logo" aria-label={e.name}><img src={art(e.logo)} alt="" /></h1> : <h1 translate={false} data-long={e.name.length > 26 ? "" : undefined}>{e.name}</h1>;
+export function GameName({ e, bright }: { e: Entry; bright?: boolean }) {
+  const [lost, setLost] = useState(false), src = e.logo && settings.value.logos ? art(e.logo) : undefined; useEffect(() => setLost(false), [src, bright]);
+  if (!src || lost) return <h1 translate={false} data-long={sized(e.name)}>{e.name}</h1>;
+  return <h1 class="logo" aria-label={e.name}><img key={src + !!bright} src={src} crossOrigin="anonymous" alt="" onLoad={(ev) => setLost(blends(ev.currentTarget, !!bright))} onError={() => setLost(true)} /></h1>;
+}
+/** A black logo on a dark page, or a white one on a bright picture, can't be read. Then the plain name is better. */
+function blends(i: HTMLImageElement, bright: boolean) {
+  try {
+    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!; c.width = 48; c.height = 24; g.drawImage(i, 0, 0, 48, 24); const p = g.getImageData(0, 0, 48, 24).data; let all = 0, same = 0;
+    for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 90) { const l = 0.2126 * p[k] + 0.7152 * p[k + 1] + 0.0722 * p[k + 2]; all++; if (bright ? l > 205 : l < 62) same++; }
+    return all > 0 && same / all > 0.5;
+  } catch { return false; }
+}
 /** Where it comes from, with that platform's icon. */
 export const From = ({ e }: { e: Entry }) => { const id = e.kind === "rom" ? e.system : e.kind === "port" ? e.origin ?? "pc" : playable(e) ? "pc" : undefined; return <span class="from">{id && <PlatformIcon id={id} />}{sourceName(e)}</span>; };
-export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toFixed(1).replace(/\.0$/, "") : Math.round(m / 60).toLocaleString()} hours played`; }
+export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toLocaleString(undefined, { maximumFractionDigits: 1 }) : Math.round(m / 60).toLocaleString()} hours played`; }
 export function ago(iso?: string) {
   if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 86400000;
   return d < 1 && new Date(iso).getDate() === new Date().getDate() ? "Played today" : d < 2 ? "Played yesterday" : d < 14 ? `Played ${Math.floor(d)} days ago` : `Last played ${new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: d > 300 ? "numeric" : undefined })}`;
@@ -47,8 +62,7 @@ export function Cover({ e }: { e: Entry }) {
   if (e.cover && !bad) return <>{odd && <span class="glow"><img src={art(e.cover)} alt="" /></span>}<img class={odd ? "box" : ""} src={art(e.cover)} alt="" loading="lazy" onLoad={(ev) => fit(ev.currentTarget)} onError={() => setBad(true)} /></>;
   return (
     <div class="stand-in" style={{ "--tint": tint(e) }}>
-      {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : e.system || e.origin ? <PlatformIcon id={e.system ?? e.origin} /> : null}
-      <strong translate={false} data-long={e.name.length > 22 ? "" : undefined}>{e.name}</strong>
+      {e.icon ? <img class="icon" src={art(e.icon)} alt="" /> : <PlatformIcon id={e.system ?? e.origin ?? "pc"} />}
     </div>
   );
 }
@@ -58,7 +72,7 @@ export function Card({ e, onOptions, wide, auto, style, i, onPlay, marked }: { m
   return (
     <button class={`card ${tile ? "tile" : ""} ${e.kind === "port" ? "port" : ""} ${wide ? "wide" : ""} ${e.installed ? "" : "away"} ${marked ? "marked" : ""}`} data-f data-id={e.id} data-i={i} data-auto={auto ? "" : undefined} style={style}
       onFocus={() => { hero.value = e; }} onClick={() => (onPlay ?? (tile ? launch : press))(e)} onContextMenu={(ev) => { ev.preventDefault(); onOptions?.(e); }} aria-label={e.name}>
-      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em translate={false}>{e.name}</em></> : <Cover e={e} />}{e.kind === "port" && <Rebuilt system={e.origin} />}{e.fav && <i class="fav">♥</i>}{marked && <i class="tick">✓</i>}</span>
+      <span class="art">{tile ? <AppFace e={e} /> : wide && e.hero && e.kind !== "rom" ? <><img src={art(e.hero)} alt="" /><em translate={false}>{e.name}</em></> : <Cover e={e} />}{e.kind === "port" && <span class="port-mark" aria-label="Rebuilt for PC">{e.origin && <PlatformIcon id={e.origin} />}<PlatformIcon id="pc" /></span>}{!e.installed && <i class="badge"><i class="fi">{"\uE896"}</i></i>}{e.fav && !marked && <i class="fav"><i class="fi">{"\uEB52"}</i></i>}{marked && <i class="tick">✓</i>}</span>
       <span class="name" translate={false}>{e.name}</span>
     </button>
   );
@@ -71,40 +85,42 @@ export function AppFace({ e }: { e: Entry }) {
 /** Apps come in a case too, so they sit on the shelf like everything else. The band says what's inside. */
 export const Case = ({ kind, tint, children }: { kind: string; tint?: string; children: ComponentChildren }) => <span class="case" style={tint ? { "--tint": tint } : undefined}><b>{kind}</b><span>{children}</span></span>;
 
-export function Row({ title, children, note }: { title: string; children: ComponentChildren; note?: string }) {
-  return <section class="row" data-block><h2>{title}{note && <small>{note}</small>}</h2><div class="track" data-row data-scroll="x">{children}<span class="end" /></div></section>;
-}
-
-/** Windowed grid: thousands of games, only the visible rows in the DOM. */
+/** Facts in columns: a quiet name with the answer under it. */
+export const Facts = ({ of }: { of: [string, ComponentChildren][] }) => <div class="factlist" data-f tabIndex={-1}>{of.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</div>;
+/** A download or a build, in the place of the button that started it. */
+export const Doing = ({ text, part, onClick }: { text: string; part: number | null; onClick?: () => void }) => <button class="go main doing" data-f data-auto onClick={onClick}><span><b>{text}</b>{part !== null && <em>{Math.floor(part * 100)}%</em>}</span><i class="meter"><u class={part === null ? "unsure" : ""} style={{ width: (part === null ? 34 : part * 100) + "%" }} /></i></button>;
 export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { marked?: Set<string>; items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "wide" | "tile"; onPlay?: (e: Entry) => void }) {
   const box = useRef<HTMLDivElement>(null); const [m, setM] = useState({ cols: 6, w: 0, h: 0, top: 0, view: 0, gap: 0 }); const wantFocus = useRef(-1);
   const scroller = () => box.current?.closest<HTMLElement>("[data-scroll=y]");
   useLayoutEffect(() => {
     const el = box.current!, sc = scroller()!;
     const measure = () => {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem * 1.5, ideal = rem * (kind === "tile" ? 11 : kind === "wide" ? 15.5 : kind === "square" ? 12.5 : 11.5) * settings.value.cardSize, names = settings.value.showNames ? rem * 2.9 : rem * 0.6;
-      const cols = Math.max(2, Math.floor((el.clientWidth + gap) / (ideal + gap))), w = (el.clientWidth - gap * (cols - 1)) / cols;
-      setM((o) => { const n = { cols, w, h: w * (kind === "poster" || kind === "tile" ? 1.5 : kind === "wide" ? 0.71 : 1) + names + gap * 0.6, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
+      const rem = remPx(), many = settings.value.perRow, names = settings.value.showNames ? rem * 5.35 : 0, { cols, w, gap } = columns(el.clientWidth, kind === "wide" ? Math.max(3, Math.round(many * 0.75)) : many, rem * 9);
+      setM((o) => { const n = { cols, w, h: w * (kind === "wide" ? 0.7143 : kind === "square" ? 1 : POSTER) + names + rem * 4.4, top: sc.scrollTop - (el.offsetTop - sc.offsetTop), view: sc.clientHeight, gap }; return o.cols === n.cols && o.w === n.w && Math.abs(o.top - n.top) < 40 && o.view === n.view ? o : n; });
     };
     measure(); sc.addEventListener("scroll", measure, { passive: true }); const ro = new ResizeObserver(measure); ro.observe(el);
     return () => { sc.removeEventListener("scroll", measure); ro.disconnect(); };
-  }, [kind, settings.value.cardSize, settings.value.showNames, settings.value.textSize]);
+  }, [kind, settings.value.perRow, settings.value.showNames, settings.value.textSize]);
   useLayoutEffect(() => { if (wantFocus.current >= 0) { const el = box.current?.querySelector<HTMLElement>(`[data-i="${wantFocus.current}"]`); if (el) { wantFocus.current = -1; focus(el, true); } } });
 
+  const jump = (to: number) => { wantFocus.current = to; const sc = scroller()!; sc.scrollTo({ top: box.current!.offsetTop - sc.offsetTop + Math.floor(to / m.cols) * m.h - sc.clientHeight * 0.25, behavior: "instant" }); setM((o) => ({ ...o, top: o.top + 0.01 })); };
+  // A different list under the same place: stay with the game you were on, or as near as it gets.
+  const was = useRef({ id: "", i: 0 });
+  useLayoutEffect(() => { const el = document.activeElement as HTMLElement | null; if (el && box.current!.contains(el)) { if (Number(el.dataset.i) !== was.current.i) { focus(el, true); was.current.i = Number(el.dataset.i); } return; } if (!was.current.id || document.activeElement !== document.body || !items.length || document.querySelector(".scrim")) return; const i = items.findIndex((e) => e.id === was.current.id); jump(i >= 0 ? i : Math.min(was.current.i, items.length - 1)); }, [items]);
   usePad((b) => {
     if (b !== "lt" && b !== "rt") return false;
     const at = Number((document.activeElement as HTMLElement)?.dataset?.i ?? 0); if (!items.length) return true;
     const here = letter(items[at] ?? items[0]); let to = at;
     if (b === "rt") { while (to < items.length - 1 && letter(items[to]) === here) to++; }
     else { while (to > 0 && letter(items[to]) === here) to--; const l = letter(items[to]); while (to > 0 && letter(items[to - 1]) === l) to--; }
-    sfx.tab(); wantFocus.current = to; const sc = scroller()!; sc.scrollTo({ top: box.current!.offsetTop - sc.offsetTop + Math.floor(to / m.cols) * m.h - sc.clientHeight * 0.25, behavior: "instant" }); setM((o) => ({ ...o, top: o.top + 0.01 }));
+    sfx.tab(); jump(to);
     return true;
   }, [items, m.cols, m.h]);
 
   const first = Math.max(0, Math.floor(m.top / m.h) - 2) * m.cols, last = m.h ? Math.min(items.length, (Math.ceil((m.top + m.view) / m.h) + 2) * m.cols) : 0;
   return (
-    <div class={`grid ${kind}`} ref={box} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
-      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} marked={marked?.has(e.id)} auto={i === 0} style={{ position: "absolute", width: m.w + "px", height: m.h - m.gap * 0.6 + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
+    <div class={`grid ${kind}`} ref={box} onFocusCapture={(ev) => { const d = (ev.target as HTMLElement).dataset; if (d.id) was.current = { id: d.id, i: Number(d.i) }; }} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
+      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} marked={marked?.has(e.id)} auto={i === 0} style={{ position: "absolute", width: m.w + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
     </div>
   );
 }
@@ -117,20 +133,20 @@ function arrive(label: string, side: boolean): "" | "next" | "back" {
   const back = trail.length > 1 && trail[trail.length - 2] === label; if (back) trail.pop(); else if (trail[trail.length - 1] !== label) trail.push(label); return !joined ? "" : back ? "back" : "next";
 }
 /** A layer that takes over the controller until closed. */
-export function Sheet({ children, onClose, side, label, hints }: { children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
+export function Sheet({ children, onClose, side, label, hints, ask, page, behind, left }: { ask?: boolean; page?: boolean; behind?: ComponentChildren; left?: string; children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
   const ref = useRef<HTMLDivElement>(null);
   const [how] = useState(() => arrive(label, !!side)), born = useRef(performance.now()); useLayoutEffect(() => { const off = pushFloor(); return () => { off(); closed = performance.now(); }; }, []);
   useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { restore(back); }, 0); }; }, []);
   usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } return !["up", "down", "left", "right", "a"].includes(b); });
   // Rendered outside the page so scrolling and page transitions never clip it.
-  return createPortal(<div class={`scrim ${side ? "side" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
-    if (e.target === ref.current && document.body.classList.contains("mouse") && performance.now() - born.current > 500) onClose(); }} role="dialog" aria-label={label}><div class="sheet"><div class="sheet-body" data-scroll="y">{children}</div><Hints items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
+  return createPortal(<div class={`scrim ${side ? "side" : ""} ${ask ? "ask" : ""} ${page ? "page-of" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
+    if (e.target === ref.current && document.body.classList.contains("mouse") && performance.now() - born.current > 500) onClose(); }} role="dialog" aria-label={label}>{behind}<div class="sheet"><div class="sheet-body" data-scroll="y" onScroll={page ? (ev) => { const d = ev.currentTarget; d.toggleAttribute("data-down", d.scrollTop > innerHeight * 0.1); } : undefined}>{children}</div><Hints left={left} items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
 }
 
 export function Item({ title, note, value, onClick, danger, auto, disabled }: { title: ComponentChildren; note?: ComponentChildren; value?: ComponentChildren; onClick: () => void; danger?: boolean; auto?: boolean; disabled?: boolean }) {
   return <button class={`item ${danger ? "danger" : ""}`} data-f data-auto={auto ? "" : undefined} disabled={disabled} onClick={onClick}><span><b>{title}</b>{note && <small>{note}</small>}</span>{value !== undefined && <span class="value">{value}</span>}</button>;
 }
-export const Toggle = ({ title, note, on, set }: { title: string; note?: string; on: boolean; set: (v: boolean) => void }) => <Item title={title} note={note} value={<i class={`switch ${on ? "on" : ""}`}><span class="sr">{on ? "On" : "Off"}</span></i>} onClick={() => set(!on)} />;
+export const Toggle = ({ title, note, on, set }: { title: string; note?: string; on: boolean; set: (v: boolean) => void }) => <Item title={title} note={note} value={<i class={`switch ${on ? "on" : ""}`}>{on ? "On" : "Off"}</i>} onClick={() => set(!on)} />;
 
 /** Left and right change the value without opening anything. */
 export function Stepper({ title, note, value, text, min, max, step, set }: { title: string; note?: string; value: number; text: string; min: number; max: number; step: number; set: (v: number) => void }) {
@@ -146,12 +162,13 @@ export function Pick<T extends string>({ title, note, value, options, set }: { t
 export function Field({ value, set, placeholder, onEnter, auto }: { value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
   return <input class="field" type="text" data-f data-auto={auto ? "" : undefined} value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(e) => set(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }} />;
 }
-export function Ask({ title, body, more, yes, onYes, onClose, danger }: { title: string; body: string; more?: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
-  return <Sheet label={title} onClose={onClose}><h1>{title}</h1><p class="lead">{body}</p>{more && <p class="lead">{more}</p>}<Item title="Keep things as they are" auto onClick={onClose} /><Item title={yes} danger={danger} onClick={() => { onClose(); onYes(); }} /></Sheet>;
+export function Ask({ title, body, more, yes, onYes, onClose, danger, pic }: { pic?: string; title: string; body: string; more?: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
+  return <Sheet label={title} onClose={onClose} ask>{pic && <img class="asked" src={pic} alt="" />}<h1>{title}</h1><p class="lead">{body}</p>{more && <p class="lead">{more}</p>}<div class="gos" data-row><button class="go main" data-f data-auto onClick={onClose}>Keep things as they are</button><button class={`go ${danger ? "danger" : ""}`} data-f onClick={() => { onClose(); onYes(); }}>{yes}</button></div></Sheet>;
 }
 export const Bulbs = () => <span class="bulbs" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: i * 0.12 + "s" }} />)}</span>;
 export const Empty = ({ title, body, children }: { title: string; body: string; children?: ComponentChildren }) => <div class="empty"><h1>{title}</h1><p>{body}</p>{children}</div>;
-export const size = (n: number) => (n > 1e12 ? (n / 1e12).toFixed(1) + " TB" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(n > 1e7 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
+const tenth = (n: number, d = 1) => n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+export const size = (n: number) => (n > 1e12 ? tenth(n / 1e12) + " TB" : n > 1e9 ? tenth(n / 1e9) + " GB" : n > 1e6 ? tenth(n / 1e6, n > 1e7 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
 export function Clock() { const [t, setT] = useState(new Date()); useEffect(() => { const i = setInterval(() => setT(new Date()), 5000); return () => clearInterval(i); }, []); return <time>{t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>; }
 
 interface Dir { path: string; parent?: string; items: { name: string; path: string; dir: boolean }[] }

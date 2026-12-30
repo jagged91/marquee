@@ -3,11 +3,13 @@ import { useEffect, useState } from "preact/hooks";
 import { Achievements, type Goals } from "./captures";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
-import { ago, Bulbs, Cover, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
+import { Bulbs, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
 import { about, addons, art, asking, byId, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
 import { focusFirst } from "../nav";
 import { OtherLife } from "./recomps";
 import { sfx } from "../sfx";
+import { Behind } from "../deck";
+import { story } from "./home";
 
 interface Link { name: string; url: string }
 export interface Action { name: string; type: "file" | "url" | "emulator" | "script"; target: string; args?: string | null; cwd?: string | null }
@@ -29,20 +31,18 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   });
   useEffect(() => { focusFirst(undefined, "[data-auto]"); const was = document.activeElement; return () => { void was; setTimeout(() => focusFirst(), 0); }; }, []);
   if (!e) return null;
-  const f = e.facts, facts: [string, string | undefined][] = [["Released", date(f.released)], ["Developer", f.developers?.join(", ")], ["Publisher", f.publishers?.join(", ")], ["Genre", f.genres?.join(", ")], ["Series", f.series?.join(", ")], ["Features", f.features?.join(", ")], ["Tags", f.tags?.join(", ")], ["Region", f.regions?.join(", ")], ["Rated", f.age], ["Size on disk", e.installed && e.size ? size(e.size) : ""], ["Time played", playedFor(e.played).replace(" played", "")], ["Started", e.count ? `${e.count} ${e.count === 1 ? "time" : "times"}` : ""], ["Lists", e.lists?.join(", ")], ["Your score", typeof e.score === "number" ? String(e.score) : ""]];
-  const bg = e.hero ?? shots?.[0];
-
+  const f = e.facts, facts: [string, string | undefined][] = [["Released", f.released?.startsWith("1970") ? "" : date(f.released)], ["Developer", f.developers?.join(", ")], ["Publisher", f.publishers?.join(", ")], ["Genre", f.genres?.join(", ")], ["Series", f.series?.join(", ")], ["Features", f.features?.join(", ")], ["Tags", f.tags?.join(", ")], ["Region", f.regions?.join(", ")], ["Rated", f.age], ["Size on disk", e.installed && e.size ? size(e.size) : ""], ["Time played", playedFor(e.played).replace(" played", "")], ["Started", e.count ? `${e.count} ${e.count === 1 ? "time" : "times"}` : ""], ["Lists", e.lists?.join(", ")], ["Your score", typeof e.score === "number" ? String(e.score) : ""]];
+  const bg = e.hero ?? shots?.[0], word = story(e), first = [f.released?.startsWith("1970") ? "" : f.released?.slice(0, 4), f.developers?.[0]].filter(Boolean).join(", "), liked = [f.community !== undefined && say("{0}% of players like it").replace("{0}", String(f.community)), f.critic !== undefined && say("{0} from critics").replace("{0}", String(f.critic))].filter(Boolean).join(", ");
   return createPortal(<div class="gamepage" data-layer role="dialog" translate={false} aria-label={e.name}>
-    {bg && settings.value.backgrounds && <div class={`behind ${e.kind === "rom" ? "soft" : ""}`} style={{ backgroundImage: `url(${art(bg)})` }} />}
-    <div class="scroll" data-scroll="y">
-      <header data-block><div class="card poster"><span class="art"><Cover e={e} /></span></div><div><p class="eyebrow"><From e={e} />{!e.installed && ", not installed"}</p><GameName e={e} />
-        <p class="meta">{[f.released?.slice(0, 4), f.developers?.[0], f.genres?.slice(0, 2).join(", ")].filter(Boolean).join("  ·  ") || "\u00a0"}</p>
-        <p class="meta scores">{f.critic !== undefined && <span><b>{f.critic}</b> critics</span>}{f.community !== undefined && <span><b>{f.community}%</b> of players like it</span>}<span>{[ago(e.last), playedFor(e.played)].filter(Boolean).map(say).join(", ") || "Not played yet"}</span></p>
-        <div class="does" data-row><button class="big" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { close(); launch(e); } }}>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="big ghost" data-f onClick={() => setEntry(e.id, { fav: !e.fav })}>{e.fav ? "♥ Favorite" : "♡ Favorite"}</button><button class="big ghost" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="big ghost" data-f onClick={() => onOptions(e)}>Options</button></div></div></header>
+    <Behind src={settings.value.backgrounds ? art(bg ?? e.cover) : undefined} own={!!bg} dots={e.kind === "rom"} />
+    <div class="scroll" data-scroll="y" onScroll={(ev) => { const d = ev.currentTarget; d.toggleAttribute("data-down", d.scrollTop > innerHeight * 0.1); }}>
+      <header data-block data-top><span class="src"><From e={e} />{first && <span>{first}</span>}{!e.installed && <span>{say("Not installed")}</span>}</span><GameName e={e} />
+        <p class="meta">{[liked, f.genres?.slice(0, 2).join(", "), goals ? say("{0} of {1} achievements").replace("{0}", String(goals.got)).replace("{1}", String(goals.total)) : "", word].filter(Boolean).map((x) => <span key={x}>{x}</span>)}</p>
+        <div class="gos" data-row><button class="go main" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { close(); launch(e); } }}><i class="fi">{e.none ? "\uE713" : e.installed ? "\uF5B0" : "\uE896"}</i>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="go" data-f aria-pressed={!!e.fav} onClick={() => setEntry(e.id, { fav: !e.fav })}><i class="fi">{e.fav ? "\uEB52" : "\uEB51"}</i>Favorite</button><button class="go" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="go" data-f onClick={() => onOptions(e)}>Options</button></div></header>
       {!p ? <Bulbs /> : <>
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}
         {shots && shots.length > 0 && <section class="row" data-block><h2>Pictures</h2><div class="track" data-row data-scroll="x">{shots.map((s, i) => <button key={s} class="card window" data-f onClick={() => setBig(i)}><span class="art"><img src={art(s)} alt="" /></span></button>)}<span class="end" /></div></section>}
-        {goals && <section class="row" data-block><h2>Achievements<small>{goals.got} / {goals.total}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic" />}<span><b>{g.name}</b><small>{g.about}</small></span></button>)}<span class="end" /></div></section>}
+        {goals && <section class="row" data-block><h2>Achievements<small>{say("{0} of {1}").replace("{0}", String(goals.got)).replace("{1}", String(goals.total))}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic"><i class="fi">{"\uE734"}</i></span>}<span><b>{g.name}</b><small>{g.about}</small></span></button>)}<span class="end" /></div></section>}
         <OtherLife e={e} />
         <section class="factlist" data-block data-f tabIndex={-1}>{facts.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</section>
         {(p.links?.length || p.manual) && <section data-block><div class="chips" data-row>{p.manual && <button class="chip" data-f onClick={() => call("entry.manual", { id }).catch(fail)}>Read the manual</button>}{p.links?.filter((l) => l.url !== p.manual).map((l) => <button key={l.url} class="chip" data-f onClick={() => { close(); call("browser", { url: l.url }).catch(fail); }}>{l.name}</button>)}</div></section>}

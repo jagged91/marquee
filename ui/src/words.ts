@@ -7,15 +7,19 @@ export const LANGUAGES: [string, string][] = [["en", "English"], ["es", "Españo
 
 let exact: Map<string, string> | null = null; let shapes: { re: RegExp; to: string }[] = []; const seen = new Map<string, string>();
 // Short shapes that start with a gap would also match the names of games, so there the gap has to be a number.
-const NUMBERS = /^\{0\} (games|times|hours|to \{1\}|selected|more open|hours played|min played|folders checked|free of \{1\}|installed|updates are ready|of \{1\} have newer builds)$/;
+const NUMBERS = /^\{0\} (games|times|hours|to \{1\}|selected|more open|hours played|min played|folders checked|free of \{1\}|installed|projects|pictures|clips|things here|from critics|of space|of \{1\}|of \{1\} achievements|unlocked in 1 game|unlocked in \{1\} games|finished completely|found so far|updates are ready|of \{1\} have newer builds)$/;
+
+/** Dates, times and numbers follow the chosen language too, or Windows when it's the same one. */
+let tongue: string | undefined;
+for (const [on, names] of [[Date.prototype, ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"]], [Number.prototype, ["toLocaleString"]]] as [any, string[]][]) for (const n of names) { const was = on[n]; on[n] = function (this: unknown, l?: string, o?: object) { return was.call(this, l ?? tongue, o); }; }
 
 export function speak(language: string) {
-  const code = (language === "auto" ? navigator.language : language).slice(0, 2), at = CODES.indexOf(code) + 1; seen.clear(); shapes = []; exact = null; document.documentElement.lang = at ? code : "en"; if (!at) return;
+  const code = (language === "auto" ? navigator.language : language).slice(0, 2); tongue = navigator.language.startsWith(code) ? undefined : code === "pt" ? "pt-BR" : code; const at = CODES.indexOf(code) + 1; seen.clear(); shapes = []; exact = null; document.documentElement.lang = at ? code : "en"; if (!at) return;
   exact = new Map();
   for (const row of table.split(/\r?\n/)) {
     const c = row.split("|"); if (c.length !== CODES.length + 1) continue;
     if (!/\{\d\}/.test(c[0])) { exact.set(c[0], c[at]); continue; }
-    const gap = NUMBERS.test(c[0]) ? "([\\d.,\\s]+(?: [KMGT]?B)?)" : "(.+?)"; shapes.push({ re: new RegExp("^" + c[0].split(/\{\d\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(gap) + "$"), to: c[at] });
+    const gap = NUMBERS.test(c[0]) ? "(\\{\\d\\}|[\\d.,+\\s]+(?: [KMGT]?B)?)" : "(.+?)"; shapes.push({ re: new RegExp("^" + c[0].split(/\{\d\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(gap) + "$"), to: c[at] });
   }
   shapes.sort((a, b) => b.re.source.length - a.re.source.length);
 }

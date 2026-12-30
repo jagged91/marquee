@@ -12,6 +12,20 @@ using Xunit;
 public class ParityTests : IDisposable
 {
     readonly string dir = Path.Combine(Path.GetTempPath(), "universal-parity-" + Guid.NewGuid().ToString("n")[..8]); readonly string before = Paths.Data;
+    /// <summary>A game that stands still has to move again even when Universal went away in between.</summary>
+    [Fact]
+    public void Lets_a_held_game_go_after_a_crash()
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping", "-n 30 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        bool Still() { using var q = System.Diagnostics.Process.GetProcessById(p.Id); return q.Threads.Cast<System.Diagnostics.ProcessThread>().All(t => t.ThreadState == System.Diagnostics.ThreadState.Wait && t.WaitReason == System.Diagnostics.ThreadWaitReason.Suspended); }
+        try
+        {
+            Thread.Sleep(300); Assert.False(Still()); Universal.Shell.Held.Take([(uint)p.Id]); Assert.True(Universal.Shell.Held.Is((uint)p.Id)); Assert.True(Still()); Assert.True(File.Exists(Path.Combine(Paths.Data, "held.json")));
+            Universal.Shell.Held.ReleaseSaved(); Assert.False(Still()); Assert.False(File.Exists(Path.Combine(Paths.Data, "held.json")));
+            Universal.Shell.Held.Release();
+        }
+        finally { p.Kill(); }
+    }
     public ParityTests() { Directory.CreateDirectory(dir); Paths.Use(Path.Combine(dir, "data")); Directory.CreateDirectory(Paths.Data); }
     public void Dispose() { Paths.Use(before); try { Directory.Delete(dir, true); } catch (IOException) { } }
     string Put(string rel, string text) { var p = Path.Combine(dir, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }

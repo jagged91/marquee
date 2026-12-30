@@ -1,3 +1,4 @@
+import { useEffect } from "preact/hooks";
 import { speak } from "./words";
 import { computed, signal } from "@preact/signals";
 import { call, HostError, on } from "./bridge";
@@ -18,11 +19,11 @@ export interface Pad { key: string; name: string; family: "xbox" | "playstation"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
-  showUninstalled: boolean; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
-  theme: string; cardSize: number; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; retro: Record<string, string>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean;
+  showUninstalled: boolean; installedOnly: boolean; perRow: number; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
+  homeLayout: "rows" | "one" | "flow" | "list"; contrast: boolean; airy: boolean; theme: string; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
 /** Null follows the setting for all games. */
-export interface PerGame { args: string; version: number; emulator: string | null; resume: boolean | null; steamInput: boolean | null; setUpPads: boolean | null }
+export interface PerGame { args: string; version: number; emulator: string | null; resume: boolean | null; retro: Record<string, string> | null; steamInput: boolean | null; setUpPads: boolean | null }
 export type Screen = { name: "home" | "games" | "systems" | "recomps" | "apps" | "store" | "files" | "settings" | "stats" | "captures" | "trophies" } | { name: "system"; id: string };
 
 export const ready = signal(false);
@@ -51,14 +52,20 @@ export type Cat = "remote" | "library" | "look" | "pads" | "games" | "emulators"
 export const settingsAt = signal<Cat>("library");
 export const screen = signal<Screen>({ name: "home" });
 export const hero = signal<Entry | null>(null);
-/** The picture filling Home, and whether it is big enough to carry the screen alone. */
-export const vista = signal<{ src: string; clear: boolean } | null>(null);
+/** A picture to fill the screen with when it isn't about a game in the library. */
+export const scene = signal<string | null>(null);
+/** A few words at the bottom left about the page or what's selected on it. */
+export const aside = signal("");
+export const useAside = (t?: string) => useEffect(() => { aside.value = t ?? ""; return () => { aside.value = ""; }; }, [t]);
 export const starting = signal<Entry | null>(null);
 export const toasts = signal<{ id: number; text: string; bad?: boolean }[]>([]);
 export const asleep = signal(false);
 
 export const byId = computed(() => new Map(library.value.map((e) => [e.id, e])));
 export const shown = computed(() => library.value.filter((e) => !e.hidden && (e.installed || settings.value.showUninstalled)));
+/** Installed only is a switch of its own, next to whatever filter is on. A saved filter that asks for one or the other gets its way. */
+export const installed = (l: Entry[], f?: { own?: string }) => (settings.value.installedOnly && !f?.own ? l.filter((e) => e.installed) : l);
+export const here = computed(() => installed(shown.value));
 export const sysById = computed(() => new Map(systems.value.map((s) => [s.id, s])));
 export const playable = (e: Entry) => e.kind === "game" || e.kind === "rom" || e.kind === "port";
 export const family = computed(() => (settings.value && settings.value.prompts !== "auto" ? settings.value.prompts : pads.value[0]?.family ?? "xbox"));
@@ -126,8 +133,8 @@ export async function setSettings(p: Partial<Settings>) { settings.value = { ...
 export function reopen() { sessionStorage.setItem("at", settingsAt.value); location.reload(); }
 function apply() {
   const s = settings.value, root = document.documentElement; sound.on = s.sounds; sound.volume = s.soundVolume; music.set(s.musicFolder ?? null, s.musicVolume);
-  root.dataset.accent = s.accent; root.dataset.font = s.font; const near = (n: number) => String(Math.min(1.8, Math.max(0.6, n || 1))); root.style.setProperty("--scale", near(s.textSize)); root.style.setProperty("--cards", near(s.cardSize)); root.dataset.names = s.showNames ? "" : "off";
-  const extra = addons.value.find((a) => s.theme === "addon:" + a.id && a.on && a.theme)?.theme; root.dataset.theme = s.theme.startsWith("addon:") ? "midnight" : s.theme;
+  root.dataset.accent = s.accent; root.dataset.font = s.font; const near = (n: number) => String(Math.min(2.2, Math.max(0.5, n || 1))); root.style.setProperty("--scale", near(s.textSize)); if (s.textSize > 1.44) root.dataset.big = s.textSize > 1.81 ? "2" : "1"; else delete root.dataset.big; root.dataset.names = s.showNames ? "" : "off";
+  const extra = addons.value.find((a) => s.theme === "addon:" + a.id && a.on && a.theme)?.theme; root.dataset.theme = s.theme.startsWith("addon:") ? "midnight" : s.theme; root.toggleAttribute("data-contrast", s.contrast); root.toggleAttribute("data-airy", s.airy);
   let l = document.getElementById("addon-theme") as HTMLLinkElement | null; if (extra && !l) { l = document.createElement("link"); l.id = "addon-theme"; l.rel = "stylesheet"; document.head.append(l); } if (l && l.href !== (extra ?? "")) { if (extra) l.href = extra; else l.remove(); }
 }
 
@@ -158,7 +165,7 @@ async function reload() {
 export async function boot() {
   const b = await call("boot"); let first = false; try { first = !sessionStorage.getItem("opened"); sessionStorage.setItem("opened", "1"); } catch { /* play nothing twice */ }
   speak(b.settings.language); settings.value = b.settings; systems.value = b.systems; pads.value = b.pads; status.value = b.status; windows.value = b.windows; scan.value = { running: b.scanning }; about.value = { version: b.version, admin: b.admin, safe: b.safe, hibernate: b.hibernate, hdr: b.hdr ?? null }; notes.value = b.notes;
-  remote.value = b.remote; playing(b.media ?? null); await loadAddons().catch(() => {}); on("addons", () => { loadAddons().catch(() => {}); }); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; }); on("go", (n: string) => { screen.value = { name: n } as Screen; });
+  remote.value = b.remote; playing(b.media ?? null); await loadAddons().catch(() => {}); on("addons", () => { loadAddons().catch(() => {}); }); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
   apply(); if (first && b.intro && !APP) { opening.value = b.intro; } await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
   on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });

@@ -38,7 +38,7 @@ Libraries and fonts:
 | [Playnite SDK](https://www.nuget.org/packages/PlayniteSDK) | MIT |
 | [LiteDB](https://github.com/mbdavid/LiteDB), [Json.NET](https://github.com/JamesNK/Newtonsoft.Json), [YamlDotNet](https://github.com/aaubry/YamlDotNet) | MIT |
 | [SQLite](https://sqlite.org) through [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Public domain, Apache 2.0 |
-| [Big Shoulders](https://github.com/xotypeco/big_shoulders), [Instrument Sans](https://github.com/Instrument/instrument-sans), and Bricolage Grotesque, Exo 2, Figtree, Fraunces, Lexend, Nunito, Orbitron, Outfit, Pixelify Sans and Space Grotesk through [Fontsource](https://fontsource.org) | SIL OFL 1.1 |
+| [Big Shoulders](https://github.com/xotypeco/big_shoulders), [Instrument Sans](https://github.com/Instrument/instrument-sans), and Bricolage Grotesque, Exo 2, Figtree, Fraunces, Geologica, Lexend, Nunito, Orbitron, Outfit, Pixelify Sans and Space Grotesk through [Fontsource](https://fontsource.org) | SIL OFL 1.1 |
 
 Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam, from the pictures linked in [RecompLauncher's catalog](https://recomplauncher.com), and from [SteamGridDB](https://www.steamgriddb.com) if you add your own key. None is included here. Store pictures come from each project's own repository; one, `data/store-freedoom.jpg`, is a screenshot of [Freedoom](https://freedoom.github.io) (Copyright © 2001-2027 Contributors to the Freedoom project, [BSD license](https://github.com/freedoom/freedoom/blob/master/COPYING.md)). Game details are fetched from Steam, GOG, Wikipedia (CC BY-SA) and [Wikidata](https://www.wikidata.org) (CC0).
 

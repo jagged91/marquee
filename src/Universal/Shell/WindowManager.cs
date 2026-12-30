@@ -24,6 +24,10 @@ internal sealed class Session
     public bool ClientWasOpen { get; set; }
     public Dictionary<string, string>? Facts { get; set; }
     public bool Shown { get; set; }
+    /// <summary>The player has had it in front, so it's past its loading and can be told to stand still.</summary>
+    public bool WasFront { get; set; }
+    /// <summary>The store's own windows have been put away.</summary>
+    public bool Tidied { get; set; }
     /// <summary>Set when the game runs in an emulator Universal configured, so the game menu can control it.</summary>
     public string? Backend { get; set; }
     /// <summary>Lines in the player's own emulator config were changed for this game and have to go back.</summary>
@@ -41,9 +45,9 @@ internal sealed class Session
 
 internal sealed class Win
 {
-    public nint Hwnd; public uint Pid; public string Title = "", Exe = "";
+    public nint Hwnd; /* App is the program inside, for the frame Windows puts around some store apps */ public uint Pid, App; public string Title = "", Exe = "";
     public Session? Session; public bool Preexisting, Arranged, Changed; public nint Style; public Win32.WINDOWPLACEMENT Placement;
-    public Mode? Override; public DateTime FirstSeen = DateTime.Now, LastActive; public string? Shot, Icon; public int Looks; public bool WarnedElevated;
+    public Mode? Override; public DateTime FirstSeen = DateTime.Now, /* since when it has been visible */ Up = DateTime.Now, SeenAt = DateTime.Now, LastActive; public string? Shot, Icon; public int Looks; public bool WarnedElevated;
     /// <summary>Should cover the screen. Checked again a few times, because some programs put their old size back once they finish loading.</summary>
     public bool Fill; public int Checks; public DateTime FilledAt;
 }
@@ -66,7 +70,7 @@ internal sealed class WindowManager : IDisposable
 
     public nint Home { get; set; }
     /// <summary>False while the player is on the regular desktop; Universal then only listens for the home button.</summary>
-    public bool Active { get => active; set { active = value; Taskbar.Show(!value); } }
+    public bool Active { get => active; set { active = value; if (!value) Held.Release(); Taskbar.Show(!value); } }
     bool active;
     public Func<string, Entry?> FindGameByExe = _ => null;
     public event Action? Changed;
@@ -84,7 +88,7 @@ internal sealed class WindowManager : IDisposable
 
     public void Start()
     {
-        ClearShots(); RestoreSaved();
+        Held.ReleaseSaved(); ClearShots(); RestoreSaved();
         foreach (var h in AppWindows()) wins[h] = Make(h, true);
         _ = Task.Run(SnapshotMissing);
         Active = true; timer.Change(0, 250);
@@ -114,8 +118,8 @@ internal sealed class WindowManager : IDisposable
     }
     static Win Make(nint h, bool pre)
     {
-        var pid = Win32.Pid(h);
-        return new Win { Hwnd = h, Pid = pid, Title = Win32.Title(h), Exe = Win32.ProcessPath(pid) ?? "", Preexisting = pre };
+        var pid = Win32.Pid(h); var app = Win32.AppPid(h, pid);
+        return new Win { Hwnd = h, Pid = pid, App = app, Title = Win32.Title(h), Exe = Win32.ProcessPath(app) ?? "", Preexisting = pre };
     }
 
     // ---------- heartbeat ----------
@@ -133,9 +137,10 @@ internal sealed class WindowManager : IDisposable
                 foreach (var h in now)
                 {
                     if (!wins.TryGetValue(h, out var w)) { w = wins[h] = Make(h, !Active); }
-                    w.Title = Win32.Title(h);
-                    if (w.Session is null && sessions.FirstOrDefault(s => s.Pids.Contains(w.Pid)) is { } owner) w.Session = owner;
-                    if (h == fg) w.LastActive = DateTime.Now;
+                    w.Title = Win32.Title(h); if (DateTime.Now - w.SeenAt > TimeSpan.FromSeconds(1.5)) w.Up = DateTime.Now; w.SeenAt = DateTime.Now;
+                    if (w.App == w.Pid && Win32.AppPid(h, w.Pid) is var inside && inside != w.App) { w.App = inside; w.Exe = Win32.ProcessPath(inside) ?? w.Exe; }
+                    if (w.Session is null && sessions.FirstOrDefault(s => s.Pids.Contains(w.App)) is { } owner) w.Session = owner;
+                    if (h == fg) { w.LastActive = DateTime.Now; if (w.Session is { } on) on.WasFront = true; }
                     if (Active && !w.Arranged && (!w.Preexisting || h == fg && homeSeen) && DateTime.Now - w.FirstSeen > TimeSpan.FromMilliseconds(500) && !Win32.IsHungAppWindow(h)) { w.Arranged = true; arrange.Add(w); }
                 }
                 var alive = now.ToHashSet();
@@ -146,7 +151,7 @@ internal sealed class WindowManager : IDisposable
             foreach (var w in arrange) Arrange(w);
             if (Active && Find(fg) is { Fill: true, Checks: < 4 } f && DateTime.Now - f.FilledAt > TimeSpan.FromSeconds(1)) { f.Checks++; f.FilledAt = DateTime.Now; if (!Covers(fg)) Fill(f); }
             if (beat % 12 == 0 && List().Any(w => w.Shot is null && w.Looks < 5) && Interlocked.Exchange(ref looking, 1) == 0) _ = Task.Run(() => { try { SnapshotMissing(); } finally { looking = 0; } });
-            FollowLaunch();
+            FollowLaunch(); Tidy(); HoldBack(fg);
             foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
             if (Active && fg != Home) CheckForeground(fg);
@@ -164,35 +169,47 @@ internal sealed class WindowManager : IDisposable
     /// so nobody is left looking at a launch screen with the game running behind it.
     /// </summary>
     Session? awaiting;
-    nint asking; DateTime askingSince;
+    nint asking; DateTime askingSince; Session? toldFor; readonly Dictionary<nint, int> brought = [];
     public event Action<Session>? LauncherWaiting;
-    static readonly Dictionary<string, string[]> Launchers = new() { ["steam"] = ["steamwebhelper.exe", "steam.exe"], ["epic"] = ["EpicGamesLauncher.exe"], ["gog"] = ["GalaxyClient.exe"], ["ea"] = ["EADesktop.exe"], ["ubisoft"] = ["upc.exe", "UbisoftConnect.exe"], ["battlenet"] = ["Battle.net.exe"] };
     public void StopWaiting() => awaiting = null;
+    /// <summary>The store app's windows that matter for this game: its own store's, and any other that came up since (a Steam game can want Ubisoft Connect).</summary>
+    List<Win> StoreWindows(Session s) => [.. List().Where(w => w.Session != s && !Win32.IsIconic(w.Hwnd) && !IsBigPicture(w) && Around.StoreOf(w.Exe) is { } store && (store == s.Entry.Source || s.ViaSteam && store == "steam" || w.Up >= s.Started))];
     void FollowLaunch()
     {
         if (awaiting is not { } s || !Active) return;
-        if (DateTime.Now - s.Started > TimeSpan.FromSeconds(90) || !Sessions.Contains(s)) { awaiting = null; return; }
+        var theirs = StoreWindows(s); if (!s.Seen && theirs.Count > 0 && DateTime.Now - s.Started < TimeSpan.FromMinutes(30)) s.LastAlive = DateTime.Now; // signing in or updating takes as long as it takes
+        if (DateTime.Now - (s.LastAlive > s.Started && !s.Seen ? s.LastAlive : s.Started) > TimeSpan.FromSeconds(90) && theirs.Count == 0 || !Sessions.Contains(s)) { awaiting = null; return; }
         var mine = List().Where(w => w.Session == s && !Win32.IsIconic(w.Hwnd)).ToList(); var fg = Win32.GetForegroundWindow();
         if (mine.Any(w => w.Hwnd == fg)) { awaiting = null; SessionWindow?.Invoke(s); return; }
-        if (fg == Home && mine.FirstOrDefault(w => w.Arranged && !Win32.IsHungAppWindow(w.Hwnd)) is { } next) { Win32.ForceForeground(next.Hwnd); return; }
-        if (mine.Count > 0 || s.Pids.Count > 0) return;
+        if ((fg == Home || theirs.Any(w => w.Hwnd == fg)) && mine.FirstOrDefault(w => w.Arranged && !Win32.IsHungAppWindow(w.Hwnd)) is { } next) { Win32.ForceForeground(next.Hwnd); return; }
+        if (mine.Count > 0) return;
 
-        // No game yet. Its launcher may be asking something (an update, a cloud save conflict) from behind our launch screen.
-        if (fg != Home && fg != 0 && Find(fg) is not null)
+        // No game yet. Its launcher may want something (a sign-in, an update, a cloud save conflict) from behind our launch screen.
+        if (theirs.Any(w => w.Hwnd == fg)) { Point(fg); if (asking != fg) { asking = fg; askingSince = DateTime.Now; } else if (DateTime.Now - askingSince > TimeSpan.FromSeconds(2)) Tell(s); }
+        else if (fg != Home && fg != 0 && Find(fg) is { } other) { if (asking != fg) { asking = fg; askingSince = DateTime.Now; } else if (DateTime.Now - askingSince > TimeSpan.FromSeconds(2) && other.Up >= s.Started) Tell(s); }
+        else if (fg == Home)
         {
-            if (asking != fg) { asking = fg; askingSince = DateTime.Now; }
-            else if (DateTime.Now - askingSince > TimeSpan.FromSeconds(2) && nudgedFor != s) Bring(fg, s);
+            // One that came up for this game is shown right away. One that was open all along only when the game takes its time.
+            var next2 = theirs.Where(w => brought.GetValueOrDefault(w.Hwnd) < 4 && !Win32.IsHungAppWindow(w.Hwnd) && DateTime.Now - (w.Up >= s.Started ? w.Up : s.Started) > TimeSpan.FromSeconds(w.Up >= s.Started ? 1.2 : 12)).OrderByDescending(w => w.Up >= s.Started).ThenByDescending(w => w.Up >= s.Started ? w.Up.Ticks : -Area(w)).FirstOrDefault();
+            if (next2 is null) return; brought[next2.Hwnd] = brought.GetValueOrDefault(next2.Hwnd) + 1; Point(next2.Hwnd); Log.Info($"showing the launcher: '{next2.Title}'"); Activate(next2.Hwnd);
         }
-        else if (fg == Home && nudgedFor != s && DateTime.Now - s.Started > TimeSpan.FromSeconds(15) && Launchers.TryGetValue(s.Entry.Source, out var exes)
-            && List().FirstOrDefault(w => exes.Contains(Path.GetFileName(w.Exe), StringComparer.OrdinalIgnoreCase)) is { } l) Bring(l.Hwnd, s);
     }
-    Session? nudgedFor;
-    void Bring(nint h, Session s)
+    // A question is usually in a small window of its own, not the launcher's main one.
+    static long Area(Win w) => Win32.GetWindowRect(w.Hwnd, out var r) ? (long)r.W * r.H : long.MaxValue;
+    /// <summary>Launchers are worked with the pointer, unless the player chose otherwise for this one.</summary>
+    void Point(nint h) { if (Find(h) is { Override: null } w && !settings.Pointer.ContainsKey(Path.GetFileName(w.Exe).ToLowerInvariant())) { w.Override = Mode.Mouse; modeFor = 0; } }
+    void Tell(Session s) { if (toldFor == s) return; toldFor = s; Log.Info($"the launcher wants something first, pointer {(ModeNow() == Mode.Mouse ? "on" : "off")}"); LauncherWaiting?.Invoke(s); }
+
+    /// <summary>The game is up: its launcher's windows go away. The launcher itself keeps running, games need it.</summary>
+    void Tidy()
     {
-        // The question is usually in a small window of its own, not the launcher's main one.
-        static long Area(Win w) => Win32.GetWindowRect(w.Hwnd, out var r) ? (long)r.W * r.H : long.MaxValue;
-        var exe = Find(h)?.Exe; var best = List().Where(w => w.Exe == exe && !Win32.IsIconic(w.Hwnd)).MinBy(Area)?.Hwnd ?? h;
-        nudgedFor = s; Activate(best); LauncherWaiting?.Invoke(s);
+        foreach (var s in Sessions.Where(s => !s.Tidied && s.IsGame && s.Shown))
+        {
+            // Not for a small window the game shows first, which can still lead back to the launcher.
+            if (!List().Any(w => w.Session == s && w.Arranged && DateTime.Now - w.Up > TimeSpan.FromSeconds(5) && Win32.ClassName(w.Hwnd) != "#32770" && Win32.GetWindowRect(w.Hwnd, out var r) && Win32.MonitorRect(w.Hwnd) is var m && (long)r.W * r.H >= (long)m.W * m.H * 45 / 100)) continue;
+            s.Tidied = true; var through = s.Entry.Launch.Type is "uri" or "extension" || s.ViaSteam; var l = StoreWindows(s).Where(w => through || w.Up >= s.Started).ToList(); if (l.Count == 0) continue; Log.Info($"putting away {l.Count} launcher windows"); foreach (var w in l) Win32.PostMessage(w.Hwnd, Win32.WM_CLOSE, 0, 0);
+            _ = Task.Run(async () => { await Task.Delay(3000); foreach (var w in l) if (Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd) && !Win32.IsIconic(w.Hwnd) && Win32.GetForegroundWindow() != w.Hwnd) Win32.ShowWindowAsync(w.Hwnd, Win32.SW_MINIMIZE); });
+        }
     }
 
     DateTime strandedSince = DateTime.MaxValue;
@@ -206,6 +223,7 @@ internal sealed class WindowManager : IDisposable
         var desktop = fg == 0 || cls is "Progman" or "WorkerW" or "Shell_TrayWnd";
         if (!desktop) { strandedSince = DateTime.MaxValue; blankHandled = false; return; }
         if (strandedSince == DateTime.MaxValue) strandedSince = DateTime.Now;
+        else if (DateTime.Now - strandedSince > TimeSpan.FromSeconds(1.5) && awaiting != null && fg != 0) { strandedSince = DateTime.MaxValue; Win32.ForceForeground(Home); } // the store's window closed and the game is still coming
         else if (DateTime.Now - strandedSince > TimeSpan.FromSeconds(1.5)) { strandedSince = DateTime.MaxValue; if (fg != 0 || !blankHandled) NothingLeft?.Invoke(); blankHandled = fg == 0; }
     }
 
@@ -314,7 +332,7 @@ internal sealed class WindowManager : IDisposable
     public bool Activate(nint h)
     {
         if (Find(h) is not { } w || !Win32.IsWindow(h)) return false;
-        w.Arranged = true; w.LastActive = DateTime.Now; w.Checks = 0;
+        Held.Release(); w.Arranged = true; w.LastActive = DateTime.Now; w.Checks = 0;
         if (Win32.IsIconic(h)) { Win32.ShowWindowAsync(h, Win32.SW_RESTORE); Thread.Sleep(120); }
         Arrange(w);
         return Win32.GetForegroundWindow() == h;
@@ -325,11 +343,19 @@ internal sealed class WindowManager : IDisposable
         var i = l.FindIndex(w => w.Hwnd == Win32.GetForegroundWindow());
         Activate(l[i < 0 ? 0 : (i + dir + l.Count) % l.Count].Hwnd);
     }
-    public void Close(nint h) => Win32.PostMessage(h, Win32.WM_CLOSE, 0, 0);
+    public void Close(nint h) { if (Find(h)?.Session is { } s) s.WasFront = false; Held.Release(); Win32.PostMessage(h, Win32.WM_CLOSE, 0, 0); }
+
+    /// <summary>Games from the Microsoft Store hear the controller wherever it's used, so they stop while Universal is in front. Any other window in front may be one they need, such as a sign-in.</summary>
+    public void HoldBack(nint fg)
+    {
+        if (!Active || !settings.HoldStoreGames || fg != Home && !Pages(fg)) { if (fg != 0) Held.Release(); return; }
+        foreach (var s in Sessions.Where(s => s.IsGame && s.WasFront && s != awaiting && FromStore(s))) { uint[] l; lock (gate) l = [.. s.Pids]; Held.Take(l); }
+    }
+    bool FromStore(Session s) => s.Entry.Source is "xbox" or "msstore" || s.Entry.Launch.Type == "aumid" || List().Any(w => w.Session == s && (w.Exe.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) || w.Exe.Contains(@"\XboxGames\", StringComparison.OrdinalIgnoreCase)));
     public void Kill(nint h)
     {
         if (Find(h) is not { } w || w.Pid == me) return;
-        var pids = w.Session is { IsGame: true } s ? s.Pids.Append(w.Pid).Distinct().ToList() : [w.Pid];
+        Held.Release(); var pids = w.Session is { IsGame: true } s ? s.Pids.Append(w.App).Distinct().ToList() : [w.App];
         foreach (var p in pids) try { Process.GetProcessById((int)p).Kill(); } catch (Exception e) { Log.Warn($"kill {p}: {e.Message}"); }
     }
 
@@ -373,7 +399,7 @@ internal sealed class WindowManager : IDisposable
     {
         foreach (var w in List().Where(w => w.Icon is null && w.Shot is null && w.Exe.Length > 0))
             try { using var i = System.Drawing.Icon.ExtractIcon(w.Exe, 0, 128); if (i is null) { w.Icon = null; continue; } using var b = i.ToBitmap(); Directory.CreateDirectory(Shots); var name = $"icon-{Util.Hash(w.Exe)}.png"; if (!File.Exists(Path.Combine(Shots, name))) b.Save(Path.Combine(Shots, name), ImageFormat.Png); w.Icon = name; } catch (Exception e) { Log.Warn("window icon: " + e.Message); w.Icon = null; }
-        foreach (var w in List().Where(w => w.Shot is null && w.Looks++ < 5 && !Win32.IsIconic(w.Hwnd) && !Win32.IsHungAppWindow(w.Hwnd)).Take(12))
+        foreach (var w in List().Where(w => w.Shot is null && w.Looks++ < 5 && !Held.Is(w.App) && !Win32.IsIconic(w.Hwnd) && !Win32.IsHungAppWindow(w.Hwnd)).Take(12))
             try
             {
                 if (!Win32.GetWindowRect(w.Hwnd, out var r) || r.W < 200 || r.H < 150) continue;
@@ -443,6 +469,7 @@ internal sealed class WindowManager : IDisposable
             var found = new HashSet<uint>();
             foreach (var p in procs)
             {
+                if (s.IsGame && p.Pid != s.RootPid && Around.StoreOf(p.Name == "Launcher.exe" ? ProcessTable.PathOf(p) ?? "" : p.Name) != null) continue; // a store's own app isn't the game, even when it was started from there
                 if (Helpers.Any(h => p.Name.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
                 if (p.Pid == s.RootPid && s.RootPid != 0) { found.Add(p.Pid); continue; }
                 if (live.Any(o => o != s && o.RootPid == p.Pid)) continue; // the same emulator, running another game
@@ -460,5 +487,5 @@ internal sealed class WindowManager : IDisposable
         foreach (var s in ended) { lock (gate) sessions.Remove(s); SessionEnded?.Invoke(s); }
     }
 
-    public void Dispose() { timer.Dispose(); Taskbar.Show(true); ClearShots(); }
+    public void Dispose() { timer.Dispose(); Held.Release(); Taskbar.Show(true); ClearShots(); }
 }
