@@ -62,14 +62,14 @@ internal sealed partial class Host
 
     static object Facts(Meta m) => new { m.Genres, m.Tags, m.Features, m.Developers, m.Publishers, m.Series, m.Regions, m.Age, m.Released, m.Critic, m.Community };
 
-    static void SetFields(Entry e, JsonElement p, Settings settings)
+    static void SetFields(Entry e, JsonElement p, Settings settings, Func<string, bool>? just = null)
     {
         static string? T(JsonElement v) => v.ValueKind == JsonValueKind.String && v.GetString()!.Trim() is { Length: > 0 } s ? s : null;
         static bool? Maybe(JsonElement v) => v.ValueKind == JsonValueKind.Null ? null : v.GetBoolean();
         static int? N(JsonElement v) => v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
         foreach (var f in p.EnumerateObject())
         {
-            var v = f.Value;
+            var v = f.Value; if (just?.Invoke(f.Name) == false) continue;
             switch (f.Name)
             {
                 case "fav": e.Favorite = v.GetBoolean(); break;
@@ -116,7 +116,7 @@ internal sealed partial class Host
         if (ev == "window" && V("hwnd") is { } own && p.TryGetProperty("pad", out var pad) && pad.ValueKind == JsonValueKind.True) wm.Panes[nint.Parse(own)] = true;
         switch (ev)
         {
-            case "changed" when V("id") is { } id && lib.Get(id) != null: { var set = Changes(p.GetProperty("set"), settings); lib.Update(id, e => SetFields(e, set, settings)); break; }
+            case "changed" when V("id") is { } id && lib.Get(id) != null: { var set = Changes(p.GetProperty("set"), settings); Set([id], set, false); break; }
             case "import" when V("from") is var from && p.TryGetProperty("game", out var g): if (PlayniteHost.Entry(addons.Playnite.On.FirstOrDefault(a => a.Name == from)?.Id ?? PlayniteHost.Prefix, from ?? "Add-on", g, true) is { } made) lib.Add(made); break;
             case "note" when V("title") is { } t: Tell(t); if (!wm.Sessions.Any(s => s.IsGame)) Say(t, null, 5); break;
             case "play" when V("id") is { } id: GoHome(); shell.Emit("start", new { id }); break;
@@ -152,10 +152,10 @@ internal sealed partial class Host
             case "entry.page":
             {
                 var e = E(); var d = await meta.Deep(e); var plays = Around.Plays.Where(x => x.Id == e.Id).ToList();
-                return new { d.About, d.From, d.Links, facts = Facts(d), notes = e.Notes, e.SortName, edited = e.Edits is null ? [] : typeof(Meta).GetProperties().Where(x => x.GetValue(e.Edits) is not (null or false)).Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]), e.Actions, e.Hooks, e.SkipSharedHooks, e.Hdr, e.Watch, dir = e.InstallDir, count = e.PlayCount, recent = plays.TakeLast(5).Reverse(), manual = Manual(e), canUninstall = e.Installed && e.Kind != Kind.Rom && e.Source != "github" && (e.Ext != null || Stores.Uninstaller(e) != null) };
+                return new { d.About, d.From, d.Links, facts = Facts(d), notes = e.Notes ?? SameGame(e.Id).Select(x => x.Notes).FirstOrDefault(x => x != null), e.SortName, edited = e.Edits is null ? [] : typeof(Meta).GetProperties().Where(x => x.GetValue(e.Edits) is not (null or false)).Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]), e.Actions, e.Hooks, e.SkipSharedHooks, e.Hdr, e.Watch, dir = e.InstallDir, count = e.PlayCount, recent = plays.TakeLast(5).Reverse(), manual = Manual(e), canUninstall = e.Installed && e.Kind != Kind.Rom && e.Source != "github" && (e.Ext != null || Stores.Uninstaller(e) != null) };
             }
             case "entry.shots": return settings.ArtOnline ? (await ArtService.Local(meta.For(E()).Shots?.Take(8) ?? [])).OfType<string>().ToList() : [];
-            case "entry.setmany": { var ids = L("ids"); var set = p.GetProperty("set"); lib.UpdateMany(ids, e => SetFields(e, set, settings)); return true; }
+            case "entry.setmany": { var ids = L("ids"); Set(ids, p.GetProperty("set"), F("only")); return true; }
             case "entry.refresh": { var e = E(); meta.Forget(e.Id); art.Forget(e.Id); _ = Task.Run(async () => { await meta.Fill(); shell.Emit("library"); }); return true; }
             case "entry.banish": lib.Banish(L("ids")); return true;
             case "entry.unbanish": if (O("id") is { } one) settings.Removed.Remove(one); else settings.Removed.Clear(); settings.Save(); _ = Scan(false); return settings.Removed;
@@ -181,14 +181,14 @@ internal sealed partial class Host
 
             case "stats":
             {
-                var all = lib.All.Where(e => Kind.Playable(e.EffectiveKind) && !e.Hidden).ToList(); var plays = Around.Plays; var from = DateTime.Today.AddDays(-83); from = from.AddDays(-(((int)from.DayOfWeek + 6) % 7));
+                var all = lib.All.Where(e => Kind.Playable(e.EffectiveKind) && !e.Hidden).ToList(); var same = Games(); var titles = all.GroupBy(e => same.GetValueOrDefault(e.Id) ?? e.Id).Select(g => (Top: g.MaxBy(e => e.PlaySeconds)!, All: g.ToList(), Secs: g.Sum(e => e.PlaySeconds))).ToList(); var plays = Around.Plays; var from = DateTime.Today.AddDays(-83); from = from.AddDays(-(((int)from.DayOfWeek + 6) % 7));
                 object Top(IEnumerable<(string Name, long Secs)> l) => l.GroupBy(x => x.Name).Select(g => new { name = g.Key, seconds = g.Sum(x => x.Secs), count = g.Count() }).OrderByDescending(x => x.seconds).ThenByDescending(x => x.count).Take(8);
                 return new
                 {
-                    games = all.Count, installed = all.Count(e => e.Installed), played = all.Count(e => e.PlaySeconds > 0), seconds = all.Sum(e => e.PlaySeconds), size = all.Where(e => e.Installed).Sum(e => e.Size), fav = all.Count(e => e.Favorite),
-                    average = all.Count(e => e.PlaySeconds > 0) is > 0 and var n ? all.Sum(e => e.PlaySeconds) / n : 0,
-                    top = all.Where(e => e.PlaySeconds > 0).OrderByDescending(e => e.PlaySeconds).Take(10).Select(e => new { e.Id, seconds = e.PlaySeconds }), biggest = all.Where(e => e.Installed && e.Size > 0).OrderByDescending(e => e.Size).Take(10).Select(e => new { e.Id, e.Size }),
-                    statuses = settings.Statuses.Select(s => new { name = s, count = all.Count(e => e.Status == s) }), unsorted = all.Count(e => e.Status is null),
+                    games = titles.Count, installed = titles.Count(t => t.All.Any(e => e.Installed)), played = titles.Count(t => t.Secs > 0), seconds = all.Sum(e => e.PlaySeconds), size = all.Where(e => e.Installed).Sum(e => e.Size), fav = titles.Count(t => t.All.Any(e => e.Favorite)),
+                    average = titles.Count(t => t.Secs > 0) is > 0 and var n ? all.Sum(e => e.PlaySeconds) / n : 0,
+                    top = titles.Where(t => t.Secs > 0).OrderByDescending(t => t.Secs).Take(10).Select(t => new { t.Top.Id, seconds = t.Secs }), biggest = all.Where(e => e.Installed && e.Size > 0).OrderByDescending(e => e.Size).Take(10).Select(e => new { e.Id, e.Size }),
+                    statuses = settings.Statuses.Select(s => new { name = s, count = titles.Count(t => t.All.Any(e => e.Status == s)) }), unsorted = titles.Count(t => t.All.All(e => e.Status is null)),
                     genres = Top(all.SelectMany(e => (meta.For(e).Genres ?? []).Select(g => (g, e.PlaySeconds)))),
                     weeks = Enumerable.Range(0, 13).Select(w => from.AddDays(w * 7)).Select(d => new { from = d, seconds = plays.Where(x => x.At >= d && x.At < d.AddDays(7)).Sum(x => x.Seconds) }),
                     year = plays.Where(x => x.At.Year == DateTime.Now.Year).Sum(x => x.Seconds),

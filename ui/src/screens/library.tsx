@@ -4,8 +4,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus } from "../nav";
-import { ago, Ask, Bulbs, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, Sheet, Toggle, usePad, Write } from "../components";
-import { APP, here, installed, want, art, asleep, byId, byName, chooseEmulator, fail, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, type Entry, type Kind, type PerGame, type Win } from "../state";
+import { ago, Ask, Bulbs, Count, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, Sheet, sourceName, Toggle, usePad, Write } from "../components";
+import { APP, editionsOf, games, here, installed, onConsole, want, art, asleep, byId, byName, chooseEmulator, fail, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { ConsoleSheet, GameTuning } from "./consoles";
 import { sfx } from "../sfx";
 import { Box, Deck, Fi, Plate, sized, type Spot } from "../deck";
@@ -16,6 +16,7 @@ import { PlatformIcon } from "../icons";
 import { SITES } from "./captures";
 import { Gone } from "./recomps";
 import { Advanced, Artwork, Edit, Lists, More, statusPick } from "./game";
+import { Editions, inOrder, Join } from "./editions";
 
 export const options = signal<Entry | null>(null);
 export const openOptions = (e: Entry) => { sfx.select(); options.value = e; };
@@ -35,7 +36,7 @@ export function systemSpot({ id, count }: { id: string; count: number }): Spot {
   const last = () => { const l = shown.value.filter((e) => e.kind === "rom" && e.system === id && e.last).sort((a, b) => b.last!.localeCompare(a.last!))[0]; return l ? low(say(ago(l.last))) : ""; };
   return { id: "sys:" + id, name: s.name, look: () => { lookingAt.value = id; }, act: () => { screen.value = { name: "system", id }; }, face: <Plate name={s.name} color={s.color} own><PlatformIcon id={id} /></Plate>, get meta() { return [n, last()].filter(Boolean).join(", "); } };
 }
-export function systemCounts() { const m = new Map<string, number>(); for (const e of shown.value) if (e.kind === "rom") m.set(e.system!, (m.get(e.system!) ?? 0) + 1); return systems.value.filter((s) => m.has(s.id)).map((s) => ({ id: s.id, count: m.get(s.id)! })); }
+export function systemCounts() { const m = new Map<string, number>(); const met = new Set<string>(); for (const e of shown.value) if (e.kind === "rom") { const k = e.system + "|" + (e.game ?? e.id); if (met.has(k)) continue; met.add(k); m.set(e.system!, (m.get(e.system!) ?? 0) + 1); } return systems.value.filter((s) => m.has(s.id)).map((s) => ({ id: s.id, count: m.get(s.id)! })); }
 
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
@@ -58,7 +59,7 @@ export function Games() {
 }
 /** Nothing fits. Often that's only because none of them are installed. */
 function NoMatch({ k, base }: { k: string; base?: Entry[] }) {
-  const v = viewOf(k), away = settings.value.installedOnly && !v.filter.own && (base ?? shown.value).some((e) => !e.installed && playable(e) && matches(e, v.filter));
+  const v = viewOf(k), away = settings.value.installedOnly && !v.filter.own && (base ?? games.value).some((e) => !e.installed && playable(e) && matches(e, v.filter));
   return away ? <Empty title="None of these are installed" body="You own some that fit. Turn on games that aren't installed to see them."><button class="big" data-f data-auto onClick={flipOwned}>Show games that aren't installed</button></Empty>
     : <Empty title="No games match" body="Take something out of the filter to see more."><button class="big" data-f data-auto onClick={() => setView(k, { ...v, filter: { pick: {} } })}>Clear the filter</button></Empty>;
 }
@@ -92,7 +93,7 @@ export function System({ id }: { id: string }) {
   const s = sysById.value.get(id)!, k = "sys:" + id, v = viewOf(k), sel = useSelect(); const [emus, setEmus] = useState<Copy[] | null>(null), [q, setQ] = useState(""), [sheet, setSheet] = useState<Finer>("");
   useEffect(() => { call("system.emulators", { system: id }).then(setEmus).catch(fail); }, [id, shown.value]);
   usePad((b) => { if (b !== "view") return false; sfx.select(); setSheet("filter"); return true; }, []);
-  const every = useMemo(() => shown.value.filter((e) => e.kind === "rom" && e.system === id), [shown.value, id]), pool = installed(every, v.filter), away = every.some((e) => !e.installed); useOwned(away);
+  const every = useMemo(() => onConsole(id), [shown.value, id]), pool = installed(every, v.filter), away = every.some((e) => !e.installed); useOwned(away);
   const items = useMemo(() => arrange(pool.filter((e) => matches(e, { ...v.filter, text: q })), v, settings.value.statuses), [every, settings.value.installedOnly, v, q]);
   const chosen = settings.value.systemEmulator[id] ?? emus?.[0]?.key;
   const with_ = emus?.find((e) => e.key === chosen) ?? emus?.[0];
@@ -140,29 +141,32 @@ export function ChooseEmulator() {
   return <Copies title="Which emulator?" lead={`Found ${list.length} for ${sysById.value.get(c.system)!.name}. Your pick is used for all its games. You can change one game in its options.`} list={list} onClose={close} set={async (k) => { close(); await setSettings({ systemEmulator: { ...settings.value.systemEmulator, [c.system]: k! } }); launch(c.entry); }} />;
 }
 
-type Sub = "" | "states" | "args" | "uninstall" | "emulator" | "settings" | "advanced" | "more" | "edit" | "art" | "lists" | "gone" | "retro";
+type Sub = "" | "editions" | "join" | "states" | "args" | "uninstall" | "emulator" | "settings" | "advanced" | "more" | "edit" | "art" | "lists" | "gone" | "retro";
 /** The short menu for one game. Six things you'd reach for, and the rest behind Game settings and More. */
 export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onClose?: () => void }) {
-  const e = byId.value.get(seed.id) ?? seed; const close = onClose ?? (() => { options.value = null; }); const [d, setD] = useState<Details | null>(null); const [sub, setSub] = useState<Sub>(at); const [changed, setChanged] = useState(false); const [game, setGame] = useState<GameInfo | null>(null); const [text, setText] = useState("");
+  const [id, setId] = useState(seed.id), e = byId.value.get(id) ?? seed, eds = inOrder(editionsOf(e)), several = eds.length > 1, which = several ? sourceName(e) : undefined; const close = onClose ?? (() => { options.value = null; }); const [d, setD] = useState<Details | null>(null); const [sub, setSub] = useState<Sub>(at); const [changed, setChanged] = useState(false); const [game, setGame] = useState<GameInfo | null>(null); const [text, setText] = useState("");
   const load = () => call<Details>("entry.details", { id: e.id }).then(setD).catch(fail);
   useEffect(() => { load(); }, [e.id]);
   useEffect(() => { if (playable(e)) call<GameInfo>("game.menu", { id: e.id }).then(setGame).catch(() => {}); }, [e.id]);
+  useEffect(() => { setD(null); setGame(null); setChanged(false); }, [e.id]);
   const change = (p: Partial<PerGame>) => setEntry(e.id, p).then(load);
-  const gone = () => { close(); if (page.value === e.id) page.value = null; };
+  const gone = () => { close(); if (page.value && (several ? eds.some((x) => x.id === page.value) : page.value === e.id)) page.value = null; };
+  if (sub === "editions") return <Editions e={e} eds={eds} onPick={(x) => { setId(x.id); setSub(""); }} onSplit={() => { call("entry.split", { id: e.id }).then(() => toast("It has its own place in the library now")).catch(fail); setSub(""); }} onJoin={() => setSub("join")} onClose={() => setSub("")} />;
+  if (sub === "join") return <Join e={e} onClose={() => setSub(several ? "editions" : "more")} onDone={() => setSub("editions")} />;
   if (sub === "states") return <Sheet key="states" label="Saved moments" side onClose={() => setSub("")}><h1>Saved moments</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, -1, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
   if (sub === "args") { const save = () => { change({ args: text }); setSub("advanced"); }; return <Sheet key="edit" label="Edit" onClose={() => setSub("advanced")}><h1>Launch options</h1><p class="lead">Added to the end when it starts.{d?.command && <> To replace the whole line instead, include {"{ImagePath}"}. Right now it is <code>{d.command}</code></>}</p><Field auto value={text} set={setText} placeholder="For example -windowed" onEnter={save} /><Item title="Save" onClick={save} />{d?.args && <Item title="Clear" onClick={() => { change({ args: "" }); setSub("advanced"); }} />}</Sheet>; }
   if (sub === "uninstall" && e.recomp) return <Gone id={e.recomp} name={e.name} theirs={false} onClose={() => { setSub("more"); }} />;
   if (sub === "uninstall") return d?.github ? <Ask title={`Uninstall ${e.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("store.uninstall", { repo: d!.github }).then(() => toast(`${e.name} was moved to the Recycle Bin`)).catch(fail); }} />
     : <Ask title={`Uninstall ${e.name}?`} body="Its own uninstaller or store opens and asks you to confirm. Your play time and notes stay here." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.uninstall", { id: e.id }).catch(fail); }} />;
-  if (sub === "gone") return <Ask title={`Remove ${e.name}?`} body="It leaves your library and scans won't bring it back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.banish", { ids: [e.id] }).then(() => toast(`Removed ${e.name}`)).catch(fail); }} />;
+  if (sub === "gone") return <Ask title={`Remove ${e.name}?`} more={several ? say("Only this edition: {0}").replace("{0}", say(which!)) : undefined} body="It leaves your library and scans won't bring it back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.banish", { ids: [e.id] }).then(() => toast(`Removed ${e.name}`)).catch(fail); }} />;
   if (sub === "emulator") return <Copies key="emulator" title="Play this game with" list={d!.emulators!} chosen={d!.chosen} none={`Same as other ${sysById.value.get(e.system!)?.short ?? ""} games`} onClose={() => setSub("settings")} set={(k) => { change({ emulator: k }); setSub("settings"); }} />;
   if (sub === "edit") return <Edit e={e} onClose={() => setSub("more")} />;
   if (sub === "art") return <Artwork e={e} onClose={() => setSub("more")} />;
   if (sub === "lists") return <Lists e={e} onClose={() => setSub("more")} />;
   if (sub === "advanced") return <Advanced e={e} args={d?.args} onArgs={() => { setText(d?.args ?? ""); setSub("args"); }} onClose={() => setSub("settings")} />;
-  if (sub === "more") return <More e={e} path={d?.path && /^[a-z]:/i.test(d.path) ? d.path : d?.dir} github={d?.github} onExit={close} onClose={() => setSub("")} onSub={setSub} onFiles={() => { close(); page.value = null; jumpTo.value = d!.path && /^[a-z]:/i.test(d!.path) ? d!.path.replace(/\\[^\\]+$/, "") : d!.dir!; screen.value = { name: "files" }; }} />;
+  if (sub === "more") return <More e={e} which={which} path={d?.path && /^[a-z]:/i.test(d.path) ? d.path : d?.dir} github={d?.github} onExit={close} onClose={() => setSub("")} onSub={setSub} onFiles={() => { close(); page.value = null; jumpTo.value = d!.path && /^[a-z]:/i.test(d!.path) ? d!.path.replace(/\\[^\\]+$/, "") : d!.dir!; screen.value = { name: "files" }; }} />;
   if (sub === "retro") return <GameTuning e={e} value={d?.retro ?? {}} now={!!game?.hwnd && changed && !!d?.canResume} later={!!game?.hwnd && !d?.canResume} onNow={() => { close(); quick.value = null; call("game.rejoin", { id: e.id }).catch(fail); }} set={(retro) => { setChanged(true); change({ retro: Object.keys(retro).length ? retro : null }); }} onClose={() => setSub("settings")} />;
-  if (sub === "settings") return <Sheet key="settings" label="Game settings" side onClose={() => (at === "settings" ? close() : setSub(""))}><h1>Settings for {e.name}</h1>
+  if (sub === "settings") return <Sheet key="settings" label="Game settings" side onClose={() => (at === "settings" ? close() : setSub(""))}><h1>Settings for {e.name}</h1>{several && <p class="lead">{say("Only this edition: {0}").replace("{0}", say(which!))}</p>}
     {d?.emulators && d.emulators.length > 0 && <Item auto title="Emulator" value={d.uses} note={d.chosen ? "Only for this game" : undefined} onClick={() => setSub("emulator")} />}
     {e.versions && <Pick title="Version" value={String(Math.max(0, d?.version ?? 0))} options={e.versions.map((v, i) => [String(i), v] as [string, string])} set={(v) => change({ version: Number(v) })} />}
     <Pick title="Controller does" value={e.input} options={[["auto", "Automatic"], ["pad", "Play the game directly"], ["mouse", "Move a pointer"]]} set={(input) => setEntry(e.id, { input })} />
@@ -177,6 +181,7 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
   return <Sheet key="main" label={e.name} side onClose={close}>
     <div class="about-it">{playable(e) ? <Box e={e} /> : <AppSquare e={e} />}<span class="src"><From e={e} /></span><h1 translate={false} data-long={sized(e.name)}>{e.name}</h1><p>{story(e)}</p></div>
     {!e.none && <Item auto title={!e.installed ? "Install" : playable(e) ? "Play" : "Open"} onClick={() => { close(); page.value = null; launch(e); }} />}
+    {several && <Item title="Edition" note={say("{0} of {1}").replace("{0}", String(eds.indexOf(e) + 1)).replace("{1}", String(eds.length))} value={which} onClick={() => setSub("editions")} />}
     {game?.hwnd && !APP && <Item title="Quick menu" note="Press the home button to open it any time" onClick={() => { close(); quick.value = { hwnd: game.hwnd, id: e.id, from: false }; }} />}
     {game && !game.hwnd && game.states.length > 0 && <Item title="Saved moments" value={game.states.length} onClick={() => setSub("states")} />}
     {playable(e) && page.value !== e.id && <Item title="About this game" onClick={() => { close(); page.value = e.id; }} />}
@@ -191,8 +196,8 @@ export const jumpTo = signal<string | null>(null);
 export function Search({ onClose }: { onClose: () => void }) {
   const toResults = () => { const r = document.querySelector<HTMLElement>(".result"); if (r) focus(r); };
   const [q, setQ] = useState(""); const norm = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
-  const hits = useMemo(() => { const w = norm(q).split(" ").filter(Boolean); if (!w.length) return []; return shown.value.map((e) => { const n = norm(e.name); if (!w.every((x) => n.includes(x))) return null; return { e, s: (n.startsWith(w[0]) ? 0 : 10) + (e.kind === "tool" ? 20 : e.kind === "rom" ? 2 : 0) + (e.installed ? 0 : 3) + n.length / 40 }; }).filter((x) => x !== null).sort((a, b) => a.s - b.s).slice(0, 40).map((x) => x.e); }, [q, shown.value]);
+  const hits = useMemo(() => { const w = norm(q).split(" ").filter(Boolean); if (!w.length) return []; return games.value.map((e) => { const n = norm(e.name); if (!w.every((x) => n.includes(x))) return null; return { e, s: (n.startsWith(w[0]) ? 0 : 10) + (e.kind === "tool" ? 20 : e.kind === "rom" ? 2 : 0) + (e.installed ? 0 : 3) + n.length / 40 }; }).filter((x) => x !== null).sort((a, b) => a.s - b.s).slice(0, 40).map((x) => x.e); }, [q, shown.value]);
   useEffect(() => { call("keyboard", { open: true }).catch(() => {}); const off = on("keyboard", (open: boolean) => { if (!open) toResults(); }); return () => { off(); call("keyboard", { open: false }).catch(() => {}); }; }, []);
   usePad((b) => { if (b === "x") { const e = focusedEntry(); if (e) openOptions(e); return true; } return false; });
-  return <Sheet label="Search" onClose={onClose} hints={[["a", "Play"], ["x", "Options"], ["b", "Close"]]}><div class="seek-for"><Fi g={"\uE721"} /><Field auto value={q} set={setQ} placeholder="Search games, systems and apps" onEnter={toResults} /></div>{hits.length > 0 && <p class="count">{say("{0} of {1}").replace("{0}", hits.length === 40 ? "40+" : String(hits.length)).replace("{1}", shown.value.length.toLocaleString())}</p>}<div class="results">{hits.map((e) => <button class="result" key={e.id} data-f data-id={e.id} onClick={() => { onClose(); playable(e) ? press(e) : launch(e); }}><span class="thumb"><Cover e={e} /></span><span><b translate={false}>{e.name}</b></span><small class="where"><From e={e} />{!e.installed && <span>{say("Not installed")}</span>}</small></button>)}{q && !hits.length && <p class="lead">Nothing called "{q}" here. <Glyph b="b" /> goes back, or try the store.</p>}</div></Sheet>;
+  return <Sheet label="Search" onClose={onClose} hints={[["a", "Play"], ["x", "Options"], ["b", "Close"]]}><div class="seek-for"><Fi g={"\uE721"} /><Field auto value={q} set={setQ} placeholder="Search games, systems and apps" onEnter={toResults} /></div>{hits.length > 0 && <p class="count">{say("{0} of {1}").replace("{0}", hits.length === 40 ? "40+" : String(hits.length)).replace("{1}", games.value.length.toLocaleString())}</p>}<div class="results">{hits.map((e) => <button class="result" key={e.id} data-f data-id={e.id} onClick={() => { onClose(); playable(e) ? press(e) : launch(e); }}><span class="thumb"><Cover e={e} /></span><span><b translate={false}>{e.name}</b></span><small class="where"><From e={e} /><Count e={e} />{!e.installed && <span>{say("Not installed")}</span>}</small></button>)}{q && !hits.length && <p class="lead">Nothing called "{q}" here. <Glyph b="b" /> goes back, or try the store.</p>}</div></Sheet>;
 }

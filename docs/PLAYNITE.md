@@ -22,6 +22,7 @@
 | Random game | Pick for me. It respects the filter. |
 | Edit many games at once | Filter, Select several games. |
 | Statistics | Apps, Statistics. |
+| Merging duplicates | By itself: stores, consoles and recomps of a game are [editions](EMULATORS.md#editions) of one entry. |
 | Several play actions, links, emulators, scripts | Options, Ways to start. Universal asks which, or remembers. |
 | How play time is tracked | Options, What counts as playing. |
 | Variables such as `{InstallDir}` | The same names work. |

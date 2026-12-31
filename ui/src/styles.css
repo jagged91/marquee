@@ -398,3 +398,7 @@ h1.logo { line-height: 0; margin: .8rem 0 1.1rem; } h1.logo img { max-width: 36r
 :root[data-contrast] :is(.gamepage, .page-of) > :is(.behind, .hung) { display: none; }
 [data-big] :is(.gamepage, .page-of) > .behind::after { background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 90%, transparent) 45%, color-mix(in srgb, var(--ink) 62%, transparent)); }
 [data-big="2"] .hero-one { bottom: 14.4rem; } [data-big="2"] .hero-one h1.logo img { max-height: 6.6rem; } [data-big="2"] .hero-one h1.logo { margin: 0; }
+
+/* Editions of one game */
+.edition { width: calc(100% + 4.5rem); text-align: left; } .edition b .from { font-size: 2.25rem; font-weight: 500; } .edition small:not(.where) { display: block; } .edition.away .thumb { opacity: .55; }
+.gamepage section.eds-of { margin-bottom: 3rem; } .chip.ed { display: inline-flex; align-items: center; gap: 1.2rem; } .chip.ed small { font-size: 1.6875rem; font-weight: 400; }

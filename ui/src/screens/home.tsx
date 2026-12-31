@@ -1,7 +1,7 @@
 import { say } from "../words";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppPlate, Box, Deck, Fi, Plate, Poster, ratioOf, remPx, sized, type Shelf, type Spot } from "../deck";
-import { ago, From, GameName, playedFor, sourceName, usePad } from "../components";
+import { ago, Count, From, GameName, playedFor, sourceName, usePad } from "../components";
 import { useColor } from "../themes";
 import { art, byId, here, hero, launch, library, playable, press, scan, settings, shown, sysById, want, windows, type Entry, type Win } from "../state";
 import { byName } from "../state";
@@ -22,9 +22,9 @@ export function AppSquare({ e }: { e: Entry }) {
 }
 /** A game or app as something to stand on a row. */
 export function spotOf(e: Entry): Spot {
-  const app = !playable(e), win = windows.value.find((w) => w.entry === e.id), opens = settings.value.openFirst || !!e.none;
-  return { id: e.id, name: e.name, entry: e, away: !e.installed, face: app ? <AppPlate e={e} /> : <Poster e={e} />,
-    from: <From e={e} />, meta: story(e), icon: win ? "\uE72B" : !e.installed ? "\uE896" : app || opens ? "\uE76C" : "\uF5B0", go: win ? "Go back to it" : e.installed ? "Play" : "Install", act: () => (win ? showWindow(win) : app ? launch(e) : press(e)) };
+  const app = !playable(e), win = windows.value.find((w) => w.entry && (e.eds ?? [e]).some((x) => x.id === w.entry)), opens = settings.value.openFirst || !!e.none;
+  return { id: e.game ?? e.id, name: e.name, entry: e, away: !e.installed, face: app ? <AppPlate e={e} /> : <Poster e={e} />,
+    from: <><From e={e} /><Count e={e} /></>, meta: story(e), icon: win ? "\uE72B" : !e.installed ? "\uE896" : app || opens ? "\uE76C" : "\uF5B0", go: win ? "Go back to it" : e.installed ? "Play" : "Install", act: () => (win ? showWindow(win) : app ? launch(e) : press(e)) };
 }
 export const appSpot = spotOf;
 export const glyphSpot = (id: string, name: string, g: string, about: string, act: () => void, color?: string): Spot => ({ id, name, act, meta: about, look: () => {}, face: <Plate name={name} color={color}><Fi g={g} /></Plate> });
@@ -81,7 +81,7 @@ const place = (i: number, n: number) => say("{0} of {1}").replace("{0}", (i + 1)
 const start = (e: Entry) => { const s = spotOf(e); s.act(); };
 function One({ list }: { list: Entry[] }) {
   const { i, e, to, wheel } = useTurn(list); if (!e) return <NothingYet />; const s = spotOf(e), next = list[i + 1];
-  return <div class="whole" onWheel={wheel}><div class={`hero-one ${e.hero ? "" : "narrow"}`} key={e.id}><span class="src"><From e={e} /></span><OneName e={e} /><p>{story(e)}</p></div>
+  return <div class="whole" onWheel={wheel}><div class={`hero-one ${e.hero ? "" : "narrow"}`} key={e.id}><span class="src"><From e={e} /><Count e={e} /></span><OneName e={e} /><p>{story(e)}</p></div>
     <div class="one-go"><button class="go main" data-f data-auto data-id={e.id} onClick={() => start(e)} onContextMenu={(ev) => { ev.preventDefault(); openOptions(e); }}><Fi g={s.icon!} />{playable(e) ? s.go : e.installed ? "Open" : "Install"}</button><button class="go" tabIndex={-1} onClick={() => openOptions(e)}>Options</button></div>
     <div class="turner"><button tabIndex={-1} aria-label="Previous" onClick={() => to(i - 1)}><Fi g={"\uE76B"} /></button><span>{place(i, list.length)}</span><button tabIndex={-1} aria-label="Next" onClick={() => to(i + 1)}><Fi g={"\uE76C"} /></button></div>{next && <p class="nextup"><span>{say("Next: {0}").replace("{0}", next.name)}</span></p>}</div>;
 }
@@ -91,7 +91,7 @@ function Flow({ list }: { list: Entry[] }) {
   const fit = innerHeight / remPx() / 67.5; return <div class="whole" onWheel={wheel}><div class="flow" style={{ zoom: fit }}>{list.map((g, n) => { const d = n - i, a = Math.abs(d); if (a > 5) return null;
     return d === 0 ? <button key={g.id} class="mid" style={{ "--ratio": playable(g) ? ratioOf(art(g.cover)) ?? (g.cover ? 0.7 : 0.75) : 1 }} data-f data-auto data-id={g.id} aria-label={g.name} onClick={() => start(g)} onContextMenu={(ev) => { ev.preventDefault(); openOptions(g); }}>{face(g)}</button>
       : <button key={g.id} class="side" tabIndex={-1} aria-hidden="true" onClick={() => to(n)} style={{ zIndex: 10 - a, transform: `translateX(${Math.sign(d) * (22.125 + (a - 1) * 10.125)}rem) rotateY(${-Math.sign(d) * 52}deg)` }}><span>{face(g)}<u style={{ opacity: 0.1 + 0.1 * a }} /></span></button>; })}</div>
-    <div class="flow-name" key={e.id} style={{ top: 46.4 * fit + "rem" }}><h1 translate={false} data-long={sized(e.name)}>{e.name}</h1><span class="src"><From e={e} />{story(e) && <span class="then">{story(e)}</span>}</span></div><p class="nextup"><span>{place(i, list.length)}</span></p></div>;
+    <div class="flow-name" key={e.id} style={{ top: 46.4 * fit + "rem" }}><h1 translate={false} data-long={sized(e.name)}>{e.name}</h1><span class="src"><From e={e} /><Count e={e} />{story(e) && <span class="then">{story(e)}</span>}</span></div><p class="nextup"><span>{place(i, list.length)}</span></p></div>;
 }
 function Names({ list }: { list: Entry[] }) {
   const { i, e, to, wheel } = useTurn(list, true); if (!e) return <NothingYet />;

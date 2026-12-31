@@ -92,7 +92,14 @@ internal sealed class RecompService
     public (string? Cover, string? Hero, string? Logo, string? Icon)? ArtOf(string system, string title) { var k = Titles.Key(title); return titles().TryGetValue(system + "|" + k, out var r) ? (r.Cover, r.Hero, r.Logo, r.Icon) : null; }
     (List<Recomp>? Of, Dictionary<string, Recomp> Map) byTitle; Dictionary<string, Recomp> titles() { var all = Catalog.Cached; if (!ReferenceEquals(byTitle.Of, all)) { var m = new Dictionary<string, Recomp>(); foreach (var r in all.Where(r => r.System != null && r.Games is null).OrderByDescending(r => r.Pick).ThenByDescending(r => r.Players)) m.TryAdd(r.System + "|" + Titles.Key(r.Game), r); byTitle = (all, m); } return byTitle.Map; }
 
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> origins = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> origins = new(), games = new();
+    /// <summary>The game a PC version is of, which is often not what the project calls itself: Ship of Harkinian is Ocarina of Time.</summary>
+    public string GameOf(Entry e, string? repo)
+    {
+        if (e.RecompGame != null) return e.Name; if (e.Recomp is { } id && (Have(id)?.Game is { Length: > 0 } g ? g : Catalog.Get(id)?.Game) is { Length: > 0 } of) return of;
+        if (!Catalog.Loaded && Catalog.Cached.Count == 0) return e.Name;
+        return games.GetOrAdd(repo + "|" + e.Name, _ => { if (repo != null && Catalog.ByRepo(repo) is { } r) return r.Game; var k = Titles.Key(e.Name); var l = Catalog.Cached.Where(x => Titles.Key(x.Name) == k).Select(x => x.Game).Distinct().Take(2).ToList(); return l.Count == 1 ? l[0] : null; }) ?? e.Name;
+    }
     /// <summary>The console a PC version came from, for ones found on the disk or got from the store.</summary>
     public string? OriginOf(string name, string? repo)
     {

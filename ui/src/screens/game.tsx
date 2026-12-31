@@ -3,10 +3,11 @@ import { useEffect, useState } from "preact/hooks";
 import { Achievements, type Goals } from "./captures";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
-import { Bulbs, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
-import { about, addons, art, asking, byId, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
+import { ago, Bulbs, Count, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
+import { about, addons, art, asking, gameOf, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
 import { focusFirst } from "../nav";
 import { OtherLife } from "./recomps";
+import { Choose, inOrder } from "./editions";
 import { sfx } from "../sfx";
 import { Behind } from "../deck";
 import { story } from "./home";
@@ -20,7 +21,7 @@ export const statusPick = (e: Entry) => <Pick title="Status" value={e.status ?? 
 
 /** Everything about one game, readable from the sofa. */
 export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
-  const id = page.value!, e = byId.value.get(id); const [p, setP] = useState<Page | null>(null), [shots, setShots] = useState<string[] | null>(null), [big, setBig] = useState<number | null>(null), [status, setStatus] = useState(false), [goals, setGoals] = useState<Goals | null>(null), [all, setAll] = useState(false);
+  const id = page.value!, e = gameOf(id); const [p, setP] = useState<Page | null>(null), [shots, setShots] = useState<string[] | null>(null), [big, setBig] = useState<number | null>(null), [status, setStatus] = useState(false), [goals, setGoals] = useState<Goals | null>(null), [all, setAll] = useState(false);
   useEffect(() => { let on = true; call<Goals | null>("entry.trophies", { id }).then((x) => on && setGoals(x)).catch(() => {}); return () => { on = false; }; }, [id]);
   const close = () => { page.value = null; };
   useEffect(() => { let on = true; loadPage(id).then((x) => on && setP(x)).catch(fail); return () => { on = false; }; }, [id, e?.modified]);
@@ -36,13 +37,14 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   return createPortal(<div class="gamepage" data-layer role="dialog" translate={false} aria-label={e.name}>
     <Behind src={settings.value.backgrounds ? art(bg ?? e.cover) : undefined} own={!!bg} dots={e.kind === "rom"} />
     <div class="scroll" data-scroll="y" onScroll={(ev) => { const d = ev.currentTarget; d.toggleAttribute("data-down", d.scrollTop > innerHeight * 0.1); }}>
-      <header data-block data-top><span class="src"><From e={e} />{first && <span>{first}</span>}{!e.installed && <span>{say("Not installed")}</span>}</span><GameName e={e} />
+      <header data-block data-top><span class="src"><From e={e} /><Count e={e} />{first && <span>{first}</span>}{!e.installed && <span>{say("Not installed")}</span>}</span><GameName e={e} />
         <p class="meta">{[liked, f.genres?.slice(0, 2).join(", "), goals ? say("{0} of {1} achievements").replace("{0}", String(goals.got)).replace("{1}", String(goals.total)) : "", word].filter(Boolean).map((x) => <span key={x}>{x}</span>)}</p>
-        <div class="gos" data-row><button class="go main" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { close(); launch(e); } }}><i class="fi">{e.none ? "\uE713" : e.installed ? "\uF5B0" : "\uE896"}</i>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="go" data-f aria-pressed={!!e.fav} onClick={() => setEntry(e.id, { fav: !e.fav })}><i class="fi">{e.fav ? "\uEB52" : "\uEB51"}</i>Favorite</button><button class="go" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="go" data-f onClick={() => onOptions(e)}>Options</button></div></header>
+        <div class="gos" data-row><button class="go main" data-f data-auto onClick={() => { if (e.none) onOptions(e); else { if (!e.eds) close(); launch(e); } }}><i class="fi">{e.none ? "\uE713" : e.installed ? "\uF5B0" : "\uE896"}</i>{e.none ? "Set it up" : e.installed ? "Play" : "Install"}</button><button class="go" data-f aria-pressed={!!e.fav} onClick={() => setEntry(e.id, { fav: !e.fav })}><i class="fi">{e.fav ? "\uEB52" : "\uEB51"}</i>Favorite</button><button class="go" data-f onClick={() => setStatus(true)}>{e.status ?? "Set status"}</button><button class="go" data-f onClick={() => onOptions(e)}>Options</button></div></header>
       {!p ? <Bulbs /> : <>
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}
         {shots && shots.length > 0 && <section class="row" data-block><h2>Pictures</h2><div class="track" data-row data-scroll="x">{shots.map((s, i) => <button key={s} class="card window" data-f onClick={() => setBig(i)}><span class="art"><img src={art(s)} alt="" /></span></button>)}<span class="end" /></div></section>}
         {goals && <section class="row" data-block><h2>Achievements<small>{say("{0} of {1}").replace("{0}", String(goals.got)).replace("{1}", String(goals.total))}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic"><i class="fi">{"\uE734"}</i></span>}<span><b>{g.name}</b><small>{g.about}</small></span></button>)}<span class="end" /></div></section>}
+        {e.eds && <section class="eds-of" data-block><h2>Editions</h2><div class="chips" data-row>{inOrder(e.eds).map((x) => <button key={x.id} class="chip ed" data-f onClick={() => { close(); launch(x); }}><From e={x} /><small>{!x.installed ? say("Not installed") : ago(x.last) || say("Not played yet")}</small></button>)}</div></section>}
         <OtherLife e={e} />
         <section class="factlist" data-block data-f tabIndex={-1}>{facts.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</section>
         {(p.links?.length || p.manual) && <section data-block><div class="chips" data-row>{p.manual && <button class="chip" data-f onClick={() => call("entry.manual", { id }).catch(fail)}>Read the manual</button>}{p.links?.filter((l) => l.url !== p.manual).map((l) => <button key={l.url} class="chip" data-f onClick={() => { close(); call("browser", { url: l.url }).catch(fail); }}>{l.name}</button>)}</div></section>}
@@ -57,6 +59,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
 /** "This isn't installed" and "which way?", from wherever a game was started. */
 export function Asking() {
   const a = asking.value; if (!a) return null; const e = a.entry, close = () => { asking.value = null; };
+  if (a.about === "edition") return <Choose key="edition" g={e} onClose={close} />;
   if (a.about === "install") return <Sheet key="install" label="Install" onClose={close}><h1>Install {e.name}?</h1><p class="lead">{sourceName(e)} opens and takes it from there. It joins your installed games by itself when it's done.</p><Item auto title="Install" onClick={() => { close(); call("entry.install", { id: e.id }).catch(fail); }} /><Item title="Not now" onClick={close} /></Sheet>;
   const go = (way: number, always: boolean) => { close(); if (always) setEntry(e.id, { way }); launch(e, -1, undefined, way); };
   return <Ways key="way" e={e} go={go} onClose={close} />;
@@ -155,15 +158,16 @@ export function Lists({ e, onClose }: { e: Entry; onClose: () => void }) {
 }
 
 /** Everything that isn't needed every day. */
-export function More({ e, path, github, onFiles, onClose, onExit, onSub }: { e: Entry; path?: string; github?: string; onFiles: () => void; onClose: () => void; onExit: () => void; onSub: (s: "edit" | "art" | "lists" | "gone" | "uninstall") => void }) {
+export function More({ e, which, path, github, onFiles, onClose, onExit, onSub }: { e: Entry; which?: string; path?: string; github?: string; onFiles: () => void; onClose: () => void; onExit: () => void; onSub: (s: "edit" | "art" | "lists" | "gone" | "uninstall" | "join") => void }) {
   const [p, setP] = useState<Page | null>(null), [ext, setExt] = useState<{ id: string; name: string; title: string }[]>([]); useEffect(() => { loadPage(e.id).then(setP).catch(() => {}); if (playable(e) && addons.value.some((a) => a.on && a.extension)) call("addons.menu", { id: e.id }).then(setExt).catch(() => {}); }, []); const acts = addons.value.filter((a) => a.on).flatMap((a) => a.actions.map((x, i) => ({ a, x, i }))).filter((x) => x.x.for === "game");
   return <Sheet key="more" label="More" side onClose={onClose}><h1>More</h1>{playable(e) && <Item title="Edit details" note="Name, description, genres, your notes and score" onClick={() => onSub("edit")} />}<Item title="Artwork" onClick={() => onSub("art")} />{playable(e) && <Item title="Your lists" note={e.lists?.join(", ") || undefined} value={e.lists?.length ? undefined : "None"} onClick={() => onSub("lists")} />}
     {!playable(e) && <EditName e={e} />}
     <Pick title="Shelf" value={e.kind} options={[["game", "Games"], ["port", "PC ports"], ["launcher", "Launchers"], ["emulator", "Emulators"], ["app", "Apps"], ["tool", "Everything else"], ...(e.kind === "rom" ? [["rom", "ROMs"] as ["rom", string]] : [])]} set={(kind) => setEntry(e.id, { kind })} />
+    {playable(e) && !which && <Item title="Add an edition" note="When another entry is the same game" onClick={() => onSub("join")} />}
     {p?.manual && <Item title="Read the manual" onClick={() => call("entry.manual", { id: e.id }).catch(fail)} />}{path && <Item title="Show in Files" note={path} onClick={onFiles} />}
     {!e.none && e.installed && <Item title="Put a shortcut on the desktop" note="Starts it with Universal" onClick={() => call("entry.shortcut", { id: e.id }).then(() => toast("It's on your desktop")).catch(fail)} />}{playable(e) && <Item title="Look up details again" onClick={() => { onExit(); call("entry.refresh", { id: e.id }).then(() => toast("Looking it up")).catch(fail); }} />}
     {acts.map(({ a, x, i }) => <Item key={a.id + i} title={x.title} note={a.name} onClick={() => { onExit(); call("addons.do", { id: a.id, action: i, entry: e.id }).catch(fail); }} />)}
     {ext.map((x) => <Item key={x.id + x.title} title={x.title} note={x.name === x.title ? "What it shows for this game" : x.name} onClick={() => { onExit(); call("addons.do", { id: x.id, title: x.title, entry: e.id }).catch(fail); }} />)}
-    <Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" onClick={() => onSub("gone")} />{(github || e.recomp || p?.canUninstall) && <Item danger title="Uninstall" onClick={() => onSub("uninstall")} />}</Sheet>;
+    {which && !e.hidden && <Item title="Hide this edition" note={which} onClick={() => { setEntry(e.id, { hidden: true }, true); onExit(); }} />}<Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" note={which} onClick={() => onSub("gone")} />{(github || e.recomp || p?.canUninstall) && <Item danger title="Uninstall" note={which} onClick={() => onSub("uninstall")} />}</Sheet>;
 }
 function EditName({ e }: { e: Entry }) { const [on, setOn] = useState(false); return <><Item title="Rename" onClick={() => setOn(true)} />{on && <Write title="Rename" value={e.name} placeholder="Name" onClose={() => setOn(false)} onSave={(t) => setEntry(e.id, { name: t || e.name })} />}</>; }

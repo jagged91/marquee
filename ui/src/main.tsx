@@ -4,7 +4,7 @@ import { Component, render, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, on, report } from "./bridge";
 import { effect } from "@preact/signals";
-import { Bulbs, Clock, Empty, Glyph, Hints, sourceName, usePad, type HintSpec } from "./components";
+import { Bulbs, Clock, Empty, Glyph, Hints, howMany, sourceName, usePad, type HintSpec } from "./components";
 import { current, focusFirst } from "./nav";
 import { Mark, PlatformIcon } from "./icons";
 import { depth } from "./deck";
@@ -78,7 +78,7 @@ function App() {
   useLayoutEffect(() => { main.current!.scrollTop = 0; hero.value = null; requestAnimationFrame(() => focusFirst()); }, [key]);
   useEffect(() => on("quick", (d) => { if (!d.from) return; setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; }), []);
   useEffect(() => on("home", (d) => { if (d?.here) return; setTimeout(() => { if (!current()) focusFirst(); }, 60); setSearch(false); options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
-  useEffect(keepSmooth, []); useRest(); const deep = depth.value > 0, h = hero.value, left = (sc.name === "games" || sc.name === "system") && h && playable(h) ? (sc.name === "games" ? `${say(sourceName(h))}, ${low(story(h))}` : story(h)) : aside.value || undefined;
+  useEffect(keepSmooth, []); useRest(); const deep = depth.value > 0, h = hero.value, left = (sc.name === "games" || sc.name === "system") && h && playable(h) ? (sc.name === "games" ? [say(sourceName(h)), howMany(h), low(story(h))].filter(Boolean).join(", ") : h.eds ? `${howMany(h)}, ${low(story(h))}` : story(h)) : aside.value || undefined;
   useEffect(() => { if (settings.value.welcomeDone) lookForClashes(); }, [settings.value.welcomeDone, windows.value.some((w) => /^steam/i.test(w.exe) && w.title.includes("Big Picture"))]);
   usePad((b) => {
     if (starting.value) { if (b === "b") { sfx.back(); starting.value = null; call("launch.leave"); } return true; }

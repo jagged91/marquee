@@ -7,6 +7,7 @@ import { PlatformIcon } from "./icons";
 import { sfx } from "./sfx";
 import { columns, POSTER, remPx, sized } from "./deck";
 import { useColor } from "./themes";
+import { say } from "./words";
 import { art, family, hero, launch, press, letter, playable, settings, sysById, want, type Entry } from "./state";
 
 const LABEL: Record<string, Record<string, string>> = {
@@ -44,6 +45,9 @@ function blends(i: HTMLImageElement, bright: boolean) {
 }
 /** Where it comes from, with that platform's icon. */
 export const From = ({ e }: { e: Entry }) => { const id = e.kind === "rom" ? e.system : e.kind === "port" ? e.origin ?? "pc" : playable(e) ? "pc" : undefined; return <span class="from">{id && <PlatformIcon id={id} />}{sourceName(e)}</span>; };
+/** How many editions there are, when there's more than one. */
+export const howMany = (e: Entry) => (e.eds ? say("{0} editions").replace("{0}", String(e.eds.length)) : "");
+export const Count = ({ e }: { e: Entry }) => (e.eds ? <span class="eds">{howMany(e)}</span> : null);
 export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toLocaleString(undefined, { maximumFractionDigits: 1 }) : Math.round(m / 60).toLocaleString()} hours played`; }
 export function ago(iso?: string) {
   if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 86400000;
@@ -120,7 +124,7 @@ export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { ma
   const first = Math.max(0, Math.floor(m.top / m.h) - 2) * m.cols, last = m.h ? Math.min(items.length, (Math.ceil((m.top + m.view) / m.h) + 2) * m.cols) : 0;
   return (
     <div class={`grid ${kind}`} ref={box} onFocusCapture={(ev) => { const d = (ev.target as HTMLElement).dataset; if (d.id) was.current = { id: d.id, i: Number(d.i) }; }} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
-      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} marked={marked?.has(e.id)} auto={i === 0} style={{ position: "absolute", width: m.w + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
+      {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.game ?? e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} marked={marked?.has(e.id)} auto={i === 0} style={{ position: "absolute", width: m.w + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
     </div>
   );
 }

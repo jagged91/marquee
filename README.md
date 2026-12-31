@@ -12,6 +12,7 @@ The one place to play. Universal is a console mode for Windows PCs: it finds eve
 
 - **Finds everything by itself.** Reads your Steam, Epic, GOG, EA, Ubisoft, Battle.net and Xbox libraries, then searches every fixed drive for other games, PC ports, emulators and ROMs. It only reads; nothing is moved or renamed.
 - **Sorts ROMs by system.** 82 systems, with regions, revisions and discs grouped under one title. It picks an emulator you already have. When there isn't one, it installs one and starts the game.
+- **One entry for each game.** Copies from several stores, several consoles and PC versions rebuilt from them are editions of one game. Universal asks which to play, with your last choice ready. On a console's page you get that console's edition, and any rebuilt from it. [Details](docs/EMULATORS.md#editions).
 - **One thing on screen at a time.** Universal maximizes every window, hides the taskbar and switches between them. When you leave, everything goes back where it was, even if Universal crashes.
 - **One button for everything.** Press Home anywhere for the quick menu, and again to go back. Save, load, close the game, switch windows, go to the library, change the sound output, reorder controllers, follow downloads or put the PC to sleep.
 - **Controllers that sort themselves out.** Universal matches players to controllers in seven emulators each time a game starts, including ones you installed yourself, and puts your own settings back afterwards. [Details](docs/EMULATORS.md#controllers).

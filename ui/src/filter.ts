@@ -1,4 +1,4 @@
-import { byName, playable, type Entry } from "./state";
+import { best, byName, playable, whole, type Entry } from "./state";
 
 /** What the list shows. Empty means everything; several picks in one group mean any of them. */
 export interface Filter { own?: "here" | "away"; fav?: boolean; hidden?: boolean; roms?: boolean; every?: boolean; text?: string; pick: Partial<Record<Group, string[]>> }
@@ -16,7 +16,7 @@ const source = (e: Entry) => (e.kind === "port" ? "port" : e.kind === "rom" ? "r
 
 /** Every value an entry has in a group. */
 export const VALUES: Record<Group, (e: Entry) => string[]> = {
-  source: (e) => [source(e)], system: (e) => (e.system ? [e.system] : []), status: (e) => [e.status ?? "Not sorted"], lists: (e) => e.lists ?? [],
+  source: (e) => [...new Set((e.eds ?? [e]).map(source))], system: (e) => [...new Set((e.eds ?? [e]).flatMap((x) => x.system ?? []))], status: (e) => [e.status ?? "Not sorted"], lists: (e) => e.lists ?? [],
   genres: (e) => e.facts.genres ?? [], tags: (e) => e.facts.tags ?? [], features: (e) => e.facts.features ?? [], series: (e) => e.facts.series ?? [], developers: (e) => e.facts.developers ?? [], publishers: (e) => e.facts.publishers ?? [], regions: (e) => e.facts.regions ?? [], age: (e) => (e.facts.age ? [e.facts.age] : []),
   decade: (e) => { const y = year(e); return y ? [y.slice(0, 3) + "0s"] : []; }, year: (e) => { const y = year(e); return y ? [y] : []; },
   played: (e) => [e.played < 60 ? "Not played" : e.played < 3600 ? "Under an hour" : e.played < 36000 ? "1 to 10 hours" : e.played < 180000 ? "10 to 50 hours" : "Over 50 hours"], last: (e) => since(e.last), added: (e) => since(e.added),
@@ -38,7 +38,9 @@ export function matches(e: Entry, f: Filter, skip?: Group) {
   return true;
 }
 /** The games a filter chooses from, before it chooses. Hidden ones only when it asks for them. */
-export const pool = (all: Entry[], f: Filter) => all.filter((e) => playable(e) && (f.hidden ? e.hidden : !e.hidden) && (e.kind !== "rom" || f.roms || !!f.pick.system?.length));
+export const pool = (all: Entry[], f: Filter) => all.filter((e) => playable(e) && (f.hidden ? e.hidden : !e.hidden) && ((e.eds ?? [e]).some((x) => x.kind !== "rom") || f.roms || !!f.pick.system?.length));
+/** Looking for Steam games shows the Steam edition of each. */
+const facing = (e: Entry, f: Filter) => { if (!e.eds || !(f.pick.source?.length || f.pick.system?.length)) return e; const fit = e.eds.filter((x) => (!f.pick.source?.length || f.pick.source.includes(source(x))) && (!f.pick.system?.length || f.pick.system.includes(x.system ?? ""))); return fit.length ? whole(e.eds, best(fit)) : e; };
 
 const num = (n?: number | null) => n ?? -1;
 export function arrange(items: Entry[], v: View, statuses: string[]) {
@@ -51,5 +53,5 @@ export function arrange(items: Entry[], v: View, statuses: string[]) {
   const blank: Partial<Record<Sort, (e: Entry) => boolean>> = { last: (e) => !e.last, released: (e) => !e.facts.released, critic: (e) => e.facts.critic === undefined, community: (e) => e.facts.community === undefined, score: (e) => typeof e.score !== "number", size: (e) => !e.size, status: (e) => !e.status, modified: (e) => !e.modified, played: (e) => !e.played, count: (e) => !e.count };
   const by = c[v.sort], none = blank[v.sort]; return [...items].sort((a, b) => (none ? Number(none(a)) - Number(none(b)) : 0) || (v.flip ? -by(a, b) : by(a, b)) || byName(a, b));
 }
-export const run = (all: Entry[], v: View, statuses: string[]) => arrange(pool(all, v.filter).filter((e) => matches(e, v.filter)), v, statuses);
+export const run = (all: Entry[], v: View, statuses: string[]) => arrange(pool(all, v.filter).filter((e) => matches(e, v.filter)).map((e) => facing(e, v.filter)), v, statuses);
 export const busy = (f: Filter) => Object.values(f.pick).filter((x) => x?.length).length + (f.own ? 1 : 0) + (f.fav ? 1 : 0) + (f.hidden ? 1 : 0) + (f.roms ? 1 : 0);

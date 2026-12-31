@@ -17,6 +17,17 @@ Switch games are the exception, see below. You can choose the emulator for a who
 Emulators run by Universal keep saves in Universal's data folder, under `saves` and `states`, so uninstalling the emulator
 doesn't remove them. They don't share saves with other copies of the same emulator.
 
+## Editions
+
+A game you have more than once is one entry in the library. Its editions can come from different stores, different consoles, or be a recomp or decomp.
+
+- **Playing it** asks which edition when two or more are installed. The one you chose last is selected, so pressing A twice carries on as before. With only one installed, that one starts.
+- **From a console's page** only that console's edition counts, together with PC versions made from it. Usually that's one, and it starts at once.
+- **Shared:** favorite, status, lists, score, notes and name. **Separate:** settings, saves, artwork and play time.
+- **Which are the same game** is worked out from the name, the release year, and for PC versions the recomp list. The same name more than eight years
+  apart counts as another game, so DOOM from 2016 stays apart from DOOM on Super Nintendo. That also separates some late conversions.
+- **To correct it,** open Options, Edition: "This is a different game" takes one out, and "Add an edition" brings one in. For a game with one edition it's under Options, More.
+
 ## Settings for consoles and games
 
 Settings, Consoles has them all, in three steps. The last one that says something wins:

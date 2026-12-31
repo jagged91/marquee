@@ -78,7 +78,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         }
         }
         catch { if (s.HdrOn) Around.SetHdr(false); Starting = null; throw; }
-        lib.Update(e.Id, x => x.LastPlayed = DateTime.Now);
+        lib.Update(e.Id, x => x.Picked = x.LastPlayed = DateTime.Now);
         wm.Track(s); Starting = null;
         Log.Info($"launched {e.Kind} '{e.Name}' via {e.Launch.Type} pid={s.RootPid}");
         return s;

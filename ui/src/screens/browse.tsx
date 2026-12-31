@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { call } from "../bridge";
 import { busy, FIXED, GROUPS, matches, plain, pool, run, SORTS, VALUES, type Group, type View } from "../filter";
 import { Ask, From, Glyph, Item, playedFor, Pick, Sheet, storeName, Toggle, usePad, Write } from "../components";
-import { art, installed, marking, fail, launch, library, page, setSettings, settings, shown, sysById, toast, type Entry } from "../state";
+import { art, gameOf, games, gather, installed, marking, fail, launch, library, page, screen, setSettings, settings, sysById, toast, type Entry } from "../state";
 import { sfx } from "../sfx";
 import { say } from "../words";
 import { Box, sized } from "../deck";
@@ -19,7 +19,7 @@ export const label = (g: Group, v: string) => (g === "source" ? (v === "port" ? 
 export function FilterSheet({ k, base, onClose, onSelect, children }: { children?: ComponentChildren; k: string; base?: Entry[]; onClose: () => void; onSelect?: () => void }) {
   const v = viewOf(k), f = v.filter; const [group, setGroup] = useState<Group | null>(null), [saving, setSaving] = useState(false), [managing, setManaging] = useState(false);
   const set = (p: Partial<View["filter"]>) => setView(k, { ...v, filter: { ...f, ...p } });
-  const all = base ?? pool(f.hidden ? library.value : shown.value, f), from = installed(all, f), n = from.filter((e) => matches(e, f)).length;
+  const all = base ?? pool(f.hidden ? gather(library.value.filter((e) => e.hidden)) : games.value, f), from = installed(all, f), n = from.filter((e) => matches(e, f)).length;
   const counts = (g: Group) => { const m = new Map<string, number>(); for (const e of from) if (matches(e, f, f.every ? undefined : g)) for (const x of VALUES[g](e)) m.set(x, (m.get(x) ?? 0) + 1); return m; };
   const pickIn = (g: Group, x: string) => { const now = f.pick[g] ?? []; set({ pick: { ...f.pick, [g]: now.includes(x) ? now.filter((y) => y !== x) : [...now, x] } }); };
   if (group) {
@@ -58,10 +58,10 @@ export function PickOne({ items, onClose }: { items: Entry[]; onClose: () => voi
 
 /** Changing many games in one go. */
 export function Bulk({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: () => void }) {
-  const [sub, setSub] = useState<"" | "new" | "remove">(""); const all = (set: object, said: string) => { call("entry.setmany", { ids, set }).then(() => toast(said)).catch(fail); onDone(); };
+  const [sub, setSub] = useState<"" | "new" | "remove">(""); const only = screen.value.name === "system", all = (set: object, said: string) => { call("entry.setmany", { ids, set, only }).then(() => toast(said)).catch(fail); onDone(); };
   const lists = [...new Set(library.value.flatMap((e) => e.lists ?? []))].sort(), n = `${ids.length} ${ids.length === 1 ? "game" : "games"}`;
   if (sub === "new") return <Write title="New list" value="" placeholder="For example Kids" onClose={() => setSub("")} onSave={(t) => { if (t) all({ addList: t }, `Added ${n} to ${t}`); }} />;
-  if (sub === "remove") return <Ask title={`Remove ${n}?`} body="They leave your library and scans won't bring them back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("")} onYes={() => { call("entry.banish", { ids }).then(() => toast(`Removed ${n}`)).catch(fail); onDone(); }} />;
+  if (sub === "remove") return <Ask title={`Remove ${n}?`} body="They leave your library and scans won't bring them back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("")} onYes={() => { call("entry.banish", { ids: only ? ids : [...new Set(ids.flatMap((i) => gameOf(i)?.eds?.map((e) => e.id) ?? [i]))] }).then(() => toast(`Removed ${n}`)).catch(fail); onDone(); }} />;
   return <Sheet label={n} side onClose={onClose}><h1>{n}</h1><Item title="Add to favorites" onClick={() => all({ fav: true }, `Added ${n} to favorites`)} /><Item title="Remove from favorites" onClick={() => all({ fav: false }, `Removed ${n} from favorites`)} />
     <Pick title="Set status" value={"?" as string} options={[["", "No status"], ...settings.value.statuses.map((s) => [s, s] as [string, string])]} set={(status) => all({ status }, `Changed ${n}`)} />
     <h2>Lists</h2>{lists.map((l) => <Item key={l} title={`Add to ${l}`} onClick={() => all({ addList: l }, `Added ${n} to ${l}`)} />)}{lists.filter((l) => ids.some((i) => library.value.find((e) => e.id === i)?.lists?.includes(l))).map((l) => <Item key={"-" + l} title={`Take out of ${l}`} onClick={() => all({ dropList: l }, `Took ${n} out of ${l}`)} />)}<Item title="Add to a new list" onClick={() => setSub("new")} />
@@ -75,4 +75,4 @@ export function useSelect() {
   useEffect(() => { marking.value = !!on; return () => { marking.value = false; }; }, [!!on]);
   return { on, start: () => setOn(new Set()), flip, bar: on && <div class="selecting"><b>{on.size} selected</b><span><Glyph b="a" /> marks, <Glyph b="x" /> changes them, <Glyph b="b" /> stops</span></div>, sheet: bulk && on ? <Bulk ids={[...on]} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setOn(null); }} /> : null };
 }
-export const listed = (k: string) => { const v = viewOf(k); return run(installed(v.filter.hidden ? library.value : shown.value, v.filter), v, settings.value.statuses); };
+export const listed = (k: string) => { const v = viewOf(k); return run(installed(v.filter.hidden ? gather(library.value.filter((e) => e.hidden)) : games.value, v.filter), v, settings.value.statuses); };

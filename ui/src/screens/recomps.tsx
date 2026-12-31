@@ -178,8 +178,8 @@ function Choose({ i, start, onPick, onClose }: { i: Input; start?: string; onPic
 /** On a game's page: its other life, on the console or on the PC. */
 export function OtherLife({ e }: { e: Entry }) {
   const [l, setL] = useState<Brief[]>([]), [care, setCare] = useState(false); useEffect(() => { if (e.kind === "rom") call<Brief[]>("recomp.for", { id: e.id }).then(setL).catch(() => {}); }, [e.id]);
-  const rom = e.kind === "port" && e.origin ? [...byId.value.values()].find((x) => x.kind === "rom" && x.system === e.origin && same(x.name, e.name)) : undefined;
-  if (e.kind === "rom") return l.length ? <section class="row" data-block><h2>Also rebuilt for PC</h2><div class="track" data-row data-scroll="x">{l.map((r) => <RecompTile key={r.id} r={r} />)}<span class="end" /></div></section> : null;
+  const rom = e.kind === "port" && e.origin ? [...byId.value.values()].find((x) => x.kind === "rom" && x.system === e.origin && same(x.name, e.name) && !(e.game && x.game === e.game)) : undefined;
+  const more = l.filter((r) => !(e.eds && r.installed)); if (e.kind === "rom") return more.length ? <section class="row" data-block><h2>Also rebuilt for PC</h2><div class="track" data-row data-scroll="x">{more.map((r) => <RecompTile key={r.id} r={r} />)}<span class="end" /></div></section> : null;
   if (!e.recomp && !rom) return null;
   return <section data-block><div class="chips" data-row>{e.recomp && <button class="chip" data-f onClick={() => setCare(true)}>Settings and saves</button>}{e.recomp && <button class="chip" data-f onClick={() => { recompAt.value = e.recomp!; }}>About this recomp</button>}{rom && <button class="chip" data-f onClick={() => { page.value = rom.id; }}>The original on {sysById.value.get(rom.system!)?.name}</button>}</div>{care && <Care id={e.recomp!} game={e.tile} onClose={() => setCare(false)} />}</section>;
 }

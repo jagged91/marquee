@@ -6,7 +6,9 @@ import { sfx, sound, music } from "./sfx";
 import type { Preset } from "./filter";
 
 export type Kind = "game" | "rom" | "port" | "emulator" | "launcher" | "app" | "tool";
-export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string | null; versions?: string[]; cover?: string; hero?: string; icon?: string; logo?: string; arted?: boolean; origin?: string; recomp?: string; tile?: string; installed: boolean; status?: string; score?: number | null; lists?: string[]; sort?: string; size: number; count: number; modified?: string; only?: boolean; ways?: string[]; way?: number | null; manual: boolean; none: boolean; facts: Facts }
+export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string | null; versions?: string[]; cover?: string; hero?: string; icon?: string; logo?: string; arted?: boolean; origin?: string; recomp?: string; tile?: string; installed: boolean; status?: string; score?: number | null; lists?: string[]; sort?: string; size: number; count: number; modified?: string; only?: boolean; ways?: string[]; way?: number | null; manual: boolean; none: boolean; facts: Facts;
+  /** Shared by every edition of one game. `eds` is only there on an entry that stands for all of them. */
+  game?: string; picked?: string; real?: string; eds?: Entry[] }
 export interface Facts { genres?: string[]; tags?: string[]; features?: string[]; developers?: string[]; publishers?: string[]; series?: string[]; regions?: string[]; age?: string; released?: string; critic?: number; community?: number }
 export interface Hooks { before?: string | null; started?: string | null; after?: string | null }
 export interface CustomEmulator { exe: string; name: string; args: string; systems: string[] }
@@ -65,7 +67,30 @@ export const byId = computed(() => new Map(library.value.map((e) => [e.id, e])))
 export const shown = computed(() => library.value.filter((e) => !e.hidden && (e.installed || settings.value.showUninstalled)));
 /** Installed only is a switch of its own, next to whatever filter is on. A saved filter that asks for one or the other gets its way. */
 export const installed = (l: Entry[], f?: { own?: string }) => (settings.value.installedOnly && !f?.own ? l.filter((e) => e.installed) : l);
-export const here = computed(() => installed(shown.value));
+
+/** The edition offered first: the one chosen last, or failing that the one that's played, then PC before console. */
+const RANK: Partial<Record<Kind, number>> = { game: 0, port: 1, rom: 2 };
+export const best = (l: Entry[]) => [...l].sort((a, b) => Number(b.installed) - Number(a.installed) || (b.picked ?? "").localeCompare(a.picked ?? "") || (b.last ?? "").localeCompare(a.last ?? "") || (RANK[a.kind] ?? 3) - (RANK[b.kind] ?? 3) || (sysById.value.get(b.system!)?.year ?? 0) - (sysById.value.get(a.system!)?.year ?? 0))[0];
+const latest = (l: (string | undefined)[]) => l.reduce((a, b) => ((b ?? "") > (a ?? "") ? b : a), undefined);
+/** One entry for a game with several editions. It looks like `face`, and borrows what that one doesn't have. */
+export function whole(eds: Entry[], face = best(eds)): Entry {
+  const has = (k: "cover" | "hero" | "logo") => face[k] ?? eds.find((e) => e[k])?.[k], facts = Object.assign({}, ...eds.filter((e) => e !== face).map((e) => e.facts), face.facts);
+  return { ...face, eds, facts, cover: has("cover"), hero: has("hero"), logo: has("logo"), installed: eds.some((e) => e.installed), none: eds.every((e) => e.none), last: latest(eds.map((e) => e.last)), added: latest(eds.map((e) => e.added))!, modified: latest(eds.map((e) => e.modified)), played: eds.reduce((n, e) => n + e.played, 0), count: eds.reduce((n, e) => n + e.count, 0), size: eds.reduce((n, e) => n + (e.installed ? e.size : 0), 0) };
+}
+/** Puts the editions in a list together, where the first of them was. */
+export function gather(l: Entry[], face?: (eds: Entry[]) => Entry): Entry[] {
+  const m = new Map<string, Entry[]>(); for (const e of l) if (e.game) { const g = m.get(e.game); if (g) g.push(e); else m.set(e.game, [e]); }
+  const out: Entry[] = []; for (const e of l) { const g = e.game ? m.get(e.game)! : null; if (!g || g.length < 2) out.push(e); else if (g[0] === e) out.push(whole(g, face?.(g))); } return out;
+}
+/** The library as the player sees it: one entry for each game. */
+export const games = computed(() => gather(shown.value));
+const gameById = computed(() => { const m = new Map<string, Entry>(); for (const g of games.value) for (const e of g.eds ?? [g]) m.set(e.id, g); return m; });
+/** What a console has of its games: its own editions, and PC versions made from them. */
+export const onConsole = (id: string) => gather(shown.value.filter((e) => (e.kind === "rom" ? e.system === id : e.kind === "port" && e.origin === id)), (g) => best(g.filter((e) => e.kind === "rom").length ? g.filter((e) => e.kind === "rom") : g)).filter((g) => g.kind === "rom");
+/** The game an entry belongs to. On a console's page that's only what the console has of it. */
+export function gameOf(id: string) { const s = screen.value; if (s.name === "system") { const g = onConsole(s.id).find((x) => (x.eds ?? [x]).some((e) => e.id === id)); if (g) return g; } return gameById.value.get(id) ?? byId.value.get(id); }
+export const editionsOf = (e: Entry) => (e.game ? library.value.filter((x) => x.game === e.game && (x.id === e.id || (!x.hidden && (x.installed || settings.value.showUninstalled)))) : [e]);
+export const here = computed(() => installed(games.value));
 export const sysById = computed(() => new Map(systems.value.map((s) => [s.id, s])));
 export const playable = (e: Entry) => e.kind === "game" || e.kind === "rom" || e.kind === "port";
 export const family = computed(() => (settings.value && settings.value.prompts !== "auto" ? settings.value.prompts : pads.value[0]?.family ?? "xbox"));
@@ -107,11 +132,13 @@ let startSound = (_: Entry) => "pc"; export const setStartSound = (f: typeof sta
 export const recompAt = signal<string | null>(null);
 export const recompSetup = signal<{ id: string; game?: string; then?: Entry } | null>(null);
 /** Asks before sending someone to a store, and asks which way when a game has several. */
-export const asking = signal<{ entry: Entry; about: "install" | "way" } | null>(null);
+export const asking = signal<{ entry: Entry; about: "install" | "way" | "edition" } | null>(null);
 export const page = signal<string | null>(null);
 /** What A does on a card. */
 export const press = (e: Entry) => { if (playable(e) && (settings.value.openFirst || e.none)) { sfx.select(); page.value = e.id; } else launch(e); };
 export async function launch(e: Entry, version = -1, slot?: number, way?: number) {
+  // Several editions: the one that's running, the only one that's installed, or the player's choice.
+  if (e.eds) { const one = e.eds.find((x) => windows.value.some((w) => w.entry === x.id)), can = e.eds.filter((x) => x.installed && !x.none); if (one || can.length === 1) { page.value = null; launch(one ?? can[0], version, slot, way); return; } asking.value = { entry: e, about: "edition" }; return; }
   if (APP && e.installed) { call("app.start", { id: e.id }).catch(fail); return; }
   if (!e.installed) { asking.value = { entry: e, about: "install" }; return; }
   if (e.only && e.ways?.length === 1) way ??= 0;
@@ -124,9 +151,12 @@ export async function launch(e: Entry, version = -1, slot?: number, way?: number
   catch (x) { starting.value = null; if (x instanceof HostError && x.setup) { recompSetup.value = { id: x.setup, game: e.tile, then: e }; } else if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
   setTimeout(() => { if (starting.value?.id === e.id) starting.value = null; }, 90_000);
 }
-export async function setEntry(id: string, patch: Partial<Entry> & Partial<PerGame>) {
-  library.value = library.value.map((e) => (e.id === id ? { ...e, ...patch } : e));
-  await call("entry.set", { id, ...patch }).catch(fail);
+/** These belong to the game, so every edition gets them. */
+const SHARED = ["fav", "status", "score", "lists", "name", "sort", "hidden"];
+export async function setEntry(id: string, patch: Partial<Entry> & Partial<PerGame>, only = false) {
+  const game = byId.value.get(id)?.game, all = Object.fromEntries(Object.entries(patch).filter(([k]) => SHARED.includes(k) && !(only && k === "hidden")));
+  library.value = library.value.map((e) => (e.id === id ? { ...e, ...patch } : game && e.game === game ? { ...e, ...all } : e));
+  await call("entry.set", { id, ...patch, only }).catch(fail);
 }
 export async function setSettings(p: Partial<Settings>) { settings.value = { ...settings.value, ...p }; apply(); await call("settings.set", p).catch(fail); }
 /** Loads the page again and comes back to the same settings: for a language, or a folder the page can only see from the start. */

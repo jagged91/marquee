@@ -266,10 +266,30 @@ internal sealed partial class Host : IDisposable
 
     // ---------- answers for the UI ----------
     object Windows() => wm.List().Select(w => new { hwnd = w.Hwnd.ToString(), title = w.Title, exe = Path.GetFileNameWithoutExtension(w.Exe), entry = w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, shot = w.Shot is null ? null : "shots/" + w.Shot, icon = w.Shot is null && w.Icon is { } ic ? "shots/" + ic : null, game = w.Session?.IsGame ?? false, pointer = wm.ModeFor(w.Hwnd) == Mode.Mouse }).ToList();
-    object Shape(Entry e)
+    string? OriginOf(Entry e) => e.Origin ?? (e.EffectiveKind == Kind.Port ? recomps.OriginOf(e.Name, store.RepoOf(e.Id)) : null);
+    /// <summary>Which entries are editions of the same game.</summary>
+    Dictionary<string, string> Games(List<Entry>? all = null)
     {
-        var a = art.Get(e.Id); var d = meta.For(e);
-        return new { e.Installed, e.Status, e.Score, e.Lists, sort = e.SortName, e.Size, count = e.PlayCount, modified = e.Modified, ways = e.Actions?.Select(x => x.Name), e.Way, manual = e.Manual, none = e.Launch.Type == "none" && !(e.Actions?.Count > 0), only = e.Launch.Type == "none", facts = Facts(d), e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = e.Favorite, e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon, logo = a?.Logo, arted = a?.Round >= ArtService.Now && a.Cover != null || a?.Missed > DateTime.Now.AddDays(-7), origin = e.Origin ?? (e.Kind == Kind.Port ? recomps.OriginOf(e.Name, store.RepoOf(e.Id)) : null), e.Recomp, tile = e.RecompGame };
+        var years = lib.Systems.ToDictionary(s => s.Id, s => s.Year);
+        return Editions.Group(all ?? lib.All, e => e.EffectiveKind == Kind.Port ? new(e.CustomName ?? recomps.GameOf(e, store.RepoOf(e.Id)), OriginOf(e)) : new(e.CustomName ?? e.Name, null, Editions.YearOf(meta.For(e).Released)), s => years.TryGetValue(s, out var y) ? y : null);
+    }
+    List<Entry> SameGame(string id) { var all = lib.All; var g = Games(all); return g.TryGetValue(id, out var k) ? [.. all.Where(e => g.GetValueOrDefault(e.Id) == k)] : [.. all.Where(e => e.Id == id)]; }
+    /// <summary>Changes entries. What belongs to the game goes to every edition of it.</summary>
+    void Set(string[] ids, JsonElement set, bool only)
+    {
+        var all = lib.All; var g = set.EnumerateObject().Any(f => Editions.Shared(f.Name, only)) ? Games(all) : []; var games = ids.Select(i => g.GetValueOrDefault(i)).OfType<string>().ToHashSet(); var own = ids.ToHashSet();
+        var others = all.Where(e => !own.Contains(e.Id) && g.TryGetValue(e.Id, out var k) && games.Contains(k)).Select(e => e.Id).ToHashSet();
+        lib.UpdateMany(own.Concat(others), e => SetFields(e, set, settings, others.Contains(e.Id) ? f => Editions.Shared(f, only) : null));
+    }
+    List<object> Shapes()
+    {
+        var all = lib.All; var g = Games(all); var of = all.Where(e => g.ContainsKey(e.Id)).GroupBy(e => g[e.Id]).ToDictionary(x => x.Key, x => x.OrderByDescending(e => e.Modified ?? e.LastPlayed ?? default).ToList());
+        return [.. all.Select(e => Shape(e, g.GetValueOrDefault(e.Id) is { } k ? k : null, of))];
+    }
+    object Shape(Entry e, string? game = null, Dictionary<string, List<Entry>>? games = null)
+    {
+        var a = art.Get(e.Id); var d = meta.For(e); var with = game is null ? [e] : games![game];
+        return new { game, e.Picked, real = e.CustomName is null ? null : e.Name, e.Installed, status = with.Select(x => x.Status).FirstOrDefault(x => x != null), score = with.Select(x => x.Score).FirstOrDefault(x => x != null), lists = with.SelectMany(x => x.Lists ?? []).Distinct().ToList() is { Count: > 0 } ls ? ls : null, sort = e.SortName, e.Size, count = e.PlayCount, modified = e.Modified, ways = e.Actions?.Select(x => x.Name), e.Way, manual = e.Manual, none = e.Launch.Type == "none" && !(e.Actions?.Count > 0), only = e.Launch.Type == "none", facts = Facts(d), e.Id, name = e.CustomName ?? e.Name, kind = e.EffectiveKind, e.System, e.Source, fav = with.Any(x => x.Favorite), e.Hidden, last = e.LastPlayed, played = e.PlaySeconds, added = e.Added, e.Input, e.Borderless, e.Emulator, versions = e.Files?.Count > 1 ? e.Files.Select(f => f.Label) : null, cover = a?.Cover, hero = a?.Hero, icon = a?.Icon, logo = a?.Logo, arted = a?.Round >= ArtService.Now && a.Cover != null || a?.Missed > DateTime.Now.AddDays(-7), origin = OriginOf(e), e.Recomp, tile = e.RecompGame };
     }
 
     async Task<object?> Call(string m, JsonElement p)
@@ -286,7 +306,7 @@ internal sealed partial class Host : IDisposable
         {
             case "intro.list": return await Task.Run(LaunchVideos.All); case "intro.add": { var f = S("path"); return await Task.Run(() => LaunchVideos.Add(f)); } case "intro.remove": LaunchVideos.Remove(S("id")); return true;
             case "boot": return new { remote = remote.Brief, media = media?.Now, intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
-            case "library": return await Task.Run(() => lib.All.Select(Shape).ToList());
+            case "library": return await Task.Run(() => Shapes());
             case "scan": _ = Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
             case "art": { var ids = L("ids"); await Task.Run(() => art.Want(ids)); return true; }
@@ -304,7 +324,9 @@ internal sealed partial class Host : IDisposable
             case "game.rejoin": return await Rejoin(S("id"));
             case "game.do": return await Command(S("id"), S("what"));
             case "entry.set":
-                lib.Update(S("id"), e => SetFields(e, p, settings)); return true;
+                Set([S("id")], p, F("only")); return true;
+            case "entry.split": { var e = E(); lib.Update(e.Id, x => x.Game = Editions.Separate(x)); return true; }
+            case "entry.join": { var to = Editions.Join(); lib.UpdateMany(SameGame(S("id")).Concat(SameGame(S("with"))).Select(e => e.Id).ToHashSet(), e => e.Game = to); return true; }
             case "entry.remove": lib.Remove(S("id")); return true;
             case "console.options":
             {

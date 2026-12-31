@@ -273,3 +273,58 @@ public class ExcludedFolderTests
         finally { Directory.Delete(root, true); }
     }
 }
+
+public class EditionTests
+{
+    static Entry Pc(string id, string name, string source = "steam", string? game = null) => new() { Id = id, Name = name, Kind = Kind.Game, Source = source, Game = game };
+    static Entry Rom(string id, string name, string system) => new() { Id = id, Name = name, Kind = Kind.Rom, Source = "rom", System = system };
+    static Entry Port(string id, string name) => new() { Id = id, Name = name, Kind = Kind.Port, Source = "recomp" };
+    static readonly Dictionary<string, int> Launched = new() { ["nes"] = 1983, ["snes"] = 1990, ["gamecube"] = 2001, ["ps2"] = 2000, ["n64"] = 1996, ["nogame"] = 1990 };
+    /// <summary>The groups, each as its ids in order. Years and what a PC version is of come from the second list.</summary>
+    static string Groups(Entry[] l, params (string Id, Editions.Fact F)[] known)
+    {
+        var g = Editions.Group(l, e => known.FirstOrDefault(k => k.Id == e.Id).F ?? new(e.Name), s => Launched.TryGetValue(s, out var y) ? y : null);
+        return string.Join(" ", l.Where(e => g.ContainsKey(e.Id)).GroupBy(e => g[e.Id]).Select(x => string.Concat(x.Select(e => e.Id).Order())).Order());
+    }
+
+    [Fact]
+    public void Stores_consoles_and_pc_versions_of_a_game_are_one()
+        => Assert.Equal("abcde", Groups([Pc("a", "TimeSplitters 2"), Pc("b", "TimeSplitters 2", "epic"), Rom("c", "TimeSplitters 2", "gamecube"), Rom("d", "Timesplitters II", "ps2"), Port("e", "Splitter Engine"), Pc("f", "TimeSplitters")],
+            ("e", new("TimeSplitters 2", "gamecube")), ("c", new("TimeSplitters 2", null, 2002)), ("d", new("Timesplitters II", null, 2002)), ("a", new("TimeSplitters 2", null, 2003))));
+
+    [Fact]
+    public void The_same_name_years_apart_is_another_game()
+    {
+        Assert.Equal("", Groups([Pc("a", "Mad Max"), Rom("b", "Mad Max", "nes")], ("a", new("Mad Max", null, 2015)), ("b", new("Mad Max", null, 1990))));
+        Assert.Equal("", Groups([Pc("a", "Mad Max"), Rom("b", "Mad Max", "nes")], ("a", new("Mad Max", null, 2015)))); // its console says enough
+        Assert.Equal("ab", Groups([Pc("a", "Ocarina"), Rom("b", "Ocarina", "n64"), Port("c", "Listen")], ("b", new("Ocarina", null, 1998)), ("c", new("Ocarina", "newest"))));
+        // A PC version goes to the game it was made from, not to the new one.
+        Assert.Equal("bc", Groups([Pc("a", "DOOM"), Rom("b", "Doom", "snes"), Port("c", "Doom Recomp")], ("a", new("DOOM", null, 2016)), ("b", new("Doom", null, 1995)), ("c", new("Doom", "snes"))));
+        Assert.Equal("ab", Groups([Pc("a", "resident evil 4 (2005)"), Rom("b", "Resident Evil 4", "gamecube"), Pc("c", "Resident Evil 4")], ("b", new("Resident Evil 4", null, 2005)), ("c", new("Resident Evil 4", null, 2023))));
+    }
+
+    [Fact]
+    public void Edition_names_come_off_and_other_games_stay_other_games()
+    {
+        Assert.Equal("ab", Groups([Pc("a", "Control"), Pc("b", "Control Ultimate Edition", "epic")]));
+        Assert.Equal("ab", Groups([Pc("a", "Grand Theft Auto V Legacy"), Pc("b", "Grand Theft Auto V Enhanced")]));
+        Assert.Equal("ab", Groups([Pc("a", "Pillars of Eternity"), Pc("b", "Pillars of Eternity - Definitive Edition")]));
+        Assert.Equal("", Groups([Pc("a", "Tomb Raider"), Pc("b", "Tomb Raider: Legacy"), Pc("c", "Mass Effect"), Pc("d", "Mass Effect Legendary Edition"), Pc("e", "Metro 2033"), Pc("f", "Metro 2033 Redux")]));
+    }
+
+    [Fact]
+    public void The_player_has_the_last_word()
+    {
+        Assert.Equal("ab", Groups([Pc("a", "Zoop"), Rom("b", "Zoop", "snes"), new() { Id = "c", Name = "Zoop", Kind = Kind.Rom, System = "nes", Game = "own:c" }]));
+        // Two joined by hand bring along whatever already belonged to them.
+        Assert.Equal("abc", Groups([Pc("a", "Ecks", game: "with:1"), Pc("b", "Why", game: "with:1"), Pc("c", "Why", "gog")]));
+        var e = Pc("a", "Zoop"); var fresh = Pc("a", "Zoop"); e.Game = Editions.Join(); e.Picked = new(2026, 1, 1); fresh.KeepUserData(e); Assert.Equal((e.Game, e.Picked), (fresh.Game, fresh.Picked));
+    }
+
+    [Fact]
+    public void Favorites_go_to_the_game_and_settings_to_the_edition()
+    {
+        Assert.True(Editions.Shared("fav", true)); Assert.True(Editions.Shared("hidden", false)); Assert.False(Editions.Shared("hidden", true));
+        foreach (var f in new[] { "retro", "emulator", "args", "version", "input", "borderless", "way" }) Assert.False(Editions.Shared(f, false));
+    }
+}

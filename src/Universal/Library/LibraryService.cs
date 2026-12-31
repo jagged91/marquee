@@ -31,7 +31,7 @@ internal sealed class LibraryService
     /// <summary>Play time and notes for games that went away, in case they come back.</summary>
     readonly Dictionary<string, Entry> attic = []; static string AtticPath => Path.Combine(Paths.Data, "attic.json");
     void SaveAttic() { lock (AtticPath) Json.Save(AtticPath, attic.Values.ToList()); }
-    static bool Worth(Entry e) => !e.Manual && (e.PlaySeconds > 0 || e.PlayCount > 0 || e.ExtraArgs != null || e.Emulator != null || e.Favorite || e.Hidden || e.Status != null || e.Notes != null || e.Edits != null || e.Score != null || e.CustomName != null || e.Lists != null || e.Actions != null || e.Hooks != null);
+    static bool Worth(Entry e) => !e.Manual && (e.PlaySeconds > 0 || e.PlayCount > 0 || e.ExtraArgs != null || e.Emulator != null || e.Favorite || e.Hidden || e.Status != null || e.Notes != null || e.Edits != null || e.Score != null || e.CustomName != null || e.Lists != null || e.Actions != null || e.Hooks != null || e.Game != null);
 
     public List<Entry> All { get { lock (gate) return [.. entries.Values]; } }
     public Entry? Get(string id) { lock (gate) return entries.GetValueOrDefault(id); }
@@ -97,11 +97,12 @@ internal sealed class LibraryService
         var stock = Stores.All().ToList(); var plain = stock.Where(e => e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet();
         var extra = (AddOns?.Games() ?? []).Where(e => e.Ext is null || !plain.Contains(Titles.Key(e.Name))).ToList(); var store = Dedupe([.. stock, .. extra]); var stores = Stores.Names;
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in store) if (e.Source == "steam" && e.SteamAppId != null && t.TryGetValue(e.SteamAppId, out var x)) (e.StorePlay, e.StoreLast) = x; }
-        // Games you own but haven't installed. One title is one entry, wherever else you may have it.
-        var here = store.Where(e => e.Installed && e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet(); var ids = store.Select(e => e.Id).ToHashSet();
-        var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in extra.Concat(others.Where(e => e.Installed))) here.Add(Titles.Key(e.Name));
+        // Games you own but haven't installed. A title is listed once for each store it's in; Editions brings those together.
+        static string At(Entry e) => e.Source + "|" + Titles.Key(e.Name);
+        var here = store.Where(e => e.Installed && e.Kind == Kind.Game && e.Source != "startmenu").Select(At).ToHashSet(); var ids = store.Select(e => e.Id).ToHashSet();
+        var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in extra.Concat(others.Where(e => e.Installed))) here.Add(At(e));
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in others) if (e.Source == "steam" && t.TryGetValue(e.SteamAppId!, out var x)) (e.StorePlay, e.StoreLast) = x; } else foreach (var e in others) e.StorePlay = 0;
-        others = [.. others.Where(e => e.Installed || !here.Contains(Titles.Key(e.Name))).GroupBy(e => Titles.Key(e.Name)).Select(g => g.OrderByDescending(e => e.Installed).ThenBy(e => Rank(e.Source)).First())];
+        others = [.. others.Where(e => e.Installed || !here.Contains(At(e))).GroupBy(At).Select(g => g.OrderByDescending(e => e.Installed).First())];
         lock (gate) Merge([.. store, .. others], e => e.Source is "pc" or "rom" || e.Manual || e.Source is "github" or "recomp");
         Touched();
 
@@ -128,7 +129,6 @@ internal sealed class LibraryService
         var have = store.Where(e => e.Kind is Kind.Game or Kind.Launcher).Select(e => Titles.Key(e.Name)).ToHashSet();
         programs = Dedupe([.. programs.Where(p => p.Kind is not (Kind.Game or Kind.Launcher) || !have.Contains(Titles.Key(p.Name)))]);
         programs = [.. programs.GroupBy(p => p.Kind == Kind.Launcher ? "launcher:" + p.Name : p.Id).Select(g => g.OrderBy(p => p.Launch.Target.Length).First())];
-        var found = programs.Where(p => p.Kind is Kind.Game).Select(p => Titles.Key(p.Name)).ToHashSet(); others.RemoveAll(e => !e.Installed && found.Contains(Titles.Key(e.Name)));
         Disambiguate([.. store, .. programs]);
         var ports = programs.Where(p => p.Kind is Kind.Port or Kind.Game && p.InstallDir != null).Select(p => p.InstallDir!).ToList();
         var roms = GroupRoms(scanner.Roms.Where(r => r.InSystemFolder || !ports.Any(d => Util.Under(r.Path, d)))); // a recomp's own data isn't a ROM collection
