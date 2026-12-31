@@ -147,6 +147,8 @@ internal sealed class Settings
     public bool ResumeGames { get; set; } = true;
     /// <summary>What RetroArch does in every game. See RetroOptions.</summary>
     public Dictionary<string, string> Retro { get; set; } = [];
+    /// <summary>How good emulated games look: auto | low | medium | high | ultra, or off for what each emulator does by itself. See Emulation.Presets.</summary>
+    public string Graphics { get; set; } = "auto";
     /// <summary>System id to what was chosen for that console: things from Retro, and its own from ConsoleOptions.</summary>
     public Dictionary<string, Dictionary<string, string>> Consoles { get; set; } = [];
     /// <summary>Point each player in an emulator at the right controller when a game starts.</summary>
@@ -201,6 +203,13 @@ internal sealed class Settings
     public List<string> Sites { get; set; } = [];
     /// <summary>Apps the player put on the Media page or took off it. The rest are recognized by name.</summary>
     public Dictionary<string, bool> MediaApps { get; set; } = [];
+    // ---------- achievements ----------
+    /// <summary>Shows what you unlock at the bottom of the screen, with a sound.</summary>
+    public bool TrophyPopups { get; set; } = true; public bool TrophySound { get; set; } = true;
+    /// <summary>The RetroAchievements account emulators sign in with. The token stands in for the password, which isn't kept.</summary>
+    public string? RaUser { get; set; } [JsonConverter(typeof(Sealed))] public string? RaToken { get; set; }
+    /// <summary>Its strict mode: no going back to a save, and more recognition for it.</summary>
+    public bool RaHardcore { get; set; }
     // ---------- extras ----------
     /// <summary>The FTP server. What a device may do is read | add | full.</summary>
     public bool Ftp { get; set; } public int FtpPort { get; set; } = 2121; public string FtpUser { get; set; } = "universal"; [JsonConverter(typeof(Sealed))] public string? FtpPassword { get; set; } public string FtpAccess { get; set; } = "add"; public List<string> FtpFolders { get; set; } = [];

@@ -43,6 +43,18 @@ Consoles whose emulator has nothing to offer here show only the first step's set
 RetroArch's own menu is switched off in the copy Universal runs, because it answers to the same buttons as the quick menu.
 An emulator you installed yourself keeps its menu and its settings.
 
+## Achievements
+
+Sign in to RetroAchievements once, under Settings, Achievements. RetroArch and PCSX2 are signed in from the next start, in the copies Universal runs.
+
+- **Your password isn't kept.** It goes to RetroAchievements once and comes back as a token. Universal stores the token encrypted for your Windows account. The two emulators need it in their own settings files, where it isn't encrypted. Signing out removes it from both.
+- **Casual** is how it starts: saves and picking up where you left off keep working. **Hardcore** turns off loading saves, and games start from the beginning. Choosing a save to start from leaves Hardcore off for that session.
+- **The message on screen** comes from Universal, which follows the emulator's log. If you turn it off, the emulator shows its own.
+- **Which game is which** is decided by the emulator from the contents of the file. Until you've played a game, Universal goes by its name, so a renamed or modified ROM can be missing from the page.
+- RetroAchievements doesn't tell when something was unlocked, so the page has dates only for what you unlocked through Universal.
+
+Steam's achievements are read from Steam's files. Xbox's are read from what the Xbox app remembers, so they're as recent as the last time you opened the game's page there.
+
 ## Controllers
 
 Right before a game starts, Universal looks at the controllers the way the emulator will see them and points each player at

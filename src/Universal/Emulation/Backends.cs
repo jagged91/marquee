@@ -38,18 +38,23 @@ internal sealed class Backends(LibraryService lib, Settings settings)
 
     static readonly Command[] RetroArchKeys = [new("save", [0x71]), new("load", [0x73]), new("fast", [0x20]), new("reset", [0x48])];
     static readonly Command[] Pcsx2Keys = [new("save", [0x70]), new("load", [0x72]), new("fast", [0x09]), new("menu", [0x1B])];
-    public static Command[] Commands(string emulator) => emulator switch { "retroarch" => RetroArchKeys, "pcsx2" => Pcsx2Keys, _ => [] };
+    public static Command[] Commands(string emulator, bool hardcore = false) { var all = emulator switch { "retroarch" => RetroArchKeys, "pcsx2" => Pcsx2Keys, _ => [] }; return hardcore ? [.. all.Where(c => c.Id != "load")] : all; }
+    /// <summary>RetroAchievements' strict mode doesn't allow going back to a save. Choosing one to start from leaves it off for that time.</summary>
+    public bool Hardcore(int? slot) => settings.RaHardcore && settings.RaToken is { Length: > 0 } && slot is null;
 
-    /// <summary>Gets everything in place for one launch: core, BIOS, folders, controller, shortcuts.</summary>
-    public void Prepare(LibraryService.EmuChoice c, int? slot, bool? resume = null, Dictionary<string, string>? retro = null, List<(string Key, string Value)>? chosen = null)
+    /// <summary>Gets everything in place for one launch: core, BIOS, folders, controller, shortcuts. Returns where it will keep its log, if that's wanted.</summary>
+    public string? Prepare(LibraryService.EmuChoice c, int? slot, bool? resume = null, Dictionary<string, string>? retro = null, List<(string Key, string Value)>? chosen = null)
     {
-        var dir = Path.GetDirectoryName(c.Exe)!;
-        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames, retro, chosen ?? []); else if (c.EmulatorId == "pcsx2") Pcsx2(dir, chosen ?? []);
+        var dir = Path.GetDirectoryName(c.Exe)!; Presets.Fastest(c.Exe);
+        var hard = Hardcore(slot); var logs = settings.RaToken is { Length: > 0 } ? Path.Combine(dir, "logs") : null;
+        if (logs != null) try { Directory.CreateDirectory(logs); File.Delete(Path.Combine(logs, c.EmulatorId == "pcsx2" ? "emulog.txt" : "retroarch.log")); } catch (IOException) { } // last time's
+        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames, retro, chosen ?? [], hard, logs); else if (c.EmulatorId == "pcsx2") Pcsx2(dir, chosen ?? [], hard);
+        return logs;
     }
 
     // ---------- RetroArch ----------
     const string Bot = "https://buildbot.libretro.com/";
-    void RetroArch(string dir, string core, int? slot, bool keep, Dictionary<string, string>? retro, List<(string Key, string Value)> chosen)
+    void RetroArch(string dir, string core, int? slot, bool keep, Dictionary<string, string>? retro, List<(string Key, string Value)> chosen, bool hard, string? logs)
     {
         EnsureCore(dir, core);
         var info = CoreInfo.Load(Path.Combine(dir, "info", core + "_libretro.info"));
@@ -62,7 +67,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         // The console's own choices go into a file made for this launch. RetroArch's files per core and per game stay as they are, and are only read when nothing was chosen.
         var own = Path.Combine(dir, "marquee.opt"); if (chosen.Count > 0) File.WriteAllText(own, ConsoleOptions.CoreFile(ConsoleOptions.Kept(dir, core), chosen), new UTF8Encoding(false));
         var core_ = new[] { ("global_core_options", chosen.Count > 0 ? "true" : "false"), ("core_options_path", chosen.Count > 0 ? own.Replace('\\', '/') : ""), ("game_specific_options", chosen.Count > 0 ? "false" : "true") };
-        File.WriteAllText(Path.Combine(dir, "marquee.cfg"), RetroArchConfig(saves, states, Bios, keep, slot is null ? keep : slot < 0, RetroOptions.Lines(retro ?? RetroOptions.Merge(settings.Retro, null), retro != null && RetroOptions.Shader(retro, dir) != null).Concat(core_)), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "marquee.cfg"), RetroArchConfig(saves, states, Bios, keep && !hard, !hard && (slot is null ? keep : slot < 0), RetroOptions.Lines(retro ?? RetroOptions.Merge(settings.Retro, null), retro != null && RetroOptions.Shader(retro, dir) != null).Concat(core_).Concat(logs is null ? [] : RetroAchievements.RetroArch(settings, hard, logs))), new UTF8Encoding(false));
     }
 
     internal static string RetroArchConfig(string saves, string states, string bios, bool keep, bool resume, IEnumerable<(string, string)>? options = null)
@@ -219,7 +224,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
     }
 
     // ---------- PCSX2 ----------
-    void Pcsx2(string dir, List<(string Key, string Value)> chosen)
+    void Pcsx2(string dir, List<(string Key, string Value)> chosen, bool hard)
     {
         var bios = Path.Combine(Bios, "pcsx2"); Directory.CreateDirectory(bios);
         if (!Directory.EnumerateFiles(bios).Any()) foreach (var f in Ps2Bios()) File.Copy(f, Path.Combine(bios, Path.GetFileName(f)), true);
@@ -232,6 +237,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         ini.Set("Folders", "Bios", bios); ini.Set("Folders", "MemoryCards", saves); ini.Set("Folders", "Savestates", states); ini.Set("Filenames", "BIOS", Path.GetFileName(pick));
         ini.Set("InputSources", "Keyboard", "true"); ini.Set("InputSources", "SDL", "true");
         ini.Set("Hotkeys", "SaveStateToSlot", "Keyboard/F1"); ini.Set("Hotkeys", "LoadStateFromSlot", "Keyboard/F3"); ini.Set("Hotkeys", "ToggleTurbo", "Keyboard/Tab"); ini.Set("Hotkeys", "OpenPauseMenu", "Keyboard/Escape");
+        RetroAchievements.Pcsx2(settings, hard, ini, dir);
         if (!ini.Has("Pad1", "Cross")) foreach (var (k, v) in Pad) ini.Set("Pad1", k, v); // only the first time, so remapping sticks
         var was = Path.Combine(dir, "inis", "before-universal.json"); var before = File.Exists(was) ? JsonSerializer.Deserialize<Dictionary<string, string?>>(File.ReadAllText(was)) ?? [] : [];
         ConsoleOptions.Write(ini, chosen, before); Directory.CreateDirectory(Path.GetDirectoryName(was)!); File.WriteAllText(was, JsonSerializer.Serialize(before));

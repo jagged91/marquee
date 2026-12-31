@@ -12,16 +12,26 @@ namespace Universal;
 /// <summary>The library side of the UI's calls: game pages, editing, statistics, add-ons, backups and updates.</summary>
 internal sealed partial class Host
 {
-    readonly MetaService meta; readonly AddOns addons; readonly List<Note> notes = [];
-    sealed record Note(DateTime At, string Title, string? Body, string? Do);
-    /// <summary>Something worth reading later. Shown under Messages in the quick menu.</summary>
-    void Tell(string title, string? body = null, string? todo = null) { lock (notes) { notes.RemoveAll(n => n.Title == title); notes.Insert(0, new(DateTime.Now, title, body, todo)); if (notes.Count > 30) notes.RemoveAt(30); } shell.Emit("notes", notes); }
+    readonly MetaService meta; readonly AddOns addons; readonly Notes notes = new(Path.Combine(Paths.Data, "notes.json"));
+    /// <summary>Something worth reading later. Shown in the notifications panel.</summary>
+    void Tell(string title, string? body = null, string? todo = null, string? id = null) => notes.Add(new(DateTime.Now, title, body, todo, id));
+    /// <summary>New games in one message. A single one can be opened from it.</summary>
+    static (string Title, string? Body, string? Do, string? Id) Arrivals(List<Entry> l, string many) => l.Count == 1 ? ($"New in your library: {l[0].CustomName ?? l[0].Name}", null, null, l[0].Id) : (many, string.Join(", ", l.Take(6).Select(e => e.CustomName ?? e.Name)) + (l.Count > 6 ? "\u2026" : ""), "games", null);
+    /// <summary>There's already a message that it was installed.</summary>
+    bool Told(Entry e) => notes.All.Any(n => n.Id == e.Id);
+    readonly HashSet<Job> told = [];
+    /// <summary>Every download reports here. How it ended is worth a message, once.</summary>
+    void Progress(Job j)
+    {
+        shell.Emit("job", j); if (j.Error == "Cancelled" || j.Error is null && j.Stage != "done") return; lock (told) { if (told.Count > 200) told.Clear(); if (!told.Add(j)) return; }
+        if (j.Error != null) Tell($"{j.Name} didn't install", j.Error); else if (j.EntryId != null) Tell($"{j.Name} is installed", null, null, j.EntryId);
+    }
 
     async Task Scan(bool full)
     {
         var before = lib.All.Select(e => e.Id).ToHashSet(); await lib.Scan(full); settings.LastScan = DateTime.Now; settings.Save(); addons.Tell("libraryUpdated", []);
-        var fresh = lib.All.Where(e => e.Installed && Kind.Playable(e.EffectiveKind) && !before.Contains(e.Id)).Select(e => e.Name).ToList();
-        if (before.Count > 0 && fresh.Count > 0) Tell(fresh.Count == 1 ? $"New in your library: {fresh[0]}" : $"{fresh.Count} new games in your library", fresh.Count == 1 ? null : string.Join(", ", fresh.Take(6)) + (fresh.Count > 6 ? "…" : ""));
+        var fresh = lib.All.Where(e => e.Installed && Kind.Playable(e.EffectiveKind) && !before.Contains(e.Id) && !Told(e)).ToList();
+        if (before.Count > 0 && fresh.Count > 0) { var (t, b, d, id) = Arrivals(fresh, $"{fresh.Count} new games in your library"); Tell(t, b, d, id); }
         _ = Task.Run(async () => { await meta.Recheck(art.Wrong); await meta.Fill(); }); _ = lib.Measure();
     }
     /// <summary>After something was sent to a store, look every minute or so until it shows up.</summary>
@@ -36,7 +46,7 @@ internal sealed partial class Host
     async Task Daily()
     {
         await Task.Delay(8000); Upkeep.BackupIfDue(settings); Upkeep.Tidy(); if (!settings.CheckUpdates) return;
-        try { if (await updater.News() is { Count: > 0 } l) Tell(l.Count == 1 ? $"{l[0].Name} {l[0].To} is ready" : $"{l.Count} updates are ready", l.Count == 1 ? "Update it in Settings, under Updates." : string.Join(", ", l.Select(x => x.Name).Take(6)), "update"); } catch (Exception e) { Log.Warn("update check: " + e.Message); }
+        try { if (await updater.News() is { Count: > 0 } l) Tell(l.Count == 1 ? $"{l[0].Name} {l[0].To} is ready" : $"{l.Count} updates are ready", l.Count == 1 ? "Update it in Settings, under Updates." : string.Join(", ", l.Select(x => x.Name).Take(6)), "update"); else if (updater.Waiting == 0) notes.Drop(n => n.Do == "update"); } catch (Exception e) { Log.Warn("update check: " + e.Message); }
     }
 
     /// <summary>From a shortcut, a link or the command line: "start 0123456789abcdef" or "show 0123456789abcdef".</summary>
@@ -240,7 +250,7 @@ internal sealed partial class Host
                     year = plays.Where(x => x.At.Year == DateTime.Now.Year).Sum(x => x.Seconds),
                 };
             }
-            case "notes": if (F("clear")) lock (notes) notes.Clear(); return notes;
+            case "notes": if (F("clear")) notes.Drop(_ => true); else if (F("read")) notes.Read(); else if (O("drop") is { } gone) notes.Drop(n => n.Title == gone); return notes.All;
 
             case "addons": return addons.Everything.Select(a => new { extension = a.Extension != null, a.Mine, a.Trouble, a.Known, settings = a.HasSettings, details = a.Extension == "MetadataProvider" || a.Details != null, a.Id, a.Name, a.About, a.Author, a.Version, a.Repo, on = settings.AddOns.Contains(a.Id), theme = AddOns.Safe ? null : a.Theme is null ? null : $"https://addons.universal/{Uri.EscapeDataString(a.Id)}/{a.Theme.Replace('\\', '/')}", runs = a.Extension != null || a.Library != null || a.Details != null || a.Events.Count > 0 || a.Actions.Count > 0, actions = a.Actions.Select(x => new { x.Title, x.For }) });
             case "addons.set": { var id = S("id"); settings.AddOns.Remove(id); if (F("on")) settings.AddOns.Add(id); settings.Save(); if (id.StartsWith(PlayniteHost.Prefix)) { await addons.Playnite.Settle(); if (addons.Playnite.All().FirstOrDefault(a => a.Id == id) is { Extension: "MetadataProvider" } && F("on")) meta.Retry(); } _ = Scan(false); return true; }

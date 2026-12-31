@@ -20,6 +20,7 @@ internal sealed class Recomp
     /// <summary>Universal can set it up by itself.</summary>
     public bool Easy { get; set; }
     public bool Keys { get; set; } public bool Pick { get; set; } public string? Status { get; set; } public List<string>? Ids { get; set; } public List<string>? Games { get; set; }
+    bool? unlisted; internal bool Unlisted => unlisted ??= Store.Policy.Unlisted([Game, Name, Repo, .. Games ?? []]);
 }
 
 /// <summary>The public list of PC recompilations and decompilations kept by RecompLauncher. Fetched only when the player opens it, and kept on disk.</summary>
@@ -39,6 +40,8 @@ internal sealed class RecompCatalog(IReadOnlyList<SystemDef> systems)
     public Recomp? ByRepo(string repo) => byRepo.GetValueOrDefault(repo.ToLowerInvariant());
     /// <summary>What's on disk already, without going online.</summary>
     public List<Recomp> Cached { get { if (all is null && File.Exists(Slim)) Keep(Json.Load<List<Recomp>>(Slim) ?? []); return all ?? []; } }
+    /// <summary>What may be offered to someone who doesn't have it.</summary>
+    public IEnumerable<Recomp> Offered => Cached.Where(r => !r.Unlisted);
     void Keep(List<Recomp> l) { byId = l.GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First()); byRepo = l.GroupBy(x => x.Repo.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First()); all = l; }
 
     /// <summary>For showing the list: the copy on disk straight away, brought up to date behind it for the next visit. Only the very first visit waits.</summary>

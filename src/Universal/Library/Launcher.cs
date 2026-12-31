@@ -171,7 +171,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         if (lib.Pick(e) is null) { backends.Say($"Looking for a {sys.Name} emulator"); lib.Hunt(sys.Id); }
         if (lib.MustAsk(e)) throw new LaunchException($"There's more than one {sys.Name} emulator on this PC.", sys.Id, true);
         var emu = lib.Pick(e) ?? throw new LaunchException($"No emulator for {sys.Name} is installed yet.", sys.Id);
-        Dictionary<string, string>? retro = null, own = settings.Consoles.GetValueOrDefault(sys.Id); if (emu.Managed) { retro = emu.EmulatorId == "retroarch" ? Emulation.RetroOptions.Merge(settings.Retro, own, e.Retro) : null; backends.Prepare(emu, slot, e.Resume, retro, Emulation.ConsoleOptions.Chosen(emu.Core ?? emu.EmulatorId, sys.Id, own, e.Retro)); s.Backend = emu.EmulatorId; }
+        Dictionary<string, string>? retro = null, own = settings.Consoles.GetValueOrDefault(sys.Id); if (emu.Managed) { retro = emu.EmulatorId == "retroarch" ? Emulation.RetroOptions.Merge(settings.Retro, own, e.Retro) : null; s.Hardcore = backends.Hardcore(slot); s.LogDir = backends.Prepare(emu, slot, e.Resume, retro, Emulation.ConsoleOptions.Chosen(emu.Core ?? emu.EmulatorId, sys.Id, own, e.Retro, Preset(emu.Core ?? emu.EmulatorId, sys.Id, own, e.Retro))); s.Backend = emu.EmulatorId; }
         Before(e, s, emu.EmulatorId);
         file = Unpack(file, emu.Profile, sys);
         file = Playlist(e, file, emu.Profile);
@@ -184,6 +184,12 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         Log.Info($"emulator {emu.Key}: {args}");
         var known = pads != null && Emulation.PadSetup.Supported.Contains(pads.Emulator); s.PadSetup = known && !pads!.Own; s.HasPads = known; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
         try { Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe), pads); } catch { if (s.PadSetup) { Starting = null; new Emulation.PadSetup().Restore(emu.Exe); } throw; }
+    }
+
+    Dictionary<string, string> Preset(string runs, string system, Dictionary<string, string>? own, Dictionary<string, string>? game)
+    {
+        var level = Emulation.Presets.Level(settings.Graphics, own, game); var lines = Emulation.Presets.Screen(settings.Screen); var d = Emulation.Presets.For(runs, system, level, lines);
+        Log.Info($"graphics: {level} for {lines} lines, {string.Join(", ", d.Select(x => x.Key + " " + x.Value))}"); return d;
     }
 
     internal static string Fill(string template, string file)

@@ -44,6 +44,7 @@ internal static class Stores
         return [.. libs.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists)];
     }
     static readonly string[] SteamNotGames = ["Steamworks Common", "Proton ", "Steam Linux Runtime", "SteamVR", "Steam Controller Configs", "Ubisoft Connect Services"];
+    internal static bool NotAGame(string name) => SteamNotGames.Any(name.StartsWith);
     static IEnumerable<Entry> Steam()
     {
         foreach (var lib in SteamLibraries())
@@ -53,7 +54,7 @@ internal static class Stores
             {
                 string t; try { t = File.ReadAllText(acf); } catch { continue; }
                 string? V(string k) => Regex.Match(t, $"\"{k}\"\\s+\"([^\"]*)\"", RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value : null;
-                if (V("appid") is not { } id || V("name") is not { Length: > 0 } name || SteamNotGames.Any(name.StartsWith)) continue;
+                if (V("appid") is not { } id || V("name") is not { Length: > 0 } name || NotAGame(name)) continue;
                 var dir = Path.Combine(apps, "common", V("installdir") ?? "");
                 if ((long.TryParse(V("StateFlags"), out var fl) && (fl & 4) == 0) || !Directory.Exists(dir)) continue; // not fully installed
                 yield return new Entry { Id = Util.Hash("steam:" + id), Name = Trim(name), Kind = name.Contains("Lossless Scaling") || name.Contains("Wallpaper Engine") ? Kind.App : Kind.Game, Source = "steam", SteamAppId = id, InstallDir = dir, Unplayed = V("LastPlayed") == "0" ? File.GetCreationTime(acf) : null, Size = long.TryParse(V("SizeOnDisk"), out var sz) ? sz : 0, UninstallUri = "steam://uninstall/" + id, Launch = new() { Type = "uri", Target = "steam://rungameid/" + id } };

@@ -6,14 +6,13 @@ import { Ask, Clock, From, Glyph, Hints, Item, Sheet, sourceName, usePad, type H
 import { focus, restore } from "../nav";
 import { sfx } from "../sfx";
 import { sized } from "../deck";
-import { settingsAt, about as hostAbout, notes, art, asleep, byId, fail, jobs, leaveQuick, liftVeil, veil, media, pads, playable, quick, screen, settings, setSettings, sleepAt, status, windows, type Pad, type Win } from "../state";
-import { recompStage } from "./recomps";
-import { stageText } from "./store";
+import { about as hostAbout, notes, art, asleep, byId, fail, leaveQuick, liftVeil, veil, media, pads, playable, quick, screen, settings, setSettings, sleepAt, status, windows, type Pad, type Win } from "../state";
+import { doing, face, loading, openJob, openNote, opens, seen } from "./news";
 import { Options } from "./library";
 
-type Tab = "now" | "notes" | "open" | "pads" | "sound" | "media" | "loads" | "power";
+type Tab = "now" | "news" | "open" | "pads" | "sound" | "media" | "power";
 interface Game { layout?: boolean; hwnd?: string; rejoin?: boolean; keeps?: boolean; can: string[]; states: unknown[] }
-const FACE: Record<Tab, [string, string]> = { now: ["\uF5B0", "Playing"], open: ["\uE7C4", "Windows"], pads: ["\uE7FC", "Controllers"], sound: ["\uE767", "Sound"], media: ["\uE8D6", "Music"], loads: ["\uE896", "Downloads"], notes: ["\uEA8F", "Messages"], power: ["\uE7E8", "Power"] };
+const FACE: Record<Tab, [string, string]> = { now: ["\uF5B0", "Playing"], open: ["\uE7C4", "Windows"], pads: ["\uE7FC", "Controllers"], sound: ["\uE767", "Sound"], media: ["\uE8D6", "Music"], news: ["\uEA8F", "Notifications"], power: ["\uE7E8", "Power"] };
 
 const Act = ({ icon, title, note, onClick, auto, danger, children, disabled }: { icon?: string; title: string; note?: ComponentChildren; onClick: () => void; auto?: boolean; danger?: boolean; children?: ComponentChildren; disabled?: boolean }) =>
   <button class={`act ${danger ? "danger" : ""}`} data-f data-auto={auto ? "" : undefined} disabled={disabled} onClick={onClick}>{children ?? <i class="fi">{icon}</i>}<b>{title}</b>{note && <small>{note}</small>}</button>;
@@ -21,8 +20,7 @@ const Act = ({ icon, title, note, onClick, auto, danger, children, disabled }: {
 /** Press home, from anywhere. The game waits behind it; B goes straight back. */
 export function QuickMenu() {
   const q = quick.value!; const root = useRef<HTMLDivElement>(null); const w = windows.value.find((x) => x.hwnd === q.hwnd), e = q.id ? byId.value.get(q.id) : undefined;
-  const loading = Object.values(jobs.value).filter((j) => !j.error && j.stage !== "done");
-  const tabs: Tab[] = [...(w ? ["now" as Tab] : []), ...(windows.value.length > 0 ? ["open" as Tab] : []), "pads", "sound", ...(media.value ? ["media" as Tab] : []), ...(loading.length ? ["loads" as Tab] : []), ...(notes.value.length ? ["notes" as Tab] : []), "power"];
+  const tabs: Tab[] = [...(w ? ["now" as Tab] : []), ...(windows.value.length > 0 ? ["open" as Tab] : []), "pads", "sound", ...(media.value ? ["media" as Tab] : []), ...(loading.value.length || notes.value.length ? ["news" as Tab] : []), "power"];
   const [picked, setTab] = useState<Tab>(q.tab ?? tabs[0]); const tab = tabs.includes(picked) ? picked : tabs[0];
   const [sure, setSure] = useState<"" | "restart" | "shutdown" | "signout" | "quit" | "reset" | "rejoin">(""), [win, setWin] = useState<Win | null>(null), [pad, setPad] = useState<Pad | null>(null), [asking, setAsking] = useState(false), [timer, setTimer] = useState(false);
   const [game, setGame] = useState<Game | null>(null), [tune, setTune] = useState(false), [outs, setOuts] = useState<{ id: string; name: string; current: boolean }[]>([]);
@@ -34,6 +32,7 @@ export function QuickMenu() {
   useLayoutEffect(() => { const was = document.activeElement as HTMLElement | null; return () => { setTimeout(() => { restore(was); }, 0); }; }, []);
   // The panel's first button is ready to press as soon as the tab changes.
   useLayoutEffect(() => { const el = root.current?.querySelector<HTMLElement>(".panel [data-f]"); if (el && !el.closest(".scrim")) focus(el, true); }, [tab]);
+  useEffect(() => { if (tab === "news") seen(); }, [tab, notes.value]);
   usePad((b) => {
     if (b === "b" || b === "menu") { sfx.back(); back(); return true; }
     if (b === "lb" || b === "rb") { go(b === "lb" ? -1 : 1); return true; }
@@ -49,7 +48,7 @@ export function QuickMenu() {
   const level = (v: number) => { const n = Math.min(100, Math.max(0, v)); sfx.move(); status.value = { ...st, volume: n, muted: false }; if (st.muted) call("mute", { on: false }); call("volume", { level: n }).catch(fail); };
   const hints: HintSpec = [["a", "Select"], ...(tab === "open" ? [["x", "Close it"] as [string, string]] : []), ["b", q.from && w ? (w.game ? "Back to the game" : "Back") : "Close"]];
 
-  const title = tab === "now" ? e?.name ?? w!.title : tab === "open" ? "Switch to" : tab === "pads" ? "Controllers" : tab === "sound" ? "Sound" : tab === "media" ? media.value!.title : tab === "loads" ? "Downloads" : tab === "notes" ? "Messages" : "Power";
+  const title = tab === "now" ? e?.name ?? w!.title : tab === "open" ? "Switch to" : tab === "pads" ? "Controllers" : tab === "sound" ? "Sound" : tab === "media" ? media.value!.title : tab === "news" ? "Notifications" : "Power";
   const about = tab === "now" ? (e ? sourceName(e) : "App") : tab === "pads" ? (pads.value.length ? "Left to right is player 1, 2, 3. Games pick up a new order the next time they start." : "Turn one on and it'll appear here") : tab === "media" ? [media.value!.artist, media.value!.app].filter(Boolean).join(" · ") : tab === "sound" ? outs.find((o) => o.current)?.name : undefined;
 
   return createPortal(<div class={`quick ${veil.value || w?.shot ? "" : "plain"} ${asleep.value ? "wait" : ""}`} data-layer ref={root} role="dialog" aria-label="Quick menu" onClick={(ev) => ev.target === ev.currentTarget && back()}>
@@ -87,8 +86,7 @@ export function QuickMenu() {
           {outs.length > 1 && outs.map((o) => <Act key={o.id} icon={o.current ? "\uE73E" : "\uE7F5"} title={o.name} note={o.current ? "Playing here" : undefined} onClick={() => call("audio.set", { id: o.id }).then(setOuts).catch(fail)} />)}
         </>}
         {tab === "media" && ([["toggle", media.value!.plays ? "\uE769" : "\uE768", media.value!.plays ? "Pause" : "Play", media.value!.toggle], ["next", "\uE893", "Next", media.value!.next], ["prev", "\uE892", "Previous", media.value!.prev]] as const).map(([what, icon, t, can]) => <Act key={what} icon={icon} title={t} disabled={!can} onClick={() => call("media.do", { what }).catch(fail)} />)}
-        {tab === "loads" && loading.map((j) => <Act key={j.repo} icon={"\uE896"} title={j.name} note={j.repo.startsWith("recomp:") ? recompStage(j) : stageText(j)} onClick={() => { stay(); screen.value = { name: j.repo.startsWith("recomp:") ? "recomps" : "store" }; }} />)}
-        {tab === "notes" && <>{notes.value.map((n) => <Act key={n.title} icon={n.do === "update" ? "\uE896" : "\uE946"} title={n.title} note={n.body} onClick={() => { if (n.do !== "update") return; stay(); settingsAt.value = "updates"; screen.value = { name: "settings" }; }} />)}<Act icon={"\uE74D"} title="Clear these" onClick={() => call("notes", { clear: true }).then(() => { notes.value = []; })} /></>}
+        {tab === "news" && <>{loading.value.map((j) => <Act key={j.repo} icon={j.stage === "paused" ? "\uE769" : "\uE896"} title={j.name} note={doing(j)} onClick={() => { stay(); openJob(j); }} />)}{notes.value.map((n) => <Act key={n.title} icon={face(n)} title={n.title} note={n.body} onClick={() => { if (!opens(n)) return; stay(); openNote(n); }} />)}{notes.value.length > 0 && <Act icon={"\uE74D"} title="Clear all messages" onClick={() => call("notes", { clear: true }).catch(fail)} />}</>}
         {tab === "power" && <>
           <Act icon={"\uE8BB"} title="Quit Universal" onClick={() => setSure("quit")} />{(q.from || screen.value.name !== "home") && <Act icon={"\uE80F"} title="Home" onClick={home} />}<Act icon={"\uE713"} title="Settings" onClick={() => { stay(); screen.value = { name: "settings" }; }} />
           <Act icon={"\uE7F4"} title="Desktop" note="Home brings you back" onClick={() => { shut(); call("desktop").catch(fail); }} />

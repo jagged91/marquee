@@ -21,8 +21,8 @@ const catalog = signal<Item0[]>([]), installed = signal<Inst[]>([]), viewing = s
 const pics = signal<Record<string, { icon?: string; shot?: string }>>({});
 export async function loadCatalog() { const c = await call("store.catalog"); catalog.value = c.items; installed.value = c.installed; jobs.value = { ...jobs.value, ...Object.fromEntries(c.jobs.map((j: Job) => [j.repo, j])) }; }
 
-const STAGE: Record<string, string> = { queued: "Waiting", finding: "Finding the latest version", unpacking: "Unpacking", installing: "Setting up", setup: "Follow the setup window" };
-export const stageText = (j: Job) => (j.stage === "downloading" ? (j.total ? `Downloading, ${Math.floor((j.done / j.total) * 100)}%` : `Downloading, ${size(j.done)}`) : STAGE[j.stage] ?? j.stage);
+const STAGE: Record<string, string> = { queued: "Waiting", paused: "Paused", finding: "Finding the latest version", unpacking: "Unpacking", installing: "Setting up", setup: "Follow the setup window" };
+export const stageText = (j: Job) => (j.stage === "downloading" ? (j.total ? `Downloading, ${Math.floor((j.done / j.total) * 100)}%` : j.done ? `Downloading, ${size(j.done)}` : "Downloading") : STAGE[j.stage] ?? j.stage);
 const active = (j?: Job) => !!j && !j.error && j.stage !== "done";
 
 const share = (j: Job) => (j.stage === "downloading" && j.total ? j.done / j.total : null);

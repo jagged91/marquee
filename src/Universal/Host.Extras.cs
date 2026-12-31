@@ -12,11 +12,14 @@ namespace Universal;
 /// <summary>The store apps and the FTP server, connected to the rest.</summary>
 internal sealed partial class Host
 {
+    readonly Downloads loads;
     void WireExtras()
     {
-        clients.Changed += j => shell.Emit("job", j);
+        clients.Changed += Progress; notes.Changed += l => shell.Emit("notes", l);
+        // The library hears about it a little later by itself. Looking now means the message can open the game.
+        loads.Changed += j => shell.Emit("job", j); loads.Finished += j => { Tell($"{j.Name} is installed", null, null, j.EntryId); _ = clients.Now(); }; loads.Start();
         clients.Arrived += c => { shell.Emit("clients"); Say($"{c.Name} is installed", "Sign in to it and your games turn up here by themselves."); GoHome(); };
-        clients.Found += (c, n, more) => { shell.Emit("clients"); var t = more == 1 ? $"New from {c.Name}: 1 game" : $"New from {c.Name}: {more} games"; Say(t); Tell(t); _ = Task.Run(async () => { await meta.Fill(); shell.Emit("library"); }); };
+        clients.Found += (c, l) => { shell.Emit("clients"); l.RemoveAll(Told); if (l.Count > 0) { var (t, b, d, id) = Arrivals(l, $"New from {c.Name}: {l.Count} games"); Say(t); Tell(t, b, d, id); } _ = Task.Run(async () => { await meta.Fill(); shell.Emit("library"); }); };
         _ = Task.Run(async () => { await Task.Delay(15_000); clients.Watch(); }); // after the scan that every start does
         ftp.Changed += () => shell.Emit("ftp"); ftp.Received += Landed; if (settings.Ftp) ftp.Start(settings.FtpPort);
     }
@@ -76,6 +79,7 @@ internal sealed partial class Host
             case "clients.install": clients.Install(S("id")); return true;
             case "clients.cancel": clients.Cancel(S("id")); return true;
             case "clients.open": clients.Open(S("id")); Forward(S("id"), S("id") == "xbox" ? "XboxPcApp" : null); return true;
+            case "downloads.open": { var at = S("repo").Split(':')[0]; if (at == "steam") clients.Downloads(); else clients.Open(at); Forward(at); return true; }
             case "clients.look": await clients.Now(); return await Task.Run(clients.List);
 
             case "ftp": return FtpState();

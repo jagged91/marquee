@@ -19,7 +19,7 @@ export function pushHandler(h: Handler) { const me = { id: nextId++, h }; handle
 
 export const layer = (): HTMLElement => { const l = document.querySelectorAll<HTMLElement>("[data-layer]"); return l[l.length - 1] ?? document.body; };
 const visible = (e: HTMLElement) => e.offsetParent !== null && !e.hasAttribute("disabled");
-const all = (root: Element) => [...root.querySelectorAll<HTMLElement>("[data-f]")].filter(visible);
+export const all = (root: Element) => [...root.querySelectorAll<HTMLElement>("[data-f]")].filter(visible);
 export const current = (): HTMLElement | null => { const a = document.activeElement as HTMLElement | null; return a?.hasAttribute?.("data-f") && layer().contains(a) ? a : null; };
 
 export function focus(el: HTMLElement | null | undefined, instant = false) {
@@ -112,7 +112,7 @@ function echo(from: "pad" | "key", b: Button, repeat: boolean) {
 on("pad", (d: { b: Button; rep: boolean }) => { if (echo("pad", d.b, d.rep)) return; using.value = "pad"; document.body.classList.remove("mouse"); press(d.b, d.rep); });
 
 // A keyboard works too: same buttons, same handlers, plus the shortcuts people expect.
-const keys: Record<string, Button> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Escape: "b", Backspace: "b", BrowserBack: "b", PageUp: "lt", PageDown: "rt", F1: "menu", F2: "x", ContextMenu: "x", F3: "y", "/": "y", F4: "view", F6: "l3" };
+const keys: Record<string, Button> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Escape: "b", Backspace: "b", BrowserBack: "b", PageUp: "lt", PageDown: "rt", F1: "menu", F2: "x", ContextMenu: "x", F3: "y", "/": "y", F4: "view", F6: "l3", F8: "r3" };
 /** What was used last, so the buttons shown are ones the player has under their fingers. */
 export const using = signal<"pad" | "keys">("pad");
 /** What was typed on a page without a text field. Search starts with it. */

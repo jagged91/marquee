@@ -58,13 +58,13 @@ internal sealed class RecompService
     string? OwnedAs(Recomp r) { if (r.System is null) return null; var m = Owned(); foreach (var g in r.Games is { } gs ? [r.Game, .. gs] : new[] { r.Game }) if (m.TryGetValue(r.System + "|" + Titles.Key(g), out var id)) return id; return null; }
     public string? RomFor(Entry e) => e.Origin is { } o && Owned().TryGetValue(o + "|" + Titles.Key(Have(e.Recomp ?? "")?.Game ?? e.Name), out var id) ? id : null;
     /// <summary>The PC versions there are of a ROM, best first.</summary>
-    public List<object> For(Entry rom) { if (rom.System is null) return []; var k = Titles.Key(rom.Name); return [.. Catalog.Cached.Where(r => r.System == rom.System && (Titles.Key(r.Game) == k || r.Games?.Any(g => Titles.Key(g) == k) == true) && !r.Keys).OrderByDescending(Rank).Take(6).Select(Brief)]; }
+    public List<object> For(Entry rom) { if (rom.System is null) return []; var k = Titles.Key(rom.Name); return [.. Catalog.Offered.Where(r => r.System == rom.System && (Titles.Key(r.Game) == k || r.Games?.Any(g => Titles.Key(g) == k) == true) && !r.Keys).OrderByDescending(Rank).Take(6).Select(Brief)]; }
     double Rank(Recomp r) => (Have(r.Id) != null ? 1e9 : 0) + (r.Pick ? 1e6 : 0) + (r.Easy ? 3e4 : 0) + r.Players * 20 + Math.Min(r.Downloads, 1_000_000) * 0.1 - (r.Status == "ended" ? 1e5 : 0);
 
     public object Brief(Recomp r) => new { r.Id, r.Name, r.Game, r.System, r.Origin, r.Blurb, r.Downloads, r.Released, r.Easy, r.Keys, r.Genre, r.Size, r.Author, owned = OwnedAs(r), installed = Have(r.Id) != null, repo = Key(r.Id), color = lib.Systems.FirstOrDefault(s => s.Id == r.System)?.Color };
     public async Task<object> Front()
     {
-        var all = await Catalog.Now(); var ok = all.Where(r => !r.Keys && r.Status != "ended").ToList();
+        var all = (await Catalog.Now()).Where(r => !r.Unlisted).ToList(); var ok = all.Where(r => !r.Keys && r.Status != "ended").ToList();
         // One tile per game: the recommended project stands for the others.
         List<Recomp> Best(IEnumerable<Recomp> l, int n) => [.. l.GroupBy(r => r.Origin + Titles.Key(r.Game)).Select(g => g.MaxBy(Rank)!).Take(n)];
         var mine = Best(ok.Where(r => OwnedAs(r) != null).OrderByDescending(Rank), 40);
@@ -78,7 +78,7 @@ internal sealed class RecompService
     }
     public async Task<object> Browse(string? system, string? genre, string? q, string sort, bool easy)
     {
-        var l = (await Catalog.Now()).Where(r => !r.Keys).AsEnumerable(); if (system != null) l = l.Where(r => (r.System ?? "other") == system); if (genre != null) l = l.Where(r => r.Genre == genre); if (easy) l = l.Where(r => r.Easy);
+        var l = (await Catalog.Now()).Where(r => !r.Keys && !r.Unlisted); if (system != null) l = l.Where(r => (r.System ?? "other") == system); if (genre != null) l = l.Where(r => r.Genre == genre); if (easy) l = l.Where(r => r.Easy);
         if (q is { Length: > 0 }) { var w = q.Split(' ', StringSplitOptions.RemoveEmptyEntries); l = l.Where(r => w.All(x => $"{r.Game} {r.Name} {r.Author} {string.Join(' ', r.Games ?? [])}".Contains(x, StringComparison.OrdinalIgnoreCase))); }
         l = sort switch { "new" => l.OrderByDescending(r => r.Added), "updated" => l.OrderByDescending(r => r.Released), "name" => l.OrderBy(r => r.Game, StringComparer.OrdinalIgnoreCase), _ => l.OrderByDescending(r => (q is { Length: > 0 } && Titles.Key(r.Game) == Titles.Key(q) ? 1e12 : 0) + Rank(r)) };
         return l.Select(Brief).ToList();
@@ -117,7 +117,7 @@ internal sealed class RecompService
         {
             item = r is null ? new { id, name = have!.Name, game = have.Game, system = have.System, installed = true, repo = Key(id) } : Brief(r), console = Catalog.NameOf(r?.System ?? have?.System), description = T("description"), features = L("features"), about = Ab("summary"), by = Ab("developer"), first = Ab("released"), genres = about is { } g && g.TryGetProperty("genres", out var gg) && gg.ValueKind == JsonValueKind.Array ? gg.EnumerateArray().Select(x => x.GetString()).Take(4) : null,
             repo = r?.Repo ?? have!.Repo, tag = r?.Tag, version = r?.Version, needs = T("needs"), scan = r?.Scan, r?.Reviewed, r?.Status, note = T("status_note"), minimum = setup?.Minimum ?? setup?.Notes, games = r?.Games, keys = r?.Keys == true,
-            others = r is null ? [] : Catalog.Cached.Where(x => x.Id != id && x.Origin + Titles.Key(x.Game) == key && !x.Keys).OrderByDescending(Rank).Take(8).Select(Brief), state = have is null ? null : await State(id), entry = have is null ? null : Entries(have, setup).FirstOrDefault()?.Id,
+            others = r is null ? [] : Catalog.Offered.Where(x => x.Id != id && x.Origin + Titles.Key(x.Game) == key && !x.Keys).OrderByDescending(Rank).Take(8).Select(Brief), state = have is null ? null : await State(id), entry = have is null ? null : Entries(have, setup).FirstOrDefault()?.Id,
         };
     }
 

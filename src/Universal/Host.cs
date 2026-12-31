@@ -25,10 +25,10 @@ internal sealed partial class Host : IDisposable
 
     public Host(int port)
     {
-        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); shops = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
-        clients = new(lib) { Playing = () => wm.Sessions.Any(s => s.IsGame) }; ftp = new(FtpRules); addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); shops = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings); retro = new(settings); unlocks = new(wm, retro);
+        clients = new(lib) { Playing = () => wm.Sessions.Any(s => s.IsGame) }; loads = new() { Playing = clients.Playing }; ftp = new(FtpRules); addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
-        router = new() { Settings = settings, CurrentMode = wm.ModeNow, InGame = wm.InGame, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps(); updater = new(store, recomps, addons, remote!, settings); updater.Changed += j => shell.Emit("job", j);
+        router = new() { Settings = settings, CurrentMode = wm.ModeNow, InGame = wm.InGame, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps(); updater = new(store, recomps, addons, remote!, settings); updater.Changed += Progress;
     }
 
     void Ui(Action a) => shell.Dispatcher.BeginInvoke(a);
@@ -39,7 +39,7 @@ internal sealed partial class Host : IDisposable
         await shell.Load(testPort);
 
         shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(async () => { await Task.Delay(2500); await addons.Playnite.Settle(); }); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
-        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game or StoreList.Homebrew } it) _ = Task.Run(() => Dress(fresh, it)); if (RemotePlay.Hosts.Contains(j.Repo)) { if (j.Stage == "setup" && j.Error is null) remote.Stop().Wait(10_000); else if (j.Stage == "done" || j.Error != null) _ = Task.Run(remote.Restart); } };
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { Progress(j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game or StoreList.Homebrew } it) _ = Task.Run(() => Dress(fresh, it)); if (RemotePlay.Hosts.Contains(j.Repo)) { if (j.Stage == "setup" && j.Error is null) remote.Stop().Wait(10_000); else if (j.Stage == "done" || j.Error != null) _ = Task.Run(remote.Restart); } };
         wm.Changed += () => { shell.Emit("windows", Windows()); Guide(); }; shell.Hot = HomeButton;
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };
@@ -65,7 +65,7 @@ internal sealed partial class Host : IDisposable
         // First run does the whole PC; after that, just the places games are known to live.
         _ = Task.Run(async () => { await Task.Delay(1200); if ((settings.WelcomeDone || settings.LastFullScan != null) && settings.ScanWhen != "never" && !(settings.ScanWhen == "daily" && settings.LastScan > DateTime.Now.AddDays(-1))) await Scan(false); else _ = meta.Fill(); });
         store.Restocked += () => shell.Emit("store"); store.Arrived = (e, i) => { if (i.Kind == StoreList.Homebrew) meta.Put(e.Id, new() { About = i.About, Developers = i.By is null ? null : [i.By] }); }; _ = Task.Run(store.Restock);
-        WireExtras(); _ = Expect(); _ = Daily(); _ = Task.Run(remote.Apply);
+        WireExtras(); WireTrophies(); _ = Expect(); _ = Daily(); _ = Task.Run(remote.Apply);
     }
 
     // ---------- moving around ----------
@@ -139,7 +139,7 @@ internal sealed partial class Host : IDisposable
     /// <summary>Goes back to the game and presses the emulator's own shortcut, once the game really has the keyboard.</summary>
     async Task<bool> Command(string id, string what)
     {
-        if (Running(id) is not { } r || r.S.Backend is not { } b || Backends.Commands(b).FirstOrDefault(c => c.Id == what) is not { } cmd) throw new IOException("That game isn't running any more.");
+        if (Running(id) is not { } r || r.S.Backend is not { } b || Backends.Commands(b, r.S.Hardcore).FirstOrDefault(c => c.Id == what) is not { } cmd) throw new IOException("That game isn't running any more.");
         if (what == "load" && b == "retroarch" && !backends.StatesFor(r.S.Entry).Any(s => s.Slot >= 0)) throw new IOException("There's no save for this game yet.");
         var before = Backends.LastWrite(b); await Task.Run(() => Back(r.Hwnd));
         for (var i = 0; i < 20 && Win32.GetForegroundWindow() != r.Hwnd; i++) await Task.Delay(100);
@@ -184,7 +184,7 @@ internal sealed partial class Host : IDisposable
     {
         if (Running(id) is not { } r) throw new IOException("That game isn't running any more.");
         int? slot = null;
-        if (r.S.Backend == "retroarch") { if (!await Command(id, "save")) return new { ok = false }; await Task.Delay(400); slot = backends.StatesFor(r.S.Entry).Where(s => s.Slot >= 0).MaxBy(s => s.At)?.Slot; }
+        if (r.S.Backend == "retroarch" && !r.S.Hardcore) { if (!await Command(id, "save")) return new { ok = false }; await Task.Delay(400); slot = backends.StatesFor(r.S.Entry).Where(s => s.Slot >= 0).MaxBy(s => s.At)?.Slot; }
         shell.Emit("leaving"); wm.Close(Running(id)?.Hwnd ?? r.Hwnd);
         for (var i = 0; i < 75 && wm.Sessions.Contains(r.S); i++) await Task.Delay(200);
         if (wm.Sessions.Contains(r.S)) throw new IOException("The game didn't close. It may be asking you something.");
@@ -307,7 +307,7 @@ internal sealed partial class Host : IDisposable
         switch (m)
         {
             case "intro.list": return await Task.Run(LaunchVideos.All); case "intro.add": { var f = S("path"); return await Task.Run(() => LaunchVideos.Add(f)); } case "intro.remove": LaunchVideos.Remove(S("id")); return true;
-            case "boot": return new { remote = remote.Brief, media = media?.Now, intro = LaunchVideos.Next(settings)?.Url, notes, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
+            case "boot": return new { remote = remote.Brief, media = media?.Now, intro = LaunchVideos.Next(settings)?.Url, notes = notes.All, loads = loads.Now, safe = AddOns.Safe, hibernate = SystemControl.CanHibernate, hdr = Around.Hdr, settings, pads = pads.Connected, status = SystemControl.Status(), windows = Windows(), scanning = lib.Scanning, version = typeof(Host).Assembly.GetName().Version!.ToString(3), admin = Environment.IsPrivilegedProcess, systems = lib.Systems.Select(s => new { s.Id, s.Short, s.Name, s.Maker, s.Year, s.Color, classic = s.Cores.Count > 0 }) };
             case "library": return await Task.Run(() => Shapes());
             case "scan": _ = Scan(F("full")); return true;
             case "scan.stop": lib.CancelScan(); return true;
@@ -321,7 +321,7 @@ internal sealed partial class Host : IDisposable
                     command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.Retro, e.SteamInput, e.SetUpPads, e.Wii, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canTune = use is { Managed: true }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
                 };
             }
-            case "game.menu": { var e = E(); var r = Running(e.Id); return new { layout = SteamLayout(e, r?.S) is > 0, rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
+            case "game.menu": { var e = E(); var r = Running(e.Id); return new { layout = SteamLayout(e, r?.S) is > 0, rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S is { Backend: "retroarch", Hardcore: false }, hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b, r!.Value.S.Hardcore).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
             case "steam.layout": { var e = E(); if (SteamLayout(e, Running(e.Id)?.S) is not { } app) throw new IOException("Steam doesn't know this game."); if (Paths.Testing) { Log.Info($"test: steam://controllerconfig/{app}"); return true; } Process.Start(new ProcessStartInfo($"steam://controllerconfig/{app}") { UseShellExecute = true }); Forward("steam"); return true; }
             case "game.rejoin": return await Rejoin(S("id"));
             case "game.do": return await Command(S("id"), S("what"));
@@ -336,9 +336,11 @@ internal sealed partial class Host : IDisposable
                 return new
                 {
                     uses = use?.Name, managed = use?.Managed == true, shared = use is { Managed: true, EmulatorId: "retroarch" }, app = use is null ? null : lib.All.FirstOrDefault(e => e.EffectiveKind == Kind.Emulator && e.Launch.Target.Equals(use.Exe, StringComparison.OrdinalIgnoreCase))?.Id, emulators = all.Select(Copy),
+                    levels = use is { Managed: true } && Presets.For(use.Core ?? use.EmulatorId, sys, "ultra", 1080).Count > 0 ? Presets.Levels.ToDictionary(l => l, l => Presets.For(use.Core ?? use.EmulatorId, sys, l, Presets.Screen(settings.Screen))) : null,
                     options = use is { Managed: true } ? ConsoleOptions.For(use.Core ?? use.EmulatorId, sys).Select(t => new { t.Id, t.Title, t.Note, t.Usual, choices = t.Choices.Select(c => new[] { c.Id, c.Name }) }) : null
                 };
             }
+            case "presets": return new { auto = Presets.Auto, card = Presets.Best?.Name, processor = Presets.Processor, lines = Presets.Screen(settings.Screen), aims = Presets.Levels.ToDictionary(l => l, l => Presets.Aim(l, Presets.Screen(settings.Screen))) };
             case "console.uses": return lib.Systems.Where(s => !Policy.HandsOff(s.Id) && lib.All.Any(e => e.Kind == Kind.Rom && e.System == s.Id)).ToDictionary(s => s.Id, s => { var all = lib.EmulatorsFor(s.Id); var use = LibraryService.Find(all, settings.SystemEmulator.GetValueOrDefault(s.Id)) ?? all.FirstOrDefault(); return new { name = use?.Name, managed = use?.Managed == true }; });
             case "system.emulators": { var sys = S("system"); return lib.EmulatorsFor(sys).Select(Copy); }
             case "system.hunt": { var sys = S("system"); await Task.Run(() => lib.Hunt(sys)); return lib.EmulatorsFor(sys).Select(Copy); }
@@ -388,8 +390,6 @@ internal sealed partial class Host : IDisposable
             case "captures.small": { var f = S("file"); return await Task.Run(() => Captures.Small(f)); }
             case "captures.delete": { var f = S("file"); await Task.Run(() => FileService.Recycle([Captures.Find(f)])); return true; }
             case "captures.use": { var e = E(); await art.Use(e.Id, "hero", Captures.Find(S("file"))); return true; }
-            case "trophies": return await Task.Run(() => { var by = lib.All.Where(e => e.SteamAppId != null && !e.Hidden).GroupBy(e => $"{e.SteamAppId}").ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Installed).First().Id); return Trophies.All().Values.Where(t => t.Got > 0 && by.ContainsKey(t.App)).Select(t => new { id = by[t.App], t.Total, t.Got, last = t.List.Max(o => o.At), rarest = t.List.Where(o => o.Got && o.Share > 0).Select(o => (double?)o.Share).Min() }).OrderByDescending(t => t.last).ToList(); });
-            case "entry.trophies": { if (E().SteamAppId is not { } app || await Task.Run(() => Trophies.For($"{app}")) is not { } t) return null; var pics = settings.ArtOnline ? await ArtService.Local(t.List.Select(o => o.Pic ?? ""), 128) : []; return new { t.Total, t.Got, list = t.List.Select((o, i) => new { o.Name, o.About, o.Got, o.At, o.Share, o.Done, o.Goal, pic = pics.ElementAtOrDefault(i) }) }; }
             case "timer": if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("minutes", out var mins)) SleepIn(mins.GetInt32()); return sleepAt;
             case "art.sharp": return await art.Sharp(E());
             case "remote": return await remote.Status();
@@ -428,6 +428,7 @@ internal sealed partial class Host : IDisposable
             case "files.mkdir": return FileService.NewFolder(S("parent"), S("name"));
             case "files.open": Process.Start(new ProcessStartInfo(S("path")) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(S("path")) }); return true;
             case "files.addgame": { var f = Util.Norm(S("path")); return Shape(lib.Add(new Entry { Id = Util.Hash("exe:" + f), Name = Titles.FromFolder(Path.GetFileNameWithoutExtension(f)), Kind = O("kind") ?? Kind.Game, Source = "pc", Manual = true, InstallDir = Path.GetDirectoryName(f), Launch = new() { Target = f, Cwd = Path.GetDirectoryName(f) } })); }
+            case var t when t.StartsWith("trophies") || t == "entry.trophies": return await Trophy(m, p);
             default: throw new IOException("Unknown call " + m);
         }
     }
@@ -465,5 +466,5 @@ internal sealed partial class Host : IDisposable
         }
     }
 
-    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); addons.Playnite.Dispose(); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); clients.Dispose(); ftp.Dispose(); remote.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
+    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); addons.Tell("appStopped", []); addons.Playnite.Dispose(); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); clients.Dispose(); loads.Dispose(); unlocks.Dispose(); ftp.Dispose(); remote.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
 }

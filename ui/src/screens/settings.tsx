@@ -18,10 +18,11 @@ import { Match, Unknown } from "./match";
 import { Updates } from "./updates";
 import { StoreApps } from "./clients";
 import { Extras } from "./extras";
+import { AchievementSettings } from "./trophies";
 
 const win = (p: string) => { asleep.value = true; call("winsettings", { page: p }).catch(fail); };
-const CATS = [["library", "Library"], ["stores", "Stores"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["consoles", "Consoles"], ["remote", "Remote play"], ["addons", "Add-ons"], ["extras", "Extras"], ["updates", "Updates"], ["upkeep", "Backups"], ["pc", "This PC"]] as const;
-const PANES: Record<Cat, () => any> = { library: Library, stores: StoreApps, look: Look, pads: Pads, games: Starting, emulators: Emulators, consoles: Consoles, remote: RemotePlay, addons: AddOns, extras: Extras, updates: Updates, upkeep: Upkeep, pc: ThisPc };
+const CATS = [["library", "Library"], ["stores", "Stores"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["consoles", "Consoles"], ["achievements", "Achievements"], ["remote", "Remote play"], ["addons", "Add-ons"], ["extras", "Extras"], ["updates", "Updates"], ["upkeep", "Backups"], ["pc", "This PC"]] as const;
+const PANES: Record<Cat, () => any> = { library: Library, stores: StoreApps, look: Look, pads: Pads, games: Starting, emulators: Emulators, consoles: Consoles, achievements: AchievementSettings, remote: RemotePlay, addons: AddOns, extras: Extras, updates: Updates, upkeep: Upkeep, pc: ThisPc };
 
 /** The triggers go from one section of a page to the next, so a long page is a few presses instead of a crawl. */
 function hop(by: number) {

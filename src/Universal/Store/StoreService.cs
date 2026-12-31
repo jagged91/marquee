@@ -130,7 +130,9 @@ internal sealed class StoreService
     async Task<IEnumerable<JsonElement>> Found(string q) => (await Api("search/repositories?sort=stars&per_page=30&q=" + Uri.EscapeDataString(q + " archived:false"), TimeSpan.FromHours(24))).GetProperty("items").EnumerateArray();
     public async Task<object> Shelf(string id) => (id == "addons" ? (await Found(Shelves[id])).Concat(await Found("topic:marquee-addon")).DistinctBy(r => r.GetProperty("full_name").GetString()) : await Found(Shelves[id])).Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Where(Allowed).Select(Shape).ToList();
     static string? About(JsonElement r) => r.TryGetProperty("description", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-    static bool Allowed(JsonElement r) => !Policy.Blocks(r.GetProperty("full_name").GetString()!, About(r));
+    /// <summary>Whether the recomp list knows a project as one that isn't offered, for names that don't say.</summary>
+    public Func<string, bool>? Unlisted { get; set; }
+    bool Allowed(JsonElement r) { var n = r.GetProperty("full_name").GetString()!; return !Policy.Blocks(n, About(r)) && !Policy.Unlisted(n, About(r)) && Unlisted?.Invoke(n) != true; }
     static object Shape(JsonElement r)
     {
         string? S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -434,7 +436,7 @@ internal sealed class StoreService
     {
         Installed? i; lock (installed) i = installed.FirstOrDefault(x => x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); if (i is null) return;
         if (i.Dir.Length == 0) throw new IOException("This came with its own installer. Remove it from Windows Settings, Apps.");
-        if (Util.Under(i.Dir, AppsDir) && !i.Dir.TrimEnd('\\').Equals(AppsDir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(i.Dir)) Files.FileService.Recycle([i.Dir]); Fit.Forget(i.Repo);
+        if (Util.Under(i.Dir, AppsDir) && !i.Dir.TrimEnd('\\').Equals(AppsDir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(i.Dir)) { Files.FileService.Recycle([i.Dir]); Emulation.Presets.Forget(i.Dir); } Fit.Forget(i.Repo);
         if (i.EntryId != null) lib.Remove(i.EntryId);
         lock (installed) { installed.Remove(i); Json.Save(DbPath, installed, true); }
         jobs.TryRemove(repo, out _);

@@ -158,18 +158,18 @@ internal static class ConsoleOptions
     };
     static readonly Dictionary<string, HashSet<string>> Known = All.Values.SelectMany(t => t).GroupBy(t => t.Id).ToDictionary(g => g.Key, g => g.SelectMany(t => t.Choices).Select(c => c.Id).ToHashSet());
     /// <summary>Whether this is a choice of any console, or one all classic games share.</summary>
-    public static bool Valid(string id, string? value) => value != null && (Known.TryGetValue(id, out var c) && c.Contains(value) || RetroOptions.All.TryGetValue(id, out var ok) && ok.Contains(value));
+    public static bool Valid(string id, string? value) => value != null && (id == "preset" && Presets.Valid(value) || Known.TryGetValue(id, out var c) && c.Contains(value) || RetroOptions.All.TryGetValue(id, out var ok) && ok.Contains(value));
 
     public static IEnumerable<Tweak> For(string? runs, string? system) => All.GetValueOrDefault(runs ?? "")?.Where(t => t.Only is null || t.Only.Contains(system)) ?? [];
 
-    /// <summary>What was chosen, the game's own first and then its console's. Things nobody touched aren't in here, so the emulator keeps what it has.</summary>
-    public static List<(string Key, string Value)> Chosen(string? runs, string? system, Dictionary<string, string>? console, Dictionary<string, string>? game)
+    /// <summary>What was chosen, the game's own first, then its console's, then what the preset says. Things nobody touched aren't in here, so the emulator keeps what it has.</summary>
+    public static List<(string Key, string Value)> Chosen(string? runs, string? system, Dictionary<string, string>? console, Dictionary<string, string>? game, Dictionary<string, string>? preset = null)
     {
         var l = new List<(string, string)>();
         foreach (var t in For(runs, system))
         {
             Choice? Of(Dictionary<string, string>? d) => d?.GetValueOrDefault(t.Id) is { } v ? t.Choices.FirstOrDefault(c => c.Id == v) : null;
-            if ((Of(game) ?? Of(console)) is { } c) l.AddRange(c.Set);
+            if ((Of(game) ?? Of(console) ?? Of(preset)) is { } c) l.AddRange(c.Set);
         }
         return l;
     }

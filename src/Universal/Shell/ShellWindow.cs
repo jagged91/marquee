@@ -15,7 +15,7 @@ internal sealed class ShellWindow : Window
 {
     /// <summary>Built-in apps, each in a window of its own. They hear about changes in the library, but only the one in front gets the controller.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<nint, AppWindow> Apps = new();
-    static readonly HashSet<string> Shared = ["library", "art", "scan", "job", "pads", "windows", "addons", "captured", "keyboard", "timer"];
+    static readonly HashSet<string> Shared = ["library", "art", "scan", "job", "pads", "windows", "addons", "captured", "keyboard", "timer", "trophies"];
     const string Origin = "https://app.universal";
     readonly WebView2 view = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(11, 13, 23) };
     public nint Handle { get; private set; }

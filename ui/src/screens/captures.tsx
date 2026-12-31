@@ -1,23 +1,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import { call, on } from "../bridge";
-import { Box, sized } from "../deck";
 import { say } from "../words";
-import { low } from "./home";
-import { ago, Ask, Bulbs, Empty, Hints, Item, Sheet, size, usePad } from "../components";
+import { Ask, Bulbs, Empty, Hints, Item, Sheet, size, usePad } from "../components";
 import { music, sfx } from "../sfx";
-import { art, byId, fail, library, page, playable, screen, toast, useAside, want } from "../state";
+import { art, fail, library, page, playable, screen, toast, useAside } from "../state";
 import { Title } from "./library";
 
 interface Shot { file: string; game: string; at: string; video: boolean; size: number }
 const url = (f: string) => "https://captures.universal/" + encodeURIComponent(f);
 const when = (at: string) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-const ofAll = (got: number, total: number) => say("{0} of {1}").replace("{0}", String(got)).replace("{1}", String(total));
-function Win({ x, first, open }: { x: Row0; first: boolean; open: () => void }) {
-  const e = byId.value.get(x.id); useEffect(() => { if (e && !e.cover) want(e); }, [x.id]); if (!e) return null;
-  return <button class="win" data-f data-id={e.id} data-auto={first ? "" : undefined} onClick={open}><Box e={e} /><span><b translate={false} data-long={sized(e.name)}>{e.name}</b><i class="meter"><u style={{ width: (x.got / x.total) * 100 + "%" }} /></i><small>{ofAll(x.got, x.total)}{x.last && <>, <span>{low(say(ago(x.last)))}</span></>}</small></span></button>;
-}
 function Small({ s }: { s: Shot }) {
   const [pic, set] = useState<string | null>(null), ref = useRef<HTMLSpanElement>(null);
   useEffect(() => { if (s.video) return; const o = new IntersectionObserver((x) => { if (x[0].isIntersecting) { o.disconnect(); call<string | null>("captures.small", { file: s.file }).then(set).catch(() => {}); } }, { rootMargin: "400px" }); o.observe(ref.current!); return () => o.disconnect(); }, [s.file]);
@@ -49,21 +42,3 @@ export function Captures() {
       <Item title="Delete" danger onClick={() => { setSure(menu); setMenu(null); }} /></Sheet>}
     {sure && <Ask title="Delete this capture?" body="It goes to the Recycle Bin." yes="Delete" danger onYes={() => call("captures.delete", { file: sure.file }).then(() => { setBig(null); load(); }).catch(fail)} onClose={() => setSure(null)} />}</>;
 }
-
-// ---------- achievements ----------
-export interface Goal { name: string; about?: string; got: boolean; at?: string; share: number; done: number; goal: number; pic?: string }
-export interface Goals { total: number; got: number; list: Goal[] }
-const share = (n: number) => (n >= 10 ? Math.round(n) : n.toFixed(1)) + "%";
-export function Achievements({ g, onClose }: { g: Goals; onClose: () => void }) {
-  return <Sheet label="Achievements" side onClose={onClose}><h1>Achievements</h1><p class="lead">{ofAll(g.got, g.total)}</p>{g.list.map((x, i) => <div key={i} class={`goal ${x.got ? "" : "todo"}`} data-f data-auto={i === 0 ? "" : undefined} tabIndex={-1}>{x.pic ? <img src={art(x.pic)} alt="" /> : <span class="nopic"><i class="fi">{"\uE734"}</i></span>}<span translate={false}><b>{x.name}</b>{x.about && <small>{x.about}</small>}</span><em>{x.got && x.at ? new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : x.goal > 0 ? `${x.done} / ${x.goal}` : x.share ? share(x.share) : ""}</em></div>)}{g.total > g.list.length && <p class="lead">Steam shows the rest on its own page.</p>}</Sheet>;
-}
-interface Row0 { id: string; total: number; got: number; last?: string; rarest?: number }
-export function Trophies() {
-  const [l, setL] = useState<Row0[] | null>(null), [open, setOpen] = useState<Goals | null>(null); useEffect(() => { call<Row0[]>("trophies").then(setL).catch(fail); }, []);
-  usePad((b) => { if (b !== "b" || open) return false; sfx.back(); screen.value = { name: "apps" }; return true; }, [open]);
-  if (!l) return <Bulbs />; if (!l.length) return <><Title text="Achievements" /><Empty title="No achievements yet" body="Ones you unlock in Steam games on this PC appear here." /></>;
-  const got = l.reduce((n, x) => n + x.got, 0), full = l.filter((x) => x.got === x.total).length;
-  return <><header class="title"><div><h1>Achievements</h1><p>{say(l.length === 1 ? "{0} unlocked in 1 game" : "{0} unlocked in {1} games").replace("{0}", got.toLocaleString()).replace("{1}", l.length.toLocaleString())}{full > 0 && <>, <span>{say("{0} finished completely").replace("{0}", full.toLocaleString())}</span></>}</p></div></header>
-    <div class="wins">{l.map((x, i) => <Win key={x.id} x={x} first={i === 0} open={() => call<Goals | null>("entry.trophies", { id: x.id }).then(setOpen).catch(fail)} />)}</div>{open && <Achievements g={open} onClose={() => setOpen(null)} />}</>;
-}
-

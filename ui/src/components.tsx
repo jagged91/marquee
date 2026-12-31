@@ -17,7 +17,7 @@ const LABEL: Record<string, Record<string, string>> = {
 };
 const STICKS: Record<string, string> = { l3: "LS", r3: "RS" };
 /** The same buttons on a keyboard. */
-export const KEYS: Record<string, string> = { a: "Enter", b: "Esc", x: "F2", y: "/", lb: "Shift Tab", rb: "Tab", lt: "Page Up", rt: "Page Down", menu: "F1", view: "F4", l3: "F6", r3: "" };
+export const KEYS: Record<string, string> = { a: "Enter", b: "Esc", x: "F2", y: "/", lb: "Shift Tab", rb: "Tab", lt: "Page Up", rt: "Page Down", menu: "F1", view: "F4", l3: "F6", r3: "F8" };
 export const Glyph = ({ b }: { b: string }) => using.value === "keys" ? KEYS[b] ? <span class="glyph pill key" translate={false} data-b={b}>{KEYS[b]}</span> : null : <span class={`glyph ${b.length > 1 ? "pill" : ""}`} data-pad={family.value} data-b={b}>{b === "menu" && family.value !== "nintendo" ? <i class="fi">{"\uE700"}</i> : b === "view" && family.value === "xbox" ? <i class="fi">{"\uE7C4"}</i> : STICKS[b] ? (family.value === "playstation" ? b.toUpperCase() : STICKS[b]) : LABEL[family.value][b]}</span>;
 export type HintSpec = [string, string][];
 export const Hints = ({ items, left }: { items: HintSpec; left?: string }) => <footer class="hints">{left && <span class="left">{left}</span>}{items.map(([b, t]) => <span key={b}>{b.split("+").map((x) => <Glyph key={x} b={x} />)}{t}</span>)}</footer>;
@@ -145,13 +145,13 @@ function arrive(label: string, side: boolean): "" | "next" | "back" {
   const back = trail.length > 1 && trail[trail.length - 2] === label; if (back) trail.pop(); else if (trail[trail.length - 1] !== label) trail.push(label); return !joined ? "" : back ? "back" : "next";
 }
 /** A layer that takes over the controller until closed. */
-export function Sheet({ children, onClose, side, label, hints, ask, page, behind, left }: { ask?: boolean; page?: boolean; behind?: ComponentChildren; left?: string; children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
+export function Sheet({ children, onClose, side, label, hints, ask, page, behind, left, drawer, pad }: { /** Slides in from the right over part of the page. */ drawer?: boolean; pad?: (b: Button) => boolean; ask?: boolean; page?: boolean; behind?: ComponentChildren; left?: string; children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
   const ref = useRef<HTMLDivElement>(null);
   const [how] = useState(() => arrive(label, !!side)), born = useRef(performance.now()); useLayoutEffect(() => { const off = pushFloor(); return () => { off(); closed = performance.now(); }; }, []);
   useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { restore(back); }, 0); }; }, []);
-  usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } return !["up", "down", "left", "right", "a"].includes(b); });
+  usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } if (pad?.(b)) return true; return !["up", "down", "left", "right", "a"].includes(b); });
   // Rendered outside the page so scrolling and page transitions never clip it.
-  return createPortal(<div class={`scrim ${side ? "side" : ""} ${ask ? "ask" : ""} ${page ? "page-of" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
+  return createPortal(<div class={`scrim ${side ? "side" : ""} ${drawer ? "drawer" : ""} ${ask ? "ask" : ""} ${page ? "page-of" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
     if (e.target === ref.current && document.body.classList.contains("mouse") && performance.now() - born.current > 500) onClose(); }} role="dialog" aria-label={label}>{behind}<div class="sheet"><div class="sheet-body" data-scroll="y" onScroll={page ? (ev) => { const d = ev.currentTarget; d.toggleAttribute("data-down", d.scrollTop > innerHeight * 0.1); } : undefined}>{children}</div><Hints left={left} items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
 }
 
@@ -166,13 +166,13 @@ export function Stepper({ title, note, value, text, min, max, step, set }: { tit
   usePad((b) => { if (document.activeElement !== ref.current || (b !== "left" && b !== "right")) return false; go(b === "right" ? 1 : -1); return true; }, []);
   return <button class="item" data-f ref={ref} onClick={() => go(value >= max ? -(max - min) / step : 1)}><span><b>{title}</b>{note && <small>{note}</small>}</span><span class="value stepper"><i class="meter"><u style={{ width: ((value - min) / (max - min)) * 100 + "%" }} /></i>{text}</span></button>;
 }
-export function Pick<T extends string>({ title, note, value, shown, options, set }: { title: string; note?: string; value: T; shown?: string; options: [T, string][]; set: (v: T) => void }) {
+export function Pick<T extends string>({ title, note, value, shown, options, set }: { title: string; note?: string; value: T; shown?: string; options: [T, string, string?][]; set: (v: T) => void }) {
   const [open, setOpen] = useState(false);
   return <><Item title={title} note={note} value={shown ?? options.find((o) => o[0] === value)?.[1] ?? "Choose"} onClick={() => setOpen(true)} />
-    {open && <Sheet label={title} onClose={() => setOpen(false)}><h1>{title}</h1>{options.map(([v, t]) => <Item key={v} title={t} auto={v === value} value={v === value ? "✓" : undefined} onClick={() => { set(v); setOpen(false); }} />)}</Sheet>}</>;
+    {open && <Sheet label={title} onClose={() => setOpen(false)}><h1>{title}</h1>{options.map(([v, t, n]) => <Item key={v} title={t} note={n} auto={v === value} value={v === value ? "✓" : undefined} onClick={() => { set(v); setOpen(false); }} />)}</Sheet>}</>;
 }
-export function Field({ value, set, placeholder, onEnter, auto }: { value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
-  return <input class="field" type="text" data-f data-auto={auto ? "" : undefined} value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(e) => set(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }} />;
+export function Field({ value, set, placeholder, onEnter, auto, secret }: { secret?: boolean; value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
+  return <input class="field" type={(secret ? "password" : "text") as "text"} data-f data-auto={auto ? "" : undefined} value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(e) => set(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }} />;
 }
 export function Ask({ title, body, more, yes, onYes, onClose, danger, pic }: { pic?: string; title: string; body: string; more?: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
   return <Sheet label={title} onClose={onClose} ask>{pic && <img class="asked" src={pic} alt="" />}<h1>{title}</h1><p class="lead">{body}</p>{more && <p class="lead">{more}</p>}<div class="gos" data-row><button class="go main" data-f data-auto onClick={onClose}>Keep things as they are</button><button class={`go ${danger ? "danger" : ""}`} data-f onClick={() => { onClose(); onYes(); }}>{yes}</button></div></Sheet>;

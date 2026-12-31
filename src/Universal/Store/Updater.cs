@@ -100,6 +100,7 @@ internal sealed class Updater(StoreService store, RecompService recomps, AddOns 
         finally { if (on) { settings.AddOns.Add(id); await addons.Playnite.Settle(); } }
     }
 
+    public int Waiting => Parts.Count(p => p.To != null && p.Kind != "core");
     /// <summary>For the daily look: what's new since the player was last told. Cores change nearly every day, so they don't count.</summary>
     public async Task<List<Part>> News()
     {

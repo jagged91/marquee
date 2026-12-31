@@ -1,6 +1,6 @@
 import { say } from "../words";
 import { useEffect, useState } from "preact/hooks";
-import { Achievements, type Goals } from "./captures";
+import { Achievements, type Goals } from "./trophies";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
 import { ago, Bulbs, Count, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
@@ -43,7 +43,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
       {!p ? <Bulbs /> : <>
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}
         {shots && shots.length > 0 && <section class="row" data-block><h2>Pictures</h2><div class="track" data-row data-scroll="x">{shots.map((s, i) => <button key={s} class="card window" data-f onClick={() => setBig(i)}><span class="art"><img src={art(s)} alt="" /></span></button>)}<span class="end" /></div></section>}
-        {goals && <section class="row" data-block><h2>Achievements<small>{say("{0} of {1}").replace("{0}", String(goals.got)).replace("{1}", String(goals.total))}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic"><i class="fi">{"\uE734"}</i></span>}<span><b>{g.name}</b><small>{g.about}</small></span></button>)}<span class="end" /></div></section>}
+        {goals && <section class="row" data-block><h2>Achievements<small>{say("{0} of {1}").replace("{0}", String(goals.got)).replace("{1}", String(goals.total))}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic"><i class="fi">{"\uE734"}</i></span>}<span><b>{g.secret ? say("Secret achievement") : g.name}</b><small>{g.secret ? say("Keep playing to find out") : g.about}</small></span></button>)}<span class="end" /></div></section>}
         {e.eds && <section class="eds-of" data-block><h2>Editions</h2><div class="chips" data-row>{inOrder(e.eds).map((x) => <button key={x.id} class="chip ed" data-f onClick={() => { close(); launch(x); }}><From e={x} /><small>{!x.installed ? say("Not installed") : ago(x.last) || say("Not played yet")}</small></button>)}</div></section>}
         <OtherLife e={e} />
         <section class="factlist" data-block data-f tabIndex={-1}>{facts.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</section>

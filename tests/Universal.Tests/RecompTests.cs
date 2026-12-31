@@ -90,6 +90,13 @@ public class RecompTests : IDisposable
         using var d = JsonDocument.Parse("""{"titles":[{"id":"t","pick":"pc:a"}],"apps":[{"id":"a","name":"A Recomp","game":"Game A","origin":"n64","repo":"x/a","tag":"v1","files":{"windows":{"name":"a.zip","sha256":"00","scan":"green"}},"launcher":{"start":{"program":["a.exe"]}}},{"id":"b","name":"B","game":"B","origin":"ps2","repo":"x/b","tag":"v1","files":{"linux":{"name":"b"}}},{"id":"c","name":"C","game":"C","origin":"ps2","repo":"x/c","host":"gitlab","tag":"1","files":{"windows":{"name":"c.zip"}}}]}""");
         var r = Assert.Single(RecompCatalog.Index(d.RootElement)); Assert.Equal("nintendo_64", r.System); Assert.True(r.Easy && r.Pick);
     }
+    [Theory, InlineData("Grand Theft Auto VI", true), InlineData("andrewnakas/gtav-recomp", true), InlineData("GTAAdvanceRecomp", true), InlineData("theurbanninja1993-sketch/vcs-recomp", false), InlineData("Gran Turismo 2", false), InlineData("x/gtag-helper", false), InlineData("SimCity 2000", false)]
+    public void Rebuilt_gta_games_are_recognized(string name, bool want) => Assert.Equal(want, Universal.Store.Policy.Unlisted(name));
+    [Fact] public void A_gta_project_is_known_but_not_offered()
+    {
+        using var d = JsonDocument.Parse("""{"apps":[{"id":"larp","name":"larp","game":"Grand Theft Auto VI","origin":"xseries","repo":"x/larp","tag":"v1","files":{"windows":{"name":"a.zip"}}}]}""");
+        Assert.True(Assert.Single(RecompCatalog.Index(d.RootElement)).Unlisted);
+    }
     [Fact] public void Art_with_the_same_words_matches_but_never_a_sequel()
     {
         var map = new[] { "Legend of Zelda, The - Ocarina of Time (USA)", "Gran Turismo 2 (USA)", "Crash Bandicoot - Warped (USA)" }.ToDictionary(Titles.Key, n => new List<string> { n }); Assert.NotNull(ArtService.Closest(map, "Zelda Ocarina of Time Legend")); Assert.Null(ArtService.Closest(map, "Gran Turismo 4")); Assert.Null(ArtService.Closest(map, "Gran Turismo"));

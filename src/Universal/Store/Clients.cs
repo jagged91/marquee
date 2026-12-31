@@ -62,8 +62,8 @@ internal sealed class Clients(LibraryService lib) : IDisposable
 
     readonly ConcurrentDictionary<string, Job> jobs = new(); readonly ConcurrentDictionary<string, CancellationTokenSource> cancels = new();
     public event Action<Job>? Changed;
-    /// <summary>A store app has just arrived, and what the library got out of one: its id, how many games there are now, and how many of those are new.</summary>
-    public event Action<Client>? Arrived; public event Action<Client, int, int>? Found;
+    /// <summary>A store app has just arrived, and what the library got out of one: the store and the games that are new.</summary>
+    public event Action<Client>? Arrived; public event Action<Client, List<Entry>>? Found;
     static string JobId(string id) => "client:" + id;
     int Count(string id, bool? here = null) => lib.All.Count(e => e.Source == id && Kind.Playable(e.EffectiveKind) && (here is null || e.Installed == here));
     public object List() => All.Select(c => new { c.Id, c.Name, c.Admin, quiet = c.Quiet != null, here = Here(c.Id), games = Count(c.Id), installed = Count(c.Id, true), waiting = waiting == c.Id, job = jobs.GetValueOrDefault(c.Id) });
@@ -115,6 +115,7 @@ internal sealed class Clients(LibraryService lib) : IDisposable
         catch (Win32Exception e) when (e.NativeErrorCode == 1223) { throw new IOException("Setup needs permission from Windows, and the request was declined."); }
     }
 
+    public void Downloads() => Start("steam://open/downloads");
     /// <summary>Opens the store's app, for signing in or just to look around.</summary>
     public void Open(string id)
     {
@@ -167,8 +168,8 @@ internal sealed class Clients(LibraryService lib) : IDisposable
         if (Playing()) { soon?.Change(60_000, Timeout.Infinite); return; }
         try
         {
-            var before = All.ToDictionary(c => c.Id, c => Count(c.Id)); if (!lib.Refresh()) return;
-            foreach (var c in All) if (Count(c.Id) is var n && n > before[c.Id]) { Log.Info($"{c.Id}: {before[c.Id]} -> {n} games"); Found?.Invoke(c, n, n - before[c.Id]); if (waiting == c.Id) waiting = null; }
+            var before = lib.All.Select(e => e.Id).ToHashSet(); if (!lib.Refresh()) return; var fresh = lib.All.Where(e => Kind.Playable(e.EffectiveKind) && !before.Contains(e.Id)).ToLookup(e => e.Source);
+            foreach (var c in All) if (fresh[c.Id].ToList() is { Count: > 0 } l) { Log.Info($"{c.Id}: {l.Count} new, {Count(c.Id)} games"); Found?.Invoke(c, l); if (waiting == c.Id) waiting = null; }
         }
         catch (Exception e) { Log.Error("stores", e); }
         finally { last = Environment.TickCount64; Volatile.Write(ref busy, 0); }

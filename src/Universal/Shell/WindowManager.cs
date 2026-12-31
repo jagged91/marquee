@@ -30,6 +30,10 @@ internal sealed class Session
     public bool Tidied { get; set; }
     /// <summary>Set when the game runs in an emulator Universal configured, so the game menu can control it.</summary>
     public string? Backend { get; set; }
+    /// <summary>Where that emulator writes down what happens, when it was asked to.</summary>
+    public string? LogDir { get; set; }
+    /// <summary>RetroAchievements' strict mode: no loading of saves.</summary>
+    public bool Hardcore { get; set; }
     /// <summary>Lines in the player's own emulator config were changed for this game and have to go back.</summary>
     public bool PadSetup { get; set; }
     public bool ViaSteam { get; set; }
