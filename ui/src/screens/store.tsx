@@ -1,17 +1,18 @@
 import { signal } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { call } from "../bridge";
+import { call, on } from "../bridge";
 import { focusFirst } from "../nav";
+import { sfx } from "../sfx";
 import { say } from "../words";
-import { Ask, Bulbs, Doing, Facts, Item, Sheet, size } from "../components";
-import { Behind, Deck, sized, type Spot } from "../deck";
+import { Ask, Bulbs, Doing, Empty, Facts, Item, Sheet, size, usePad, Write } from "../components";
+import { Behind, Deck, sized, type Shelf, type Spot } from "../deck";
 import { PlatformIcon } from "../icons";
-import { glyphSpot } from "./home";
-import { brief } from "./recomps";
+import { brief, look, Recomps, recompSpot, type Brief } from "./recomps";
+import { shopFront, shopShelves, soldSpot, useShops, type Sold } from "./shops";
 import { useColor } from "../themes";
 import { playable, scene, useAside, art, byId, fail, forget, jobs, launch, noEmulator, screen, sysById, toast, type Job } from "../state";
 
-interface Item0 { id: string; repo: string; name: string; kind: string; about: string; systems?: string[]; needs?: string; featured?: boolean; players?: number }
+interface Item0 { by?: string; license?: string; page?: string; size?: number; id: string; repo: string; name: string; kind: string; about: string; systems?: string[]; needs?: string; featured?: boolean; players?: number }
 interface Found { repo: string; name: string; about?: string; stars: number; license?: string }
 interface Inst { repo: string; tag: string; releaseDate: string; entryId?: string; name: string }
 interface Detail { info: Found; item?: Item0; release?: { tag: string; name: string; date: string; notes: string }; asset?: { name: string; size: number; digest?: string } }
@@ -23,27 +24,55 @@ const STAGE: Record<string, string> = { queued: "Waiting", finding: "Finding the
 export const stageText = (j: Job) => (j.stage === "downloading" ? (j.total ? `Downloading, ${Math.floor((j.done / j.total) * 100)}%` : `Downloading, ${size(j.done)}`) : STAGE[j.stage] ?? j.stage);
 const active = (j?: Job) => !!j && !j.error && j.stage !== "done";
 
-const part = (j: Job) => (j.stage === "downloading" && j.total ? j.done / j.total : null);
+const share = (j: Job) => (j.stage === "downloading" && j.total ? j.done / j.total : null);
 /** A picture of it running, or its icon on its own color. */
 function Face({ c }: { c: Item0 }) {
   const p = pics.value[c.id], j = jobs.value[c.repo], tint = useColor(art(p?.icon ?? p?.shot) ?? undefined);
-  return <span class="wideface">{p?.shot ? <img src={art(p.shot)} alt="" /> : <span class="stand-in" style={{ "--tint": tint ?? "#4b5575" }}>{p?.icon ? <img class="icon" src={art(p.icon)} alt="" /> : <PlatformIcon id="pc" />}</span>}{active(j) && <i class="meter over"><u style={{ width: (part(j) ?? 0.1) * 100 + "%" }} /></i>}</span>;
+  return <span class="wideface">{p?.shot ? <img class={c.kind === "homebrew" ? "dots" : ""} src={art(p.shot)} alt="" /> : <span class="stand-in" style={{ "--tint": tint ?? "#4b5575" }}>{p?.icon ? <img class="icon" src={art(p.icon)} alt="" /> : <PlatformIcon id="pc" />}</span>}{active(j) && <i class="meter over"><u style={{ width: (share(j) ?? 0.1) * 100 + "%" }} /></i>}</span>;
 }
-const kindOf = (c?: Item0) => (c && (c.players ?? 1) > 1 ? say("Free, up to {0} players").replace("{0}", String(c.players)) : say(c?.kind === "app" ? "Free app" : "Free game"));
-const itemSpot = (c: Item0, tag?: string): Spot => { const j = jobs.value[c.repo], got = installed.value.some((i) => i.repo === c.repo); return { id: c.id, name: c.name, caption: c.name, face: <Face c={c} />, icon: got && !tag ? "\uE76C" : "\uE896", go: "Open", from: <><PlatformIcon id="pc" />{kindOf(c)}</>, meta: active(j) ? stageText(j) : tag ?? (got ? "Installed" : brief(c.about)), look: () => { looking.value = c.id; }, act: () => { viewing.value = c.repo; } }; };
+const iconOf = (c?: Item0) => (c?.kind === "homebrew" ? c.systems?.[0] ?? "pc" : "pc");
+const kindOf = (c?: Item0) => (c?.kind === "homebrew" ? say("Homebrew for {0}").replace("{0}", sysById.value.get(c.systems?.[0] ?? "")?.name ?? "") : c && (c.players ?? 1) > 1 ? say("Free, up to {0} players").replace("{0}", String(c.players)) : say(c?.kind === "app" ? "Free app" : "Free game"));
+const itemSpot = (c: Item0, tag?: string): Spot => { const j = jobs.value[c.repo], got = installed.value.some((i) => i.repo === c.repo); return { id: c.id, name: c.name, caption: c.name, face: <Face c={c} />, icon: got && !tag ? "\uE76C" : "\uE896", go: "Open", from: <><PlatformIcon id={iconOf(c)} />{kindOf(c)}</>, meta: active(j) ? stageText(j) : tag ?? (got ? "Installed" : brief(c.about)), look: () => { looking.value = c.id; }, act: () => { viewing.value = c.repo; } }; };
 const looking = signal<string | null>(null);
 
+/** The parts of the store. */
+export type Part = "discover" | "games" | "free" | "homebrew" | "recomps" | "apps" | "search";
+export const part = signal<Part>("discover"); const query = signal("");
+const PARTS: [Part, string][] = [["discover", "Discover"], ["games", "PC games"], ["free", "Free games"], ["homebrew", "Homebrew"], ["recomps", "Recomps"], ["apps", "Apps"]];
+export function searchStore(q: string) { query.value = q; look.value = null; part.value = "search"; screen.value = { name: "store" }; }
 export function Store() {
-  useEffect(() => { loadCatalog().then(() => { if (installed.value.length) call("store.updates").then((u) => { updates.value = u; }).catch(() => {}); }).catch(fail); if (!Object.keys(pics.value).length) call("store.art").then((a) => { if (a) pics.value = a; }).catch(() => {}); }, []);
-  const l = catalog.value, loaded = l.length > 0; useEffect(() => { if (loaded) focusFirst(undefined, "[data-auto]"); }, [loaded]);
-  const done = Object.values(jobs.value).filter((j) => j.stage === "done").length; useEffect(() => { loadCatalog().catch(() => {}); }, [done]);
-  const top = l.filter((c) => c.featured && c.kind !== "emulator"), games = l.filter((c) => c.kind === "game" && !c.featured), fresh = updates.value.map((u) => ({ u, c: l.find((c) => c.repo === u.repo) })).filter((x) => x.c && (x.c.kind === "game" || x.c.kind === "app"));
-  const shot = looking.value ? pics.value[looking.value]?.shot : undefined; useEffect(() => { scene.value = art(shot) ?? null; }, [shot]); useEffect(() => () => { scene.value = null; looking.value = null; }, []);
-  useAside(say("All free, tested and ready for a controller"));
+  const at = part.value, [find, setFind] = useState(false), bar = !(at === "recomps" && look.value), to = (p: Part) => { sfx.tab(); look.value = null; part.value = p; };
+  useEffect(() => { loadCatalog().then(() => { if (installed.value.length) call("store.updates").then((u) => { updates.value = u; }).catch(() => {}); }).catch(fail); pictures(); return on("store", () => { loadCatalog().then(pictures).catch(() => {}); }); }, []);
+  const done = Object.values(jobs.value).filter((j) => j.stage === "done").length; useEffect(() => { loadCatalog().catch(() => {}); }, [done]); useEffect(() => () => { scene.value = null; looking.value = null; if (part.value === "search") part.value = "discover"; }, []);
+  usePad((b) => { if (b !== "lt" && b !== "rt") return false; const l = PARTS.map((p) => p[0]), i = l.indexOf(at); to(l[(Math.max(i, 0) + (b === "rt" ? 1 : l.length - 1)) % l.length]); return true; });
+  return <>{bar && <div class="tabs over"><div data-row data-scroll="x">{PARTS.map(([k, t]) => <button key={k} class={at === k ? "on" : ""} aria-pressed={at === k} data-f onClick={() => to(k)}>{t}</button>)}<button class={at === "search" ? "on" : ""} aria-pressed={at === "search"} data-f onClick={() => setFind(true)}><i class="fi">{"\uE721"}</i>Search</button></div></div>}
+    {at === "recomps" ? <Recomps /> : at === "search" ? <Results key={query.value} /> : <Shelves key={at} at={at} />}{find && <Write title="Search the store" yes="Search" value={at === "search" ? query.value : ""} placeholder="Any game" onClose={() => setFind(false)} onSave={(q) => { if (q.trim()) searchStore(q.trim()); }} />}</>;
+}
+const pictures = () => { call("store.art").then((a) => { if (a) pics.value = a; }).catch(() => {}); };
+/** The picture of the free thing you're on. */
+function useShot() { const id = looking.value, shot = id ? pics.value[id]?.shot : undefined; useEffect(() => { if (id) scene.value = art(shot) ?? null; }, [id, shot]); }
+const FAMILY: [string, string[]][] = [["Game Boy", ["nintendo_gameboy", "nintendo_gameboycolor"]], ["Game Boy Advance", ["nintendo_gameboyadvance"]], ["NES", ["nintendo_nes"]]];
+function Shelves({ at }: { at: Part }) {
+  useShops(); useShot(); const l = catalog.value, f = shopFront.value, loaded = l.length > 0 && (at !== "games" && at !== "discover" || f !== undefined); useEffect(() => { if (loaded) focusFirst(undefined, "[data-auto]"); }, [loaded]);
+  useAside(at === "homebrew" ? say("New games for old consoles, shared freely by their makers") : at === "free" || at === "apps" ? say("Free, and ready for a controller") : at === "games" ? say("You buy in the store itself") : "");
   if (!loaded) return <div class="finding"><Bulbs /></div>;
-  return <Deck shelves={[{ title: "Good places to start", wide: true, spots: top.map((c) => itemSpot(c)) }, { title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) },
-    { title: "Play together", wide: true, spots: games.filter((c) => (c.players ?? 1) > 1).map((c) => itemSpot(c)) }, { title: "Play alone", wide: true, spots: games.filter((c) => (c.players ?? 1) < 2).map((c) => itemSpot(c)) }, { title: "For your TV", wide: true, spots: l.filter((c) => c.kind === "app" && !c.featured).map((c) => itemSpot(c)) },
-    { title: "Console games, rebuilt for PC", spots: [glyphSpot("recomps", "Recomps", "\uE7FC", "Thousands, set up with your own copies", () => { screen.value = { name: "recomps" }; })] }]} />;
+  const free = l.filter((c) => c.kind === "game"), brew = l.filter((c) => c.kind === "homebrew"), wide = (title: string, of: Item0[]): Shelf => ({ title, wide: true, spots: of.map((c) => itemSpot(c)) }), fresh = updates.value.map((u) => ({ u, c: l.find((c) => c.repo === u.repo) })).filter((x) => x.c && (x.c.kind === "game" || x.c.kind === "app"));
+  const known = new Set(FAMILY.flatMap((x) => x[1]));
+  const shelves: Shelf[] = at === "games" ? (f ? shopShelves(f) : []) : at === "free" ? [wide("Good places to start", free.filter((c) => c.featured)), wide("Play together", free.filter((c) => !c.featured && (c.players ?? 1) > 1)), wide("Play alone", free.filter((c) => !c.featured && (c.players ?? 1) < 2))]
+    : at === "homebrew" ? [wide("Good places to start", brew.filter((c) => c.featured)), ...FAMILY.map(([n, s]) => wide(n, brew.filter((c) => !c.featured && s.includes(c.systems?.[0] ?? "")))), wide("Other consoles", brew.filter((c) => !c.featured && !known.has(c.systems?.[0] ?? "")))]
+    : at === "apps" ? [wide("For your TV", l.filter((c) => c.kind === "app"))]
+    : [{ title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) }, ...(f ? shopShelves(f).slice(0, 2) : []), wide("Free games", free.filter((c) => c.featured)), wide("Homebrew", brew.filter((c) => c.featured)), ...(f ? shopShelves(f).slice(3, 4) : []), wide("Apps for your TV", l.filter((c) => c.kind === "app" && c.featured))];
+  return shelves.some((s) => s.spots.length) ? <Deck keep={"store:" + at} shelves={shelves} /> : <Empty title="Nothing to show right now" body={at === "games" ? "Steam and GOG couldn't be reached. Check the internet connection, and that online pictures are on in Settings." : "Check the internet connection and try again."}><button class="big" data-f data-auto onClick={() => { shopFront.value = undefined; call("shop.front").then((x) => { shopFront.value = x; }).catch(() => { shopFront.value = null; }); }}>Try again</button></Empty>;
+}
+/** One search over everything the store knows: what's sold, what's free and what's been rebuilt. */
+function Results() {
+  const q = query.value, [sold, setSold] = useState<Sold[] | null>(null), [ports, setPorts] = useState<Brief[]>([]); useShops(); useShot();
+  useEffect(() => { call<Sold[]>("shop.search", { q }).then(setSold).catch((e) => { fail(e); setSold([]); }); call<Brief[]>("recomp.browse", { q, sort: "best" }).then((l) => setPorts(l.slice(0, 20))).catch(() => {}); }, []);
+  usePad((b) => { if (b !== "b") return false; sfx.back(); part.value = "discover"; return true; });
+  const has = !!sold; useEffect(() => { if (has) focusFirst(undefined, "[data-auto]"); }, [has]); useAside(say("Results for {0}").replace("{0}", `"${q}"`)); if (!sold) return <div class="finding"><Bulbs /></div>;
+  const w = q.toLowerCase().split(/\s+/), free = catalog.value.filter((c) => ["game", "app", "homebrew"].includes(c.kind) && w.every((x) => c.name.toLowerCase().includes(x)));
+  const shelves: Shelf[] = [{ title: "PC games", wide: true, spots: sold.map(soldSpot) }, { title: "Free", wide: true, spots: free.map((c) => itemSpot(c)) }, { title: "Recomps", wide: true, spots: ports.map(recompSpot) }];
+  return shelves.some((s) => s.spots.length) ? <Deck shelves={shelves} /> : <Empty title="No matches" body={say("Nothing in the store is called {0}.").replace("{0}", `"${q}"`)}><button class="big" data-f data-auto onClick={() => { part.value = "discover"; }}>Back to the store</button></Empty>;
 }
 
 /** Emulators Universal brings along by itself. */
@@ -69,14 +98,14 @@ function Detail({ repo }: { repo: string }) {
   if (gone) return <Ask title={`Uninstall ${d?.item?.name ?? got?.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger pic={art(shot)} onClose={() => setGone(false)} onYes={() => { call("store.uninstall", { repo }).then(loadCatalog).then(() => toast("Moved to the Recycle Bin")).catch(fail); }} />;
   const update = got && d?.release && got.tag !== d.release.tag && new Date(d.release.date) > new Date(got.releaseDate);
   const name = d?.item?.name ?? d?.info.name ?? repo.split("/")[1];
-  return <Sheet label={name} page onClose={close} left={active(j) ? say("You can leave. It finishes on its own.") : undefined} behind={<Behind src={art(shot)} />}>
-    <header><span class="src"><PlatformIcon id="pc" />{kindOf(d?.item)}</span><h1 translate={false} data-long={sized(name)}>{name}</h1>{err ? <p class="lead">{err}</p> : !d ? <Bulbs /> : <><p class="lead">{d.item?.about ?? d.info.about}</p>
+  return <Sheet label={name} page onClose={close} left={active(j) ? say("You can leave. It finishes on its own.") : undefined} behind={<Behind src={art(shot)} dots={d?.item?.kind === "homebrew"} />}>
+    <header><span class="src"><PlatformIcon id={iconOf(d?.item)} />{kindOf(d?.item)}</span><h1 translate={false} data-long={sized(name)}>{name}</h1>{err ? <p class="lead">{err}</p> : !d ? <Bulbs /> : <><p class="lead">{d.item?.about ?? d.info.about}</p>
       {d.item?.needs && <p class="needs"><b>You'll need</b> {d.item.needs}. <span>Universal doesn't provide it.</span></p>}{!active(j) && j?.error && j.error !== "Cancelled" && <p class="needs bad">{j.error}</p>}{!active(j) && !(d.release && d.asset) && <p class="needs">{d.release ? "The latest release has no Windows download." : "This project hasn't published any releases."}</p>}
-      <div class="gos" data-row key={active(j) ? "busy" : "ready"}>{active(j) ? <><Doing text={stageText(j).replace(/, \d+%$/, "")} part={part(j)} />{j.stage !== "installing" && <button class="go" data-f onClick={() => call("store.cancel", { repo })}>Cancel</button>}</> : <>
+      <div class="gos" data-row key={active(j) ? "busy" : "ready"}>{active(j) ? <><Doing text={stageText(j).replace(/, \d+%$/, "")} part={share(j)} />{j.stage !== "installing" && <button class="go" data-f onClick={() => call("store.cancel", { repo })}>Cancel</button>}</> : <>
         {entry && <button class="go main" data-f data-auto onClick={() => { close(); launch(entry); }}><i class="fi">{playable(entry) ? "\uF5B0" : "\uE8A7"}</i>{playable(entry) ? "Play" : "Open"}</button>}
         {d.release && d.asset && (!got || update) && <button class={`go ${entry ? "" : "main"}`} data-f data-auto={entry ? undefined : ""} onClick={install}>{!entry && <i class="fi">{"\uE896"}</i>}{got ? `Update to ${d.release.tag}` : "Install"}</button>}{got && <button class="go" data-f onClick={() => setGone(true)}>Uninstall</button>}</>}
-        <button class="go" data-f onClick={() => { close(); call("browser", { url: "https://github.com/" + repo }).catch(fail); }}>Project page</button></div></>}</header>
-    {d && <><Facts of={[["Version", d.release?.tag], ["Released", d.release && new Date(d.release.date).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })], ["Size", d.asset?.size ? size(d.asset.size) : ""], ["License", d.info.license && d.info.license !== "NOASSERTION" ? d.info.license : ""], ["Stars on GitHub", d.info.stars.toLocaleString()], ["Download", d.asset?.digest ? "Checked against its checksum" : ""]]} />
+        <button class="go" data-f onClick={() => { close(); call("browser", { url: d?.item?.page ?? "https://github.com/" + repo }).catch(fail); }}>Project page</button></div></>}</header>
+    {d && <><Facts of={[["Version", d.release?.tag], ["Released", d.release && !d.item?.by && new Date(d.release.date).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })], ["Size", d.asset?.size ? size(d.asset.size) : ""], ["License", d.info.license && d.info.license !== "NOASSERTION" ? d.info.license : ""], ["Made by", d.item?.by], ["Stars on GitHub", d.info.stars ? d.info.stars.toLocaleString() : ""], ["Download", d.asset?.digest ? "Checked against its checksum" : ""]]} />
       {notes && <button class="say" data-f translate={false}><b translate={undefined}>What's new</b>{"\n"}{notes}</button>}</>}
   </Sheet>;
 }

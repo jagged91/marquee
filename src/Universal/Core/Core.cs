@@ -197,8 +197,10 @@ internal sealed class Settings
     public string Font { get; set; } = "universal";
     /// <summary>Minutes without a press before the artwork show starts. 0 never does.</summary>
     public int Ambient { get; set; } = 5;
-    /// <summary>Streaming sites on the Apps page, by id.</summary>
+    /// <summary>Streaming sites on the Media and Apps pages, by id.</summary>
     public List<string> Sites { get; set; } = [];
+    /// <summary>Apps the player put on the Media page or took off it. The rest are recognized by name.</summary>
+    public Dictionary<string, bool> MediaApps { get; set; } = [];
     /// <summary>auto | full | balanced | light: how much the graphics card has to do for the looks.</summary>
     public string Effects { get; set; } = "auto";
     /// <summary>The room takes on the color of the game or console being looked at.</summary>
@@ -213,6 +215,8 @@ internal sealed class Settings
     public bool Airy { get; set; }
     /// <summary>Which design the looks were last chosen in. Settings from before 0.8 are moved over once, and only where they were never changed.</summary>
     public int Look { get; set; }
+    /// <summary>Which one-time repairs of the library have been made.</summary>
+    public int Healed { get; set; }
     /// <summary>Games next to each other in a grid. Fewer when the text is so big that names wouldn't fit.</summary>
     public int PerRow { get; set; } = 8;
     public double TextSize { get; set; } = 1;

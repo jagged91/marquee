@@ -88,6 +88,23 @@ public class PadTests : IDisposable
         Assert.Equal(("XInput/1/Gamepad", "XInput/1/Gamepad"), (I("WiimoteNew.ini").Get("Wiimote1", "Device"), I("WiimoteNew.ini").Get("Wiimote2", "Device")));
         s.Restore(); Assert.Equal("XInput/0/Gamepad", I("GCPadNew.ini").Get("GCPad1", "Device")); Assert.Equal("0", I("Dolphin.ini").Get("Core", "SIDevice1"));
     }
+    [Theory]
+    [InlineData("nunchuk", "Nunchuk", "0")]
+    [InlineData("sideways", "None", "0")]
+    [InlineData("gamecube", null, "6")]
+    public void Dolphin_gives_a_wii_remote_on_the_keyboard_a_gamepad_layout(string way, string? plugged, string port)
+    {
+        Put("portable.txt", ""); var c = @"User\Config\"; Put(c + "Dolphin.ini", "[Core]\nSIDevice0 = 6\n"); var before = "[Wiimote1]\nDevice = DInput/0/Keyboard Mouse\nButtons/A = `Click 0`\nSource = 1\n"; Put(c + "WiimoteNew.ini", before);
+        var s = New(); s.Apply("dolphin", Exe("Dolphin.exe"), false, Players, "nintendo_wii", null, way); Ini I(string n) => new(File.ReadAllText(Path.Combine(dir, c + n)));
+        var w = I("WiimoteNew.ini"); Assert.Equal((plugged, way == "gamecube" ? "0" : "1", port), (w.Get("Wiimote1", "Extension"), w.Get("Wiimote1", "Source"), I("Dolphin.ini").Get("Core", "SIDevice0")));
+        if (way != "gamecube") Assert.Equal("XInput/1/Gamepad", w.Get("Wiimote1", "Device"));
+        s.Restore(); w = I("WiimoteNew.ini"); Assert.Equal(("DInput/0/Keyboard Mouse", "`Click 0`", "1", (string?)null, "6"), (w.Get("Wiimote1", "Device"), w.Get("Wiimote1", "Buttons/A"), w.Get("Wiimote1", "Source"), w.Get("Wiimote1", "Extension"), I("Dolphin.ini").Get("Core", "SIDevice0")));
+    }
+    [Theory]
+    [InlineData("Super Smash Bros. Brawl", "gamecube")]
+    [InlineData("New Super Mario Bros. Wii", "sideways")]
+    [InlineData("Super Mario Galaxy 2", "nunchuk")]
+    public void A_wii_game_says_how_it_is_held(string name, string way) => Assert.Equal(way, PadSetup.WiiWay(name));
     [Fact]
     public void Cemu_profiles_switch_between_xbox_and_other_controllers()
     {

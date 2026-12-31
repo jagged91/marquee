@@ -70,7 +70,7 @@ internal sealed class WindowManager : IDisposable
 
     public nint Home { get; set; }
     /// <summary>False while the player is on the regular desktop; Universal then only listens for the home button.</summary>
-    public bool Active { get => active; set { active = value; if (!value) Held.Release(); Taskbar.Show(!value); } }
+    public bool Active { get => active; set { active = value; if (!value) Held.Release(); Taskbar.Show(!value); Win32.Animate(!value); } }
     bool active;
     public Func<string, Entry?> FindGameByExe = _ => null;
     public event Action? Changed;
@@ -151,6 +151,9 @@ internal sealed class WindowManager : IDisposable
             foreach (var w in arrange) Arrange(w);
             if (Active && Find(fg) is { Fill: true, Checks: < 4 } f && DateTime.Now - f.FilledAt > TimeSpan.FromSeconds(1)) { f.Checks++; f.FilledAt = DateTime.Now; if (!Covers(fg)) Fill(f); }
             if (beat % 12 == 0 && List().Any(w => w.Shot is null && w.Looks < 5) && Interlocked.Exchange(ref looking, 1) == 0) _ = Task.Run(() => { try { SnapshotMissing(); } finally { looking = 0; } });
+            // The game is on screen but Universal still has the keyboard, as when a warning in front of it closes. The controller belongs to the game.
+            covered = Active && fg == Home && sessions.Count > 0 && Win32.Middle(Win32.MonitorRect(Home)) is var seen && seen != Home && Find(seen) is { Session.IsGame: true, Arranged: true } hides ? hides.Hwnd : 0;
+            if (covered != 0) Win32.ForceForeground(covered);
             FollowLaunch(); Tidy(); HoldBack(fg);
             foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
@@ -180,7 +183,7 @@ internal sealed class WindowManager : IDisposable
         var theirs = StoreWindows(s); if (!s.Seen && theirs.Count > 0 && DateTime.Now - s.Started < TimeSpan.FromMinutes(30)) s.LastAlive = DateTime.Now; // signing in or updating takes as long as it takes
         if (DateTime.Now - (s.LastAlive > s.Started && !s.Seen ? s.LastAlive : s.Started) > TimeSpan.FromSeconds(90) && theirs.Count == 0 || !Sessions.Contains(s)) { awaiting = null; return; }
         var mine = List().Where(w => w.Session == s && !Win32.IsIconic(w.Hwnd)).ToList(); var fg = Win32.GetForegroundWindow();
-        if (mine.Any(w => w.Hwnd == fg)) { awaiting = null; SessionWindow?.Invoke(s); return; }
+        if (mine.Any(w => w.Hwnd == fg)) { if (Asks(fg, s) && DateTime.Now - s.Started < TimeSpan.FromMinutes(10)) return; /* a warning or a launcher first; the game itself is still to come */ awaiting = null; SessionWindow?.Invoke(s); return; }
         if ((fg == Home || theirs.Any(w => w.Hwnd == fg)) && mine.FirstOrDefault(w => w.Arranged && !Win32.IsHungAppWindow(w.Hwnd)) is { } next) { Win32.ForceForeground(next.Hwnd); return; }
         if (mine.Count > 0) return;
 
@@ -236,8 +239,9 @@ internal sealed class WindowManager : IDisposable
         var style = (long)Win32.GetWindowLongPtr(w.Hwnd, Win32.GWL_STYLE);
         var mon = Win32.MonitorRect(Home != 0 ? Home : w.Hwnd);
         Win32.GetWindowRect(w.Hwnd, out var r);
-        var dialog = Win32.ClassName(w.Hwnd) == "#32770";
+        var dialog = Win32.ClassName(w.Hwnd) == "#32770" || game && Asks(w.Hwnd, w.Session);
         var resizable = (style & (Win32.WS_THICKFRAME | Win32.WS_MAXIMIZEBOX)) != 0;
+        Win32.Still(w.Hwnd, true);
         if (!w.Changed)
         {
             w.Style = (nint)style; w.Placement = new() { Length = System.Runtime.InteropServices.Marshal.SizeOf<Win32.WINDOWPLACEMENT>() };
@@ -297,13 +301,14 @@ internal sealed class WindowManager : IDisposable
             PutBack(w.Hwnd, w.Pid, w.Style, w.Placement);
             w.Changed = w.Arranged = w.Fill = false; w.Preexisting = true;
         }
+        foreach (var w in List()) Win32.Still(w.Hwnd, false);
         SaveLayout();
     }
     static void PutBack(nint h, uint pid, nint style, Win32.WINDOWPLACEMENT p)
     {
         if (!Win32.IsWindow(h) || Win32.Pid(h) != pid) return;
         if (((Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) ^ style) & (nint)(Win32.WS_CAPTION | Win32.WS_THICKFRAME)) != 0) Win32.SetWindowLongPtr(h, Win32.GWL_STYLE, style);
-        Win32.SetWindowPlacement(h, ref p);
+        Win32.SetWindowPlacement(h, ref p); Win32.Still(h, false);
         Win32.SetWindowPos(h, 0, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_ASYNC);
     }
 
@@ -333,7 +338,7 @@ internal sealed class WindowManager : IDisposable
     {
         if (Find(h) is not { } w || !Win32.IsWindow(h)) return false;
         Held.Release(); w.Arranged = true; w.LastActive = DateTime.Now; w.Checks = 0;
-        if (Win32.IsIconic(h)) { Win32.ShowWindowAsync(h, Win32.SW_RESTORE); Thread.Sleep(120); }
+        if (Win32.IsIconic(h)) { Win32.Still(h, true); Win32.ShowWindowAsync(h, Win32.SW_RESTORE); Thread.Sleep(120); }
         Arrange(w);
         return Win32.GetForegroundWindow() == h;
     }
@@ -419,8 +424,8 @@ internal sealed class WindowManager : IDisposable
     public Mode ModeNow()
     {
         var fg = Win32.GetForegroundWindow();
-        if (fg == Home) return Mode.Ui;
-        if (fg == 0) return modeFor == 0 ? Mode.Ui : modeCache; // nobody has focus for a moment while windows change hands
+        if (fg == Home) return covered != 0 ? Mode.Game : Mode.Ui;
+        if (fg == 0) return modeFor == 0 ? Playing ? Mode.Game : Mode.Ui : modeCache; // nobody has focus for a moment while windows change hands
         if (Pages(fg)) return Mode.Ui;
         if (!Active) return Mode.Game; // on the desktop: hands off
         if (fg == modeFor && Environment.TickCount64 - modeAt < 300) return modeCache;
@@ -433,6 +438,30 @@ internal sealed class WindowManager : IDisposable
     /// <summary>Windows of Playnite extensions, which are walked through with the controller instead of a pointer.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<nint, bool> Panes = new();
     public Mode ModeFor(nint h) => Decide(h);
+    nint covered;
+    bool Playing { get { lock (gate) return sessions.Any(s => s.IsGame && s.Shown); } }
+    /// <summary>The game itself is in front, not a question or a launcher before it. Only the home button does anything of ours then.</summary>
+    public bool InGame() { var fg = Win32.GetForegroundWindow(); return SessionAt(fg) is { IsGame: true } s && !Asks(fg, s) && !Small(fg); }
+    /// <summary>A game is starting or running, and what's in front is something else that came with it: its launcher, a sign-in, a warning.</summary>
+    public bool Beside() { var fg = Win32.GetForegroundWindow(); return fg != Home && Active && (awaiting != null || SessionAt(fg)?.IsGame == true) && !InGame(); }
+    Session? SessionAt(nint h) { if (Find(h)?.Session is { } s) return s; var pid = Win32.Pid(h); lock (gate) return sessions.FirstOrDefault(s => s.Pids.Contains(pid)); }
+    static bool Small(nint h) { if (!Win32.GetWindowRect(h, out var r)) return false; var m = Win32.MonitorRect(h); return (long)r.W * r.H < (long)m.W * m.H * 45 / 100; }
+    /// <summary>Made with something programs are built from, not games. Emulators are too, so it says nothing about theirs.</summary>
+    static readonly string[] Toolkits = ["HwndWrapper[", "Qt", "wxWindow", "ThunderRT6", "TForm", "TMainForm", "TkTopLevel"];
+    static readonly System.Text.RegularExpressions.Regex Words = new(@"\b(launcher|launching|set-?up|updat(e|er|ing)|config(uration)?|settings|options|warning|error|sign[ -]?in|log[ -]?in|install(er|ing)?|crash|notice)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    /// <summary>
+    /// Is this a window to point at rather than play in? A dialog, a window that belongs to another one, or a launcher in a window of its own.
+    /// Anything that fills the screen is taken for the game.
+    /// </summary>
+    static bool Asks(nint h, Session? s)
+    {
+        var cls = Win32.ClassName(h); if (cls == "#32770") return true;
+        if (!Win32.GetWindowRect(h, out var r)) return false; var m = Win32.MonitorRect(h); if ((long)r.W * r.H >= (long)m.W * m.H * 88 / 100) return false;
+        long style = (long)Win32.GetWindowLongPtr(h, Win32.GWL_STYLE), ex = (long)Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE);
+        if (Win32.GetWindow(h, 4) is var owner && owner != 0 && Win32.IsWindowVisible(owner) || (ex & Win32.WS_EX_DLGMODALFRAME) != 0) return true;
+        var captioned = (style & Win32.WS_CAPTION) == Win32.WS_CAPTION; if (captioned && Words.IsMatch(Win32.Title(h))) return true;
+        return s?.Entry.Kind != Kind.Rom && Toolkits.Any(t => cls.StartsWith(t, StringComparison.Ordinal));
+    }
     Mode Decide(nint fg)
     {
         var w = Find(fg);
@@ -442,9 +471,7 @@ internal sealed class WindowManager : IDisposable
         var entry = w?.Session?.Entry ?? (w is null ? null : FindGameByExe(w.Exe));
         if (entry is null) { var pid = Win32.Pid(fg); lock (gate) entry = sessions.FirstOrDefault(s => s.Pids.Contains(pid))?.Entry; }
         if (entry?.Input == "mouse") return Mode.Mouse;
-        var small = Win32.ClassName(fg) == "#32770";
-        if (!small && Win32.GetWindowRect(fg, out var r)) { var m = Win32.MonitorRect(fg); small = (long)r.W * r.H < (long)m.W * m.H * 45 / 100; }
-        if (small) return Mode.Mouse; // config dialogs and pre-launch windows of games still need pointing at
+        if (Small(fg) || Asks(fg, w?.Session ?? SessionAt(fg))) return Mode.Mouse; // config dialogs and pre-launch windows of games still need pointing at
         if (w != null)
         {
             var exe = Path.GetFileName(w.Exe); if (settings.Pointer.TryGetValue(exe.ToLowerInvariant(), out var chose)) return chose ? Mode.Mouse : Mode.Game;
@@ -453,6 +480,8 @@ internal sealed class WindowManager : IDisposable
         if (entry is null) return Mode.Mouse;
         return entry.Input == "pad" || Kind.Playable(entry.EffectiveKind) ? Mode.Game : Mode.Mouse;
     }
+    /// <summary>Whether a choice made in this window is about the game, or only about the question it asks.</summary>
+    public bool IsItself(nint h) => !Small(h) && !Asks(h, SessionAt(h));
     public Win? SetMouse(nint h, bool on) { if (Find(h) is not { } w) return null; w.Override = on ? Mode.Mouse : Mode.Game; modeFor = 0; return w; }
 
     // ---------- sessions ----------
@@ -487,5 +516,5 @@ internal sealed class WindowManager : IDisposable
         foreach (var s in ended) { lock (gate) sessions.Remove(s); SessionEnded?.Invoke(s); }
     }
 
-    public void Dispose() { timer.Dispose(); Held.Release(); Taskbar.Show(true); ClearShots(); }
+    public void Dispose() { timer.Dispose(); Held.Release(); Taskbar.Show(true); Win32.Animate(true); ClearShots(); }
 }

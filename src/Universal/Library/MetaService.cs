@@ -31,6 +31,38 @@ internal sealed class MetaService
     /// <summary>A new source is here: ask again about games that still have no description.</summary>
     public void Retry() { foreach (var (id, m) in all) if (m.About is null) { var n = m.With(null); n.At = null; n.Deep = false; all[id] = n; } }
 
+    /// <summary>The player says which game this is.</summary>
+    public void Put(string id, Meta m) { m.At = DateTime.Now; all[id] = m; Save(); Changed?.Invoke(); }
+    /// <summary>Until 0.8 a sequel could pass for the first game. Looks once more at everything that was matched by name; what turns out to be another game is looked up again.</summary>
+    public async Task Recheck(Action<string> wrong)
+    {
+        if (settings.Healed >= 2 || !settings.ArtOnline) return; var n = 0;
+        foreach (var e in lib.All.Where(e => e.Kind != Kind.Rom && e.SteamAppId is null && e.Match is null && all.GetValueOrDefault(e.Id)?.SteamId != null).ToList())
+            try { if (await ArtService.SteamSearch(e.CustomName ?? e.Name) == all[e.Id].SteamId) continue; all.TryRemove(e.Id, out _); wrong(e.Id); n++; Log.Info($"details: {e.Name} had another game's"); }
+            catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("steam search: " + x.Message); return; }
+        settings.Healed = 2; settings.Save(); if (n > 0) { Save(); Changed?.Invoke(); }
+    }
+    public sealed record Pick(string Name, string From, string? Steam, string? Year, string? By, string? Cover);
+    /// <summary>Games with a name like this, for the player to choose from.</summary>
+    public static async Task<List<Pick>> Search(string name)
+    {
+        async Task<List<Pick>> Steam()
+        {
+            var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://store.steampowered.com/api/storesearch/?cc=us&l=en&term=" + Uri.EscapeDataString(name)); var ids = j.GetProperty("items").EnumerateArray().Take(9).Select(i => i.GetProperty("id").GetInt32().ToString()).ToList(); if (ids.Count == 0) return [];
+            var items = await SteamStore.Items(ids); var l = new List<Pick>(); foreach (var id in ids) if (items.TryGetValue(id, out var it)) { var m = await SteamStore.Read(id, it); l.Add(new(it.GetProperty("name").GetString()!, "Steam", id, m.Released?[..4], m.Developers?[0], m.Cover)); } return l;
+        }
+        async Task<List<Pick>> Others()
+        {
+            var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://catalog.gog.com/v1/catalog?limit=6&productType=in:game,pack&order=desc:score&query=like:" + Uri.EscapeDataString(name)); if (!j.TryGetProperty("products", out var l) || l.ValueKind != JsonValueKind.Array) return [];
+            return [.. l.EnumerateArray().Select(p => p.GetProperty("title").GetString()!).Select(t => ReadGog(j, t) is { } m ? new Pick(t, "GOG", null, m.Released?[..4], m.Developers?[0], m.Cover) : null).OfType<Pick>()];
+        }
+        async Task<List<Pick>> Try(Func<Task<List<Pick>>> f) { try { return await f(); } catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException) { Log.Warn("find a game: " + x.Message); return []; } }
+        var both = await Task.WhenAll(Try(Steam), Try(Others)); var l = both[0].Concat(both[1].Where(p => Matching.Alike(name, p.Name))).DistinctBy(p => Titles.Key(p.Name)).ToList(); var best = Matching.Best(name, l.Select(p => (p.Name, p.Name)));
+        return [.. l.OrderByDescending(p => p.Name == best).ThenByDescending(p => p.Cover != null).Take(12)]; // extras and expansions rarely have a box
+    }
+    /// <summary>Everything about the one that was picked.</summary>
+    public static async Task<Meta?> About(string name, string? steam) => steam is null ? await Gog(name) : (await SteamStore.Items([steam])).TryGetValue(steam, out var it) ? await SteamStore.Read(steam, it) : null;
+
     volatile bool again;
     /// <summary>Everything that's still blank, in the background, a batch at a time.</summary>
     public async Task Fill()
@@ -66,7 +98,7 @@ internal sealed class MetaService
     async Task<int> Steam(List<Entry> l)
     {
         var ids = new Dictionary<string, string>();
-        foreach (var e in l) try { if ((e.SteamAppId ?? await ArtService.SteamSearch(e.CustomName ?? e.Name)) is { } a) ids[e.Id] = a; } catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("steam search: " + x.Message); return 0; }
+        foreach (var e in l) try { if (await ArtService.SteamFor(e) is { } a) ids[e.Id] = a; } catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("steam search: " + x.Message); return 0; }
         Dictionary<string, JsonElement> items = []; if (ids.Count > 0) try { items = await SteamStore.Items(ids.Values.Distinct()); } catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("steam details: " + x.Message); return 0; }
         var n = 0;
         foreach (var e in l)
@@ -148,7 +180,7 @@ internal sealed class MetaService
     // ---------- GOG: older PC games that Steam doesn't sell ----------
     static async Task<Meta?> Gog(string name)
     {
-        var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://catalog.gog.com/v1/catalog?limit=6&productType=in:game&order=desc:score&query=like:" + Uri.EscapeDataString(name)); await Task.Delay(250); return ReadGog(j, name);
+        var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://catalog.gog.com/v1/catalog?limit=6&productType=in:game,pack&order=desc:score&query=like:" + Uri.EscapeDataString(name)); await Task.Delay(250); return ReadGog(j, name);
     }
     internal static Meta? ReadGog(JsonElement j, string name)
     {

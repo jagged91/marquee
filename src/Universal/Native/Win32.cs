@@ -18,7 +18,7 @@ internal static partial class Win32
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const long WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_MAXIMIZEBOX = 0x10000, WS_MINIMIZEBOX = 0x20000, WS_SYSMENU = 0x80000, WS_POPUP = 0x80000000, WS_CHILD = 0x40000000;
     public const long WS_MAXIMIZE = 0x1000000;
-    public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_TOPMOST = 8;
+    public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_TOPMOST = 8, WS_EX_DLGMODALFRAME = 1;
     public const int SW_HIDE = 0, SW_MAXIMIZE = 3, SW_SHOWNOACTIVATE = 4, SW_MINIMIZE = 6, SW_RESTORE = 9;
     public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20, SWP_NOOWNERZORDER = 0x200, SWP_ASYNC = 0x4000;
     public const uint WM_CLOSE = 0x10;
@@ -83,6 +83,19 @@ internal static partial class Win32
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string cls, string? title);
     /// <summary>Windows puts a frame of its own around some store apps. This is the program inside it.</summary>
     public static uint AppPid(nint h, uint own) => ClassName(h) == "ApplicationFrameWindow" && FindWindowEx(h, 0, "Windows.UI.Core.CoreWindow", null) is not 0 and var core ? Pid(core) : own;
+    [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(nint h, int a, ref int v, int size);
+    /// <summary>Without this Windows plays its zoom every time a window fills the screen.</summary>
+    public static void Still(nint h, bool on) { var v = on ? 1 : 0; DwmSetWindowAttribute(h, 3, ref v, 4); }
+    [StructLayout(LayoutKind.Sequential)] struct ANIMATIONINFO { public int Size, On; }
+    [DllImport("user32", EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(uint a, int size, ref ANIMATIONINFO i, uint flags);
+    /// <summary>The same for every window, including ones that haven't opened yet. Windows forgets it when the player signs out, and their own choice stays in the registry.</summary>
+    public static void Animate(bool on) { if (testing) return; var i = new ANIMATIONINFO { Size = 8, On = on && Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop\WindowMetrics", "MinAnimate", "1") as string != "0" ? 1 : 0 }; SystemParametersInfo(0x49, 8, ref i, 0); }
+    [DllImport("user32")] static extern nint WindowFromPoint(POINT p);
+    [DllImport("user32")] static extern nint GetAncestor(nint h, uint f);
+    /// <summary>What the player is looking at in the middle of the screen, whoever has the keyboard.</summary>
+    public static nint Middle(RECT m) => WindowFromPoint(new POINT { X = m.L + m.W / 2, Y = m.T + m.H / 2 }) is var h && h != 0 ? GetAncestor(h, 2) : 0;
+    [DllImport("user32")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32", SetLastError = true)] public static extern bool RegisterHotKey(nint h, int id, uint mods, uint key);
     public static bool Cloaked(nint h) => DwmGetWindowAttribute(h, 14, out var v, 4) == 0 && v != 0;
 
     public static string? ProcessPath(uint pid)

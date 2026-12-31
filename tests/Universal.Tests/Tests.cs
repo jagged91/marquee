@@ -131,7 +131,8 @@ public class PolicyTests
     public void No_shipped_data_offers_or_links_a_switch_emulator()
     {
         using var cat = System.Text.Json.JsonDocument.Parse(Data("catalog.json"));
-        foreach (var i in cat.RootElement.EnumerateArray())
+        using var shop = System.Text.Json.JsonDocument.Parse(Data("store.json"));
+        foreach (var i in cat.RootElement.EnumerateArray().Concat(shop.RootElement.GetProperty("items").EnumerateArray()))
         {
             Assert.False(Policy.Blocks(i.GetProperty("repo").GetString()!, i.GetProperty("about").GetString()));
             if (i.TryGetProperty("systems", out var s)) Assert.DoesNotContain(s.EnumerateArray(), x => x.GetString() == "nintendo_switch");

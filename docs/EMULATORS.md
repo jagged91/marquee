@@ -32,8 +32,8 @@ A game you have more than once is one entry in the library. Its editions can com
 
 Settings, Consoles has them all, in three steps. The last one that says something wins:
 
-1. **All consoles:** picture shape and style, pixel edges, even pixels, button delay, fast forward speed and the frame counter, for everything RetroArch plays.
-2. **One console:** its own version of those, and what only that console can do, such as 3D detail and widescreen on Nintendo 64, screens on Nintendo DS or less slowdown on Super Nintendo.
+1. **Defaults:** aspect ratio, screen and scaling filters, integer scaling, run-ahead, fast forward speed and the frame rate counter, for everything RetroArch plays.
+2. **Per console:** its own version of those, and what only that console can do, such as internal resolution and widescreen on Nintendo 64, the screen layout on Nintendo DS or CPU overclock on Super Nintendo.
 3. **One game:** Options, Game settings, Emulator settings. Also from the quick menu while it runs.
 
 They work in the emulators Universal runs, RetroArch and PCSX2, from the next start. In RetroArch, **Use these now** saves, restarts and carries on

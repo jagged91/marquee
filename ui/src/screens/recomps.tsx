@@ -34,7 +34,7 @@ function Face({ r }: { r: Brief }) {
   return <span class="wideface">{pic ? <img src={art(pic)} alt="" loading="lazy" /> : <span class="stand-in" style={{ "--tint": r.color ?? sysById.value.get(r.system ?? r.origin ?? "")?.color ?? "#4b5575" }}><PlatformIcon id={r.system ?? r.origin ?? "pc"} /></span>}{active(j) && <i class="meter over"><u style={{ width: (part(j) ?? 0.1) * 100 + "%" }} /></i>}</span>;
 }
 /** A recomp to stand on a row. Its picture fills the screen while it's the one you're on. */
-const recompSpot = (r: Brief): Spot => { const j = jobs.value[r.repo]; return { id: r.id, name: r.game, caption: r.game, face: <Face r={r} />, icon: r.installed ? "\uF5B0" : "\uE896", go: "Open", from: <><PlatformIcon id={r.system ?? r.origin ?? "pc"} />{cameFrom(r)}</>, meta: active(j) ? recompStage(j) : r.installed ? "Installed" : r.owned ? "You have the game. Ready to set up" : r.name !== r.game ? r.name : r.author, look: () => { looking.value = r.id; }, act: () => { sfx.select(); recompAt.value = r.id; } }; };
+export const recompSpot = (r: Brief): Spot => { const j = jobs.value[r.repo]; return { id: r.id, name: r.game, caption: r.game, face: <Face r={r} />, icon: r.installed ? "\uF5B0" : "\uE896", go: "Open", from: <><PlatformIcon id={r.system ?? r.origin ?? "pc"} />{cameFrom(r)}</>, meta: active(j) ? recompStage(j) : r.installed ? "Installed" : r.owned ? "You have the game. Ready to set up" : r.name !== r.game ? r.name : r.author, look: () => { looking.value = r.id; }, act: () => { sfx.select(); recompAt.value = r.id; } }; };
 const looking = signal<string | null>(null);
 
 export function RecompTile({ r, auto, i }: { r: Brief; auto?: boolean; i?: number }) {
@@ -61,7 +61,7 @@ function Shelves() {
     { title: "By console", spots: f.consoles.map((c) => ({ id: "c:" + c.id, name: c.name, look: () => {}, act: () => go({ system: c.id, sort: "best", title: c.name }), meta: c.count === 1 ? "1 game" : say("{0} games").replace("{0}", c.count.toLocaleString()), face: <Plate name={c.name} color={sysById.value.get(c.id)?.color} own><PlatformIcon id={c.id} /></Plate> })) },
     { title: "By genre", spots: f.genres.map((g) => glyphSpot("g:" + g, g, "\uE8EC", "Every recomp of this kind", () => go({ genre: g, sort: "best", title: g }))) },
   ]} />
-    {find && <Write title="Search recomps" value="" placeholder={`Search ${f.count.toLocaleString()} projects`} onClose={() => setFind(false)} onSave={(q) => q && go({ q, sort: "best", title: q })} />}
+    {find && <Write title="Search recomps" yes="Search" value="" placeholder={`Search ${f.count.toLocaleString()} projects`} onClose={() => setFind(false)} onSave={(q) => q && go({ q, sort: "best", title: q })} />}
     {adopt && <Ask title={`Bring in ${f.theirs} ${f.theirs === 1 ? "game" : "games"}?`} body="They join your library where they are. RecompLauncher keeps looking after them, and nothing in its folders is changed or moved." yes="Bring them in" onClose={() => setAdopt(false)} onYes={() => { call<number>("recomp.adopt").then((n) => { toast(n === 1 ? "1 game added" : `${n} games added`); load(); }).catch(fail); }} />}</>;
 }
 function Browse() {
@@ -108,20 +108,26 @@ function Older({ id, now, onPick, onClose }: { id: string; now?: string; onPick:
 }
 export const Gone = ({ id, name, theirs, onClose }: { id: string; name: string; theirs: boolean; onClose: () => void }) => <Ask title={theirs ? `Remove ${name}?` : `Uninstall ${name}?`} body={theirs ? "It leaves this library. RecompLauncher keeps the game itself." : "Its folder goes to the Recycle Bin. A copy of your saves is kept, and your own copy of the game isn't touched."} yes={theirs ? "Remove" : "Uninstall"} danger pic={art(recompArt.value[id])} onClose={onClose} onYes={() => { call("recomp.uninstall", { id }).then(() => { recompAt.value = null; page.value = null; toast(theirs ? `Removed ${name}` : `${name} was moved to the Recycle Bin`); }).catch(fail); }} />;
 
-/** Settings, saves, folders and setup for one recomp. */
-export function Care({ id, game, s: seed, onClose }: { id: string; game?: string; s?: State; onClose: () => void }) {
+interface Tools { dir?: string; programs: { path: string; name: string; main: boolean }[]; version?: string; latest?: string; update: boolean; by: "universal" | "launcher" | "store" | "none"; launcher?: string; store?: string }
+/** Settings, saves, updates, folders and setup for one recomp. One Universal didn't install may have no id, and then only its folder is known. */
+export function Care({ id, e, game, s: seed, onClose, onExit }: { id?: string; e?: Entry; game?: string; s?: State; onClose: () => void; onExit?: () => void }) {
+  const [t, setT] = useState<Tools | null>(null), key = e?.id ?? [...byId.value.values()].find((x) => x.recomp === id && (!game || x.tile === game))?.id; useEffect(() => { if (key) call<Tools>("recomp.tools", { id: key }).then(setT).catch(() => {}); else setT({ programs: [], update: false, by: "none" }); }, [key]);
   const [s, setS] = useState<State | null>(seed ?? null), [sub, setSub] = useState<"" | "settings" | "saves">(""), [sure, setSure] = useState<{ id: string; label: string } | null>(null);
-  useEffect(() => { call<State>("recomp.state", { id, game }).then(setS).catch(fail); }, []);
-  if (sub === "settings") return <Tune id={id} onClose={() => setSub("")} />; if (sub === "saves") return <Saves id={id} game={game} onClose={() => setSub("")} />;
-  const act = (a: string) => call<string | null>("recomp.act", { id, action: a }).then((p) => { if (p) { onClose(); recompAt.value = null; page.value = null; jumpTo.value = p; screen.value = { name: "files" }; } else toast("Cleared"); }).catch(fail);
+  useEffect(() => { if (id) call<State>("recomp.state", { id, game }).then(setS).catch(fail); }, []);
+  const out = () => { (onExit ?? onClose)(); recompAt.value = null; }, run = (path: string) => { out(); call("recomp.run", { id: key, path }).catch(fail); };
+  if (sub === "settings") return <Tune id={id!} onClose={() => setSub("")} />; if (sub === "saves") return <Saves id={id!} game={game} onClose={() => setSub("")} />;
+  const act = (a: string) => call<string | null>("recomp.act", { id, action: a }).then((p) => { if (p) { out(); page.value = null; jumpTo.value = p; screen.value = { name: "files" }; } else toast("Cleared"); }).catch(fail);
   if (sure) return <Ask title={`${sure.label}?`} body="What's in that folder goes to the Recycle Bin." yes={sure.label} danger onClose={() => setSure(null)} onYes={() => act(sure.id)} />;
-  return <Sheet key="care" label="Recomp" side onClose={onClose}><h1 translate={false}>{s?.name ?? "Recomp"}</h1>{!s ? <Bulbs /> : <>
+  return <Sheet key="care" label="Recomp" side onClose={onClose}><h1 translate={false}>{s?.name ?? e?.name ?? "Recomp"}</h1>{id && !s || !t ? <Bulbs /> : <>{s && <>
     {s.settings > 0 && <Item auto title="Settings" note="Picture, sound and controls" onClick={() => setSub("settings")} />}
-    {!s.own && <Item title="Setup" note={s.missing ? "Not finished" : "Your copy of the game and how it's built"} onClick={() => { onClose(); recompAt.value = null; recompSetup.value = { id, game }; }} />}
-    {s.saves && <Item title="Saves" note="Copied each time you stop playing" onClick={() => setSub("saves")} />}
-    {s.actions?.map((a) => <Item key={a.id} title={a.label} note={a.help} onClick={() => (a.clear ? setSure(a) : act(a.id))} />)}
-    {s.own && <p class="lead">This one has its own menus for settings and setup. They open when it starts.</p>}</>}</Sheet>;
+    {!s.own && <Item title="Setup" note={s.missing ? "Not finished" : "Your copy of the game and how it's built"} onClick={() => { out(); recompSetup.value = { id: id!, game }; }} />}
+    {s.saves && <Item title="Saves" note="Copied each time you stop playing" onClick={() => setSub("saves")} />}</>}
+    {t.by !== "none" && <Item auto={!s || !s.settings} title={t.update ? say("Update to {0}").replace("{0}", t.latest!) : "Updates"} value={t.update ? undefined : t.latest ? "Up to date" : undefined} note={<Upkeep t={t} />} disabled={!t.update && t.by === "universal"} onClick={() => { if (t.by === "universal") { onClose(); recompAt.value = id!; call("recomp.install", { id }).catch(fail); } else if (t.by === "launcher" && t.launcher) run(t.launcher); else if (t.store) { out(); page.value = null; recompAt.value = t.store; } }} />}
+    {t.programs.length > 0 && <h2>Its own programs</h2>}{t.programs.map((p, i) => <Item key={p.path} auto={!s && t.by === "none" && i === 0} title={<span translate={false}>{p.name}</span>} note={p.main ? "The game's program by itself. Many have a launcher or a settings menu." : "Came with the game"} onClick={() => run(p.path)} />)}
+    <h2>Folders</h2>{t.dir && <Item title="Install folder" onClick={() => { out(); page.value = null; jumpTo.value = t.dir!; screen.value = { name: "files" }; }} />}{s?.actions?.map((a) => <Item key={a.id} title={a.label} note={a.help} onClick={() => (a.clear ? setSure(a) : act(a.id))} />)}
+    {s?.own && <p class="lead">This one has its own menus for settings and setup. They open when it starts.</p>}</>}</Sheet>;
 }
+const Upkeep = ({ t }: { t: Tools }) => <>{t.version && <span translate={false}>{t.version}. </span>}{t.by === "launcher" ? t.launcher ? "RecompLauncher keeps this one up to date. Opens it." : "RecompLauncher keeps this one up to date." : t.by === "store" ? "Opens its page in the store" : t.update ? "Your saves and settings stay" : "Checked once a day"}</>;
 function Tune({ id, onClose }: { id: string; onClose: () => void }) {
   const [l, setL] = useState<Opt[] | null>(null), [group, setGroup] = useState<string | null>(null), later = useRef(0); useEffect(() => { call<Opt[]>("recomp.settings", { id }).then(setL).catch(fail); }, []);
   const set = (setting: string, p: { choice?: number; value?: number }) => call<Opt[]>("recomp.set", { id, setting, ...p }).then(setL).catch(fail);
@@ -180,8 +186,8 @@ export function OtherLife({ e }: { e: Entry }) {
   const [l, setL] = useState<Brief[]>([]), [care, setCare] = useState(false); useEffect(() => { if (e.kind === "rom") call<Brief[]>("recomp.for", { id: e.id }).then(setL).catch(() => {}); }, [e.id]);
   const rom = e.kind === "port" && e.origin ? [...byId.value.values()].find((x) => x.kind === "rom" && x.system === e.origin && same(x.name, e.name) && !(e.game && x.game === e.game)) : undefined;
   const more = l.filter((r) => !(e.eds && r.installed)); if (e.kind === "rom") return more.length ? <section class="row" data-block><h2>Also rebuilt for PC</h2><div class="track" data-row data-scroll="x">{more.map((r) => <RecompTile key={r.id} r={r} />)}<span class="end" /></div></section> : null;
-  if (!e.recomp && !rom) return null;
-  return <section data-block><div class="chips" data-row>{e.recomp && <button class="chip" data-f onClick={() => setCare(true)}>Settings and saves</button>}{e.recomp && <button class="chip" data-f onClick={() => { recompAt.value = e.recomp!; }}>About this recomp</button>}{rom && <button class="chip" data-f onClick={() => { page.value = rom.id; }}>The original on {sysById.value.get(rom.system!)?.name}</button>}</div>{care && <Care id={e.recomp!} game={e.tile} onClose={() => setCare(false)} />}</section>;
+  if (e.kind !== "port") return null;
+  return <section data-block><div class="chips" data-row>{e.installed && <button class="chip" data-f onClick={() => setCare(true)}>Recomp settings</button>}{e.recomp && <button class="chip" data-f onClick={() => { recompAt.value = e.recomp!; }}>About this recomp</button>}{rom && <button class="chip" data-f onClick={() => { page.value = rom.id; }}>The original on {sysById.value.get(rom.system!)?.name}</button>}</div>{care && <Care id={e.recomp} e={e} game={e.tile} onClose={() => setCare(false)} />}</section>;
 }
 const words = (s: string) => s.toLowerCase().replace(/\b(recomp(iled|ilation)?|pc port|port|the)\b/g, "").replace(/[^a-z0-9]/g, "");
 const same = (a: string, b: string) => { const x = words(a), y = words(b); return x === y || (x.length > 6 && y.startsWith(x)) || (y.length > 6 && x.startsWith(y)); };

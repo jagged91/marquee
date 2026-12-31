@@ -15,6 +15,8 @@ internal sealed class Router
 
     public Func<Mode> CurrentMode = () => Mode.Ui;
     public Func<bool> KeyboardOpen = () => false;
+    /// <summary>The game itself is in front. Then nothing of ours opens but through the home button.</summary>
+    public Func<bool> InGame = () => false;
     public Settings Settings = new();
 
     public event Action<string, bool>? UiButton;       // button, isRepeat
@@ -128,7 +130,7 @@ internal sealed class Router
         void Click(Btn b, uint dn, uint upf) { if (down.HasFlag(b)) { Win32.Mouse(dn); held |= b; } if (up.HasFlag(b) && held.HasFlag(b)) { Win32.Mouse(upf); held &= ~b; } }
         Click(Btn.A, 2, 4); Click(Btn.X, 8, 16); Click(Btn.R3, 0x20, 0x40);
 
-        if (down.HasFlag(Btn.Y)) ToggleKeyboard?.Invoke();
+        if (down.HasFlag(Btn.Y) && !InGame()) ToggleKeyboard?.Invoke();
         foreach (var (b, vk) in new (Btn, ushort)[] { (Btn.Up, 0x26), (Btn.Down, 0x28), (Btn.Left, 0x25), (Btn.Right, 0x27), (Btn.Menu, 0x0D) })
             if (down.HasFlag(b)) Win32.Tap(vk);
         foreach (var b in new[] { Btn.B, Btn.LB, Btn.RB, Btn.View })

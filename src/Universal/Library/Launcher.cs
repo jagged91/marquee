@@ -12,7 +12,7 @@ namespace Universal.Library;
 internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; /* the recomp that needs setting up */ public string? Setup { get; init; } }
 
 /// <summary>What's needed to line up controllers right before an emulator starts. Players are controller paths, player 1 first.</summary>
-internal sealed record PadPlan(string Emulator, bool Own, List<string> Players, string? System = null, string? Layout = null)
+internal sealed record PadPlan(string Emulator, bool Own, List<string> Players, string? System = null, string? Layout = null, string? Wii = null)
 {
     /// <summary>Everything the game's process should be started with: which controllers to count, and where A and B are.</summary>
     public string Ready(ProcessStartInfo start, string exe, string args)
@@ -25,7 +25,7 @@ internal sealed record PadPlan(string Emulator, bool Own, List<string> Players, 
     /// <summary>Returns the command line, with RetroArch's extra config file added if there is one.</summary>
     public string Prepare(string exe, string args)
     {
-        var pads = Emulation.PadSetup.Order(Input.PadProbe.Look(), Players); var cfg = new Emulation.PadSetup().Apply(Emulator, exe, Own, pads, System, Layout);
+        var pads = Emulation.PadSetup.Order(Input.PadProbe.Look(), Players); var cfg = new Emulation.PadSetup().Apply(Emulator, exe, Own, pads, System, Layout, Wii);
         Emulation.PadSetup.Remember(pads);
         Log.Info($"controllers for {Emulator}: {string.Join(", ", pads.Select((p, i) => $"{i + 1}={p.Name}#{p.Index}"))}");
         return cfg.Length == 0 ? args : args.Contains("--appendconfig marquee.cfg") ? args.Replace("--appendconfig marquee.cfg", $"--appendconfig \"marquee.cfg|{Path.GetFileName(cfg)}\"") : $"--appendconfig \"{cfg}\" " + args;
@@ -180,7 +180,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         if (retro != null && Emulation.RetroOptions.Shader(retro, Path.GetDirectoryName(emu.Exe)!) is { } look) args = $"--set-shader \"{look}\" " + args;
         if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args = e.ExtraArgs.Contains("{Image") ? Expand(e.ExtraArgs, e, file, emu.Folder) : args + " " + Expand(e.ExtraArgs, e, file, emu.Folder); // naming the file means "this is the whole command line"
         var layout = Store.Policy.HandsOff(e.System) ? null : Emulation.Buttons.For(e.System, settings.NintendoButtons);
-        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players(), e.System, layout) : layout != null && !Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, false, Players(), e.System, layout) : null;
+        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players(), e.System, layout, e.System == "nintendo_wii" ? e.Wii ?? Emulation.PadSetup.WiiWay(e.CustomName ?? e.Name) : null) : layout != null && !Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, false, Players(), e.System, layout) : null;
         Log.Info($"emulator {emu.Key}: {args}");
         var known = pads != null && Emulation.PadSetup.Supported.Contains(pads.Emulator); s.PadSetup = known && !pads!.Own; s.HasPads = known; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
         try { Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe), pads); } catch { if (s.PadSetup) { Starting = null; new Emulation.PadSetup().Restore(emu.Exe); } throw; }

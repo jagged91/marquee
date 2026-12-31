@@ -3,18 +3,20 @@ import { signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
-import { focus } from "../nav";
+import { focus, using } from "../nav";
 import { ago, Ask, Bulbs, Count, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, Sheet, sourceName, Toggle, usePad, Write } from "../components";
 import { APP, editionsOf, games, here, installed, onConsole, want, art, asleep, byId, byName, chooseEmulator, fail, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { ConsoleSheet, GameTuning } from "./consoles";
 import { sfx } from "../sfx";
-import { Box, Deck, Fi, Plate, sized, type Spot } from "../deck";
+import { Box, Deck, Fi, lastAt, Plate, sized, type Spot } from "../deck";
 import { appSpot, AppSquare, glyphSpot, low, story } from "./home";
 import { arrange, busy, matches, type Filter } from "../filter";
 import { FilterSheet, label, listed, PickOne, setView, sortedBy, SortSheet, useSelect, viewOf } from "./browse";
 import { PlatformIcon } from "../icons";
-import { SITES } from "./captures";
-import { Gone } from "./recomps";
+import { flipSite, mediaOf, SITES, siteSpot } from "./media";
+import { Care, Gone } from "./recomps";
+import { Match } from "./match";
+import { searchStore } from "./store";
 import { Advanced, Artwork, Edit, Lists, More, statusPick } from "./game";
 import { Editions, inOrder, Join } from "./editions";
 
@@ -85,7 +87,8 @@ export function Systems() {
   const list = systemCounts(), sys = (id: string) => sysById.value.get(id)!;
   if (!list.length) return scan.value.running ? <NothingYet /> : <Empty title="No ROMs found yet" body="Put them in a folder named after the system, like Games\ROMs\snes, and search again. Nearly every folder layout works, including EmuDeck and RetroArch."><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button></Empty>;
   const makers = [...new Set(list.map((s) => sys(s.id).maker))].sort((a, b) => list.filter((s) => sys(s.id).maker === b).length - list.filter((s) => sys(s.id).maker === a).length), at = list.find((s) => s.id === lookingAt.value)?.id ?? list[0].id;
-  return <><Fan id={at} /><Deck shelves={makers.map((m) => ({ title: m, spots: list.filter((s) => sys(s.id).maker === m).sort((a, b) => sys(a.id).year - sys(b.id).year).map(systemSpot) }))} /></>;
+  if (lookingAt.value) lastAt.set("systems", "sys:" + lookingAt.value);
+  return <><Fan id={at} /><Deck keep="systems" shelves={makers.map((m) => ({ title: m, spots: list.filter((s) => sys(s.id).maker === m).sort((a, b) => sys(a.id).year - sys(b.id).year).map(systemSpot) }))} /></>;
 }
 /** The shape most of a system's boxes have. */
 const WIDE = new Set(["nintendo_64", "nintendo_super_nes"]), SQUARE = new Set(["sony_playstation", "nintendo_gameboy", "nintendo_gameboycolor", "nintendo_gameboyadvance", "sega_dreamcast", "nintendo_ds", "nintendo_3ds", "nintendo_virtualboy", "snk_neogeopocket", "snk_neogeopocket_color", "nec_turbografx_16", "nec_turbografx_cd", "snk_neogeo_cd"]);
@@ -108,15 +111,14 @@ export function EmuItem({ emus, chosen, set }: { emus: Copy[]; chosen?: string; 
 
 /** Everything that isn't a game. Streaming sites open in Universal's own browser, where the controller works. */
 export function Apps() {
-  const [pick, setPick] = useState(false), [tools, setTools] = useState(false), have = settings.value.sites, flip = (id: string) => setSettings({ sites: have.includes(id) ? have.filter((x) => x !== id) : [...have, id] });
-  const of = (k: Kind) => shown.value.filter((e) => e.kind === k).sort(byName), extra = of("tool");
-  const site = ([id, name, url, color]: (typeof SITES)[number]): Spot => ({ id: "site:" + id, name, look: () => {}, act: () => { asleep.value = true; call("browser", { url }).catch(fail); }, meta: "Opens in Universal's browser", face: <Plate name={name} color={color} own><i class="initial">{name[0]}</i></Plate> });
-  return <><Deck onOptions={openOptions} shelves={[
+  const [pick, setPick] = useState(false), [tools, setTools] = useState(false), have = settings.value.sites, cloud = SITES.filter((s) => s[4] === "cloud");
+  const of = (k: Kind) => shown.value.filter((e) => e.kind === k && !mediaOf(e)).sort(byName), extra = of("tool");
+  return <><Deck keep="apps" onOptions={openOptions} shelves={[
     { title: "Built in", spots: BUILTIN.map((b) => glyphSpot(b.id, b.name, b.glyph, b.about, b.go)) },
-    { title: "Watch and listen", spots: [...SITES.filter(([id]) => have.includes(id)).map(site), glyphSpot("add-site", have.length ? "Add or remove" : "Add some", "\uE710", "Choose what to see here", () => setPick(true))] },
     { title: "Launchers and stores", spots: of("launcher").map(appSpot) }, { title: "Apps", spots: of("app").map(appSpot) }, { title: "Emulators", spots: of("emulator").filter((e) => e.source !== "github").map(appSpot) },
+    { title: "Cloud gaming", spots: [...cloud.filter(([id]) => have.includes(id)).map(siteSpot), glyphSpot("add-site", "Add a service", "\uE710", "Xbox Cloud Gaming, GeForce NOW and Luna", () => setPick(true))] },
     { title: "Everything else", spots: !extra.length ? [] : tools ? extra.map(appSpot) : [glyphSpot("tools", "Show them", "\uE712", `${extra.length.toLocaleString()} other programs found on this PC`, () => setTools(true))] },
-  ]} />{pick && <Sheet label="Watch and listen" side onClose={() => setPick(false)} hints={[["a", "On or off"], ["b", "Done"]]}><h1>Watch and listen</h1><p class="lead">These open in Universal's browser. You sign in there once.</p>{SITES.map(([id, name]) => <Toggle key={id} title={name} on={have.includes(id)} set={() => flip(id)} />)}</Sheet>}</>;
+  ]} />{pick && <Sheet label="Cloud gaming" side onClose={() => setPick(false)} hints={[["a", "On or off"], ["b", "Done"]]}><h1>Cloud gaming</h1><p class="lead">These open in Universal's browser. Sign in once and it remembers you.</p>{cloud.map(([id, name]) => <Toggle key={id} title={name} on={have.includes(id)} set={() => flipSite(id)} />)}</Sheet>}</>;
 }
 
 const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
@@ -141,7 +143,7 @@ export function ChooseEmulator() {
   return <Copies title="Which emulator?" lead={`Found ${list.length} for ${sysById.value.get(c.system)!.name}. Your pick is used for all its games. You can change one game in its options.`} list={list} onClose={close} set={async (k) => { close(); await setSettings({ systemEmulator: { ...settings.value.systemEmulator, [c.system]: k! } }); launch(c.entry); }} />;
 }
 
-type Sub = "" | "editions" | "join" | "states" | "args" | "uninstall" | "emulator" | "settings" | "advanced" | "more" | "edit" | "art" | "lists" | "gone" | "retro";
+type Sub = "" | "editions" | "join" | "states" | "args" | "uninstall" | "emulator" | "settings" | "advanced" | "more" | "edit" | "art" | "lists" | "gone" | "retro" | "recomp" | "match";
 /** The short menu for one game. Six things you'd reach for, and the rest behind Game settings and More. */
 export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onClose?: () => void }) {
   const [id, setId] = useState(seed.id), e = byId.value.get(id) ?? seed, eds = inOrder(editionsOf(e)), several = eds.length > 1, which = several ? sourceName(e) : undefined; const close = onClose ?? (() => { options.value = null; }); const [d, setD] = useState<Details | null>(null); const [sub, setSub] = useState<Sub>(at); const [changed, setChanged] = useState(false); const [game, setGame] = useState<GameInfo | null>(null); const [text, setText] = useState("");
@@ -153,13 +155,15 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
   const gone = () => { close(); if (page.value && (several ? eds.some((x) => x.id === page.value) : page.value === e.id)) page.value = null; };
   if (sub === "editions") return <Editions e={e} eds={eds} onPick={(x) => { setId(x.id); setSub(""); }} onSplit={() => { call("entry.split", { id: e.id }).then(() => toast("It has its own place in the library now")).catch(fail); setSub(""); }} onJoin={() => setSub("join")} onClose={() => setSub("")} />;
   if (sub === "join") return <Join e={e} onClose={() => setSub(several ? "editions" : "more")} onDone={() => setSub("editions")} />;
-  if (sub === "states") return <Sheet key="states" label="Saved moments" side onClose={() => setSub("")}><h1>Saved moments</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, -1, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
+  if (sub === "states") return <Sheet key="states" label="Save states" side onClose={() => setSub("")}><h1>Save states</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, -1, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
   if (sub === "args") { const save = () => { change({ args: text }); setSub("advanced"); }; return <Sheet key="edit" label="Edit" onClose={() => setSub("advanced")}><h1>Launch options</h1><p class="lead">Added to the end when it starts.{d?.command && <> To replace the whole line instead, include {"{ImagePath}"}. Right now it is <code>{d.command}</code></>}</p><Field auto value={text} set={setText} placeholder="For example -windowed" onEnter={save} /><Item title="Save" onClick={save} />{d?.args && <Item title="Clear" onClick={() => { change({ args: "" }); setSub("advanced"); }} />}</Sheet>; }
   if (sub === "uninstall" && e.recomp) return <Gone id={e.recomp} name={e.name} theirs={false} onClose={() => { setSub("more"); }} />;
   if (sub === "uninstall") return d?.github ? <Ask title={`Uninstall ${e.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("store.uninstall", { repo: d!.github }).then(() => toast(`${e.name} was moved to the Recycle Bin`)).catch(fail); }} />
     : <Ask title={`Uninstall ${e.name}?`} body="Its own uninstaller or store opens and asks you to confirm. Your play time and notes stay here." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.uninstall", { id: e.id }).catch(fail); }} />;
   if (sub === "gone") return <Ask title={`Remove ${e.name}?`} more={several ? say("Only this edition: {0}").replace("{0}", say(which!)) : undefined} body="It leaves your library and scans won't bring it back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.banish", { ids: [e.id] }).then(() => toast(`Removed ${e.name}`)).catch(fail); }} />;
+  if (sub === "recomp") return <Care id={e.recomp} e={e} game={e.tile} onClose={() => setSub("")} onExit={close} />;
   if (sub === "emulator") return <Copies key="emulator" title="Play this game with" list={d!.emulators!} chosen={d!.chosen} none={`Same as other ${sysById.value.get(e.system!)?.short ?? ""} games`} onClose={() => setSub("settings")} set={(k) => { change({ emulator: k }); setSub("settings"); }} />;
+  if (sub === "match") return <Match e={e} onClose={() => setSub("more")} onDone={() => { toast("Looking it up"); close(); }} />;
   if (sub === "edit") return <Edit e={e} onClose={() => setSub("more")} />;
   if (sub === "art") return <Artwork e={e} onClose={() => setSub("more")} />;
   if (sub === "lists") return <Lists e={e} onClose={() => setSub("more")} />;
@@ -170,6 +174,7 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
     {d?.emulators && d.emulators.length > 0 && <Item auto title="Emulator" value={d.uses} note={d.chosen ? "Only for this game" : undefined} onClick={() => setSub("emulator")} />}
     {e.versions && <Pick title="Version" value={String(Math.max(0, d?.version ?? 0))} options={e.versions.map((v, i) => [String(i), v] as [string, string])} set={(v) => change({ version: Number(v) })} />}
     <Pick title="Controller does" value={e.input} options={[["auto", "Automatic"], ["pad", "Play the game directly"], ["mouse", "Move a pointer"]]} set={(input) => setEntry(e.id, { input })} />
+    {d?.canPads && e.system === "nintendo_wii" && (d.setUpPads ?? settings.value.setUpPads) && <Pick title="Play with" note="What the game thinks you're holding" value={d.wii ?? "auto"} options={[["auto", "Automatic"], ["nunchuk", "Wii Remote and Nunchuk"], ["sideways", "Wii Remote on its side"], ["classic", "Classic Controller"], ["gamecube", "GameCube controller"]]} set={(v) => change({ wii: v === "auto" ? null : v })} />}
     {d?.canPads && <Tri title="Set controllers up" note="Matches players to controllers when it starts" value={d.setUpPads} all={settings.value.setUpPads} set={(setUpPads) => change({ setUpPads })} />}
     {d?.steam && playable(e) && <Tri title="Steam Input" value={d.steamInput} all={settings.value.steamBridge} set={(steamInput) => change({ steamInput })} />}
     {e.source === "steam" && playable(e) && <Item title="Button layout" note="Opens Steam's controller settings for this game" onClick={() => { close(); call("steam.layout", { id: e.id }).catch(fail); }} />}
@@ -183,21 +188,22 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
     {!e.none && <Item auto title={!e.installed ? "Install" : playable(e) ? "Play" : "Open"} onClick={() => { close(); page.value = null; launch(e); }} />}
     {several && <Item title="Edition" note={say("{0} of {1}").replace("{0}", String(eds.indexOf(e) + 1)).replace("{1}", String(eds.length))} value={which} onClick={() => setSub("editions")} />}
     {game?.hwnd && !APP && <Item title="Quick menu" note="Press the home button to open it any time" onClick={() => { close(); quick.value = { hwnd: game.hwnd, id: e.id, from: false }; }} />}
-    {game && !game.hwnd && game.states.length > 0 && <Item title="Saved moments" value={game.states.length} onClick={() => setSub("states")} />}
+    {game && !game.hwnd && game.states.length > 0 && <Item title="Save states" value={game.states.length} onClick={() => setSub("states")} />}
     {playable(e) && page.value !== e.id && <Item title="About this game" onClick={() => { close(); page.value = e.id; }} />}
     <Item title={e.fav ? "Remove from favorites" : "Add to favorites"} onClick={() => setEntry(e.id, { fav: !e.fav })} />
     {playable(e) && statusPick(e)}
+    {e.kind === "port" && e.installed && <Item title="Recomp" note="Its settings, updates and launcher" onClick={() => setSub("recomp")} />}
     <Item title={playable(e) ? "Game settings" : "Settings"} note={playable(e) ? [d?.uses, e.versions && `${e.versions.length} versions`, d?.args && "launch options"].filter(Boolean).join(", ") || undefined : undefined} onClick={() => setSub("settings")} />
     <Item title="More" note={playable(e) ? "Edit, artwork, lists, hide, uninstall" : "Artwork, shelf, hide"} onClick={() => setSub("more")} />
   </Sheet>;
 }
 export const jumpTo = signal<string | null>(null);
 
-export function Search({ onClose }: { onClose: () => void }) {
+export function Search({ onClose, start = "" }: { onClose: () => void; start?: string }) {
   const toResults = () => { const r = document.querySelector<HTMLElement>(".result"); if (r) focus(r); };
-  const [q, setQ] = useState(""); const norm = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
+  const [q, setQ] = useState(start); const norm = (s: string) => s.normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
   const hits = useMemo(() => { const w = norm(q).split(" ").filter(Boolean); if (!w.length) return []; return games.value.map((e) => { const n = norm(e.name); if (!w.every((x) => n.includes(x))) return null; return { e, s: (n.startsWith(w[0]) ? 0 : 10) + (e.kind === "tool" ? 20 : e.kind === "rom" ? 2 : 0) + (e.installed ? 0 : 3) + n.length / 40 }; }).filter((x) => x !== null).sort((a, b) => a.s - b.s).slice(0, 40).map((x) => x.e); }, [q, shown.value]);
-  useEffect(() => { call("keyboard", { open: true }).catch(() => {}); const off = on("keyboard", (open: boolean) => { if (!open) toResults(); }); return () => { off(); call("keyboard", { open: false }).catch(() => {}); }; }, []);
+  useEffect(() => { if (using.peek() === "keys") { const f = document.querySelector<HTMLInputElement>(".seek-for .field"); f?.setSelectionRange(f.value.length, f.value.length); return; } call("keyboard", { open: true }).catch(() => {}); const off = on("keyboard", (open: boolean) => { if (!open) toResults(); }); return () => { off(); call("keyboard", { open: false }).catch(() => {}); }; }, []);
   usePad((b) => { if (b === "x") { const e = focusedEntry(); if (e) openOptions(e); return true; } return false; });
-  return <Sheet label="Search" onClose={onClose} hints={[["a", "Play"], ["x", "Options"], ["b", "Close"]]}><div class="seek-for"><Fi g={"\uE721"} /><Field auto value={q} set={setQ} placeholder="Search games, systems and apps" onEnter={toResults} /></div>{hits.length > 0 && <p class="count">{say("{0} of {1}").replace("{0}", hits.length === 40 ? "40+" : String(hits.length)).replace("{1}", games.value.length.toLocaleString())}</p>}<div class="results">{hits.map((e) => <button class="result" key={e.id} data-f data-id={e.id} onClick={() => { onClose(); playable(e) ? press(e) : launch(e); }}><span class="thumb"><Cover e={e} /></span><span><b translate={false}>{e.name}</b></span><small class="where"><From e={e} /><Count e={e} />{!e.installed && <span>{say("Not installed")}</span>}</small></button>)}{q && !hits.length && <p class="lead">Nothing called "{q}" here. <Glyph b="b" /> goes back, or try the store.</p>}</div></Sheet>;
+  return <Sheet label="Search" onClose={onClose} hints={[["a", "Play"], ["x", "Options"], ["b", "Close"]]}><div class="seek-for"><Fi g={"\uE721"} /><Field auto value={q} set={setQ} placeholder="Search games, systems and apps" onEnter={toResults} /></div>{hits.length > 0 && <p class="count">{say("{0} of {1}").replace("{0}", hits.length === 40 ? "40+" : String(hits.length)).replace("{1}", games.value.length.toLocaleString())}</p>}<div class="results">{hits.map((e) => <button class="result" key={e.id} data-f data-id={e.id} onClick={() => { onClose(); playable(e) ? press(e) : launch(e); }}><span class="thumb"><Cover e={e} /></span><span><b translate={false}>{e.name}</b></span><small class="where"><From e={e} /><Count e={e} />{!e.installed && <span>{say("Not installed")}</span>}</small></button>)}{q.trim().length > 1 && <button class="result" data-f onClick={() => { onClose(); searchStore(q.trim()); }}><span class="thumb shop"><Fi g={"\uE719"} /></span><span><b>Search the store</b></span><small class="where"><span translate={false}>{`"${q.trim()}"`}</span></small></button>}</div></Sheet>;
 }

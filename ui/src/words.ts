@@ -7,7 +7,7 @@ export const LANGUAGES: [string, string][] = [["en", "English"], ["es", "Españo
 
 let exact: Map<string, string> | null = null; let shapes: { re: RegExp; to: string }[] = []; const seen = new Map<string, string>();
 // Short shapes that start with a gap would also match the names of games, so there the gap has to be a number.
-const NUMBERS = /^\{0\} (games|times|hours|to \{1\}|selected|more open|hours played|min played|folders checked|free of \{1\}|installed|projects|pictures|clips|things here|from critics|of space|of \{1\}|of \{1\} achievements|unlocked in 1 game|unlocked in \{1\} games|finished completely|found so far|updates are ready|of \{1\} have newer builds)$/;
+const NUMBERS = /^\{0\} (games|times|hours|to \{1\}|selected|more open|hours played|min played|hours of use|min of use|folders checked|free of \{1\}|installed|projects|pictures|clips|things here|from critics|of space|of \{1\}|of \{1\} achievements|unlocked in 1 game|unlocked in \{1\} games|finished completely|found so far|updates are ready|of \{1\} have newer builds)$/;
 
 /** Dates, times and numbers follow the chosen language too, or Windows when it's the same one. */
 let tongue: string | undefined;

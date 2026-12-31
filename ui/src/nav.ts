@@ -1,4 +1,5 @@
 import { call, on } from "./bridge";
+import { signal } from "@preact/signals";
 import { sfx } from "./sfx";
 
 /**
@@ -108,18 +109,40 @@ function echo(from: "pad" | "key", b: Button, repeat: boolean) {
   seen[from].set(b, now); return false;
 }
 
-on("pad", (d: { b: Button; rep: boolean }) => { if (echo("pad", d.b, d.rep)) return; document.body.classList.remove("mouse"); press(d.b, d.rep); });
+on("pad", (d: { b: Button; rep: boolean }) => { if (echo("pad", d.b, d.rep)) return; using.value = "pad"; document.body.classList.remove("mouse"); press(d.b, d.rep); });
 
-// A keyboard works too: same buttons, same handlers.
-const keys: Record<string, Button> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", Escape: "b", Backspace: "b", PageUp: "lb", PageDown: "rb", Home: "lt", End: "rt", F1: "menu", F2: "x", F3: "y" };
+// A keyboard works too: same buttons, same handlers, plus the shortcuts people expect.
+const keys: Record<string, Button> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Escape: "b", Backspace: "b", BrowserBack: "b", PageUp: "lt", PageDown: "rt", F1: "menu", F2: "x", ContextMenu: "x", F3: "y", "/": "y", F4: "view", F6: "l3" };
+/** What was used last, so the buttons shown are ones the player has under their fingers. */
+export const using = signal<"pad" | "keys">("pad");
+/** What was typed on a page without a text field. Search starts with it. */
+export const typed = { text: "" };
+/** Number keys and typing go to the page around everything, when nothing is open on top of it. */
+let shell: { tab: (n: number) => void; help: () => void } | null = null;
+export const onKeys = (s: typeof shell) => { shell = s; return () => { shell = null; }; };
+function edge(last: boolean) {
+  const from = current(), row = from?.closest<HTMLElement>("[data-row]"), pool = all(row ?? layer()); if (focus(last ? pool[pool.length - 1] : pool[0])) sfx.move();
+}
 window.addEventListener("keydown", (e) => {
-  const b = keys[e.key], text = isText(document.activeElement);
-  if (!b) return;
+  const el = document.activeElement, text = isText(el), alone = !floors.length && layer().classList.contains("stage"), key = e.key;
+  if (["Shift", "Control", "Alt", "Meta", "AltGraph"].includes(key)) return;
+  const wake = () => { e.preventDefault(); using.value = "keys"; document.body.classList.remove("mouse"); };
+  if (e.ctrlKey && !e.altKey && !e.metaKey) { const k = key.toLowerCase(); if (k === "f" || k === "k") { wake(); press("y"); } else if (key === "Tab") { wake(); press(e.shiftKey ? "lb" : "rb"); } return; }
+  if (e.altKey || e.metaKey) { if (e.altKey && key === "ArrowLeft") { wake(); press("b"); } return; }
+  if (key === "Tab") { wake(); if (text) move(e.shiftKey ? "up" : "down"); else press(e.shiftKey ? "lb" : "rb", e.repeat); return; }
+  if (key === "F10" && e.shiftKey) { wake(); press("x"); return; }
+  if (!text && (key === "Home" || key === "End")) { wake(); edge(key === "End"); return; }
+  if (!text && key === "?") { wake(); shell?.help(); return; }
+  if (!text && alone && shell && /^[1-9]$/.test(key)) { wake(); shell.tab(Number(key) - 1); return; }
+  const b = keys[key];
+  if (text ? key === " " || key === "/" : false) return;
+  if (!b) { if (!text && alone && shell && key.length === 1 && /[\p{L}\p{N}]/u.test(key)) { wake(); typed.text = key; press("y"); typed.text = ""; } return; }
   if (!text && echo("key", b, e.repeat)) { e.preventDefault(); return; }
-  if (text && e.key === "Enter" && performance.now() - (seen.pad.get("a") ?? -1e9) < 90) { e.preventDefault(); return; }
-  if (text && (e.key === "Backspace" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")) return;
-  if (text && e.key === "Enter") return; // the field's own submit
-  e.preventDefault(); document.body.classList.remove("mouse"); press(b, e.repeat);
+  if (text && key === "Enter" && performance.now() - (seen.pad.get("a") ?? -1e9) < 90) { e.preventDefault(); return; }
+  if (text && (key === "Backspace" || key === "ArrowLeft" || key === "ArrowRight")) return;
+  if (text && key === "Enter") return; // the field's own submit
+  if (b === "a" && e.repeat) { e.preventDefault(); return; }
+  wake(); press(b, e.repeat);
 });
 window.addEventListener("mousemove", (e) => { if (e.movementX || e.movementY) document.body.classList.add("mouse"); });
 // Re-rendering can drop the focused element; put focus somewhere sensible rather than losing the player.

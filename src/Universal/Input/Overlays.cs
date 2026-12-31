@@ -85,6 +85,31 @@ internal sealed class HudOverlay : OverlayWindow
     }
 }
 
+/// <summary>
+/// What the buttons do while the pointer works a launcher or a sign-in. It stays for as long as that window does, and floats
+/// above it, so nothing underneath ever moves to make room.
+/// </summary>
+internal sealed class GuideOverlay : OverlayWindow
+{
+    public GuideOverlay() : base(true)
+    {
+        SizeToContent = SizeToContent.WidthAndHeight; var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (key, what) in new[] { ("A", "Click"), ("X", "Right-click"), ("Y", "Keyboard"), ("B", "Esc"), ("LS", "Move"), ("RS", "Scroll"), ("Home", "Menu") })
+        {
+            row.Children.Add(new Border { Background = Rgb(236, 239, 247), CornerRadius = new(11), MinWidth = 24, Height = 24, Padding = new(7, 0, 7, 1), Child = new TextBlock { Text = key, FontSize = 13, FontWeight = FontWeights.Bold, Foreground = Rgb(16, 18, 26), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            row.Children.Add(new TextBlock { Text = what, FontSize = 15, Foreground = Rgb(236, 239, 247), Margin = new(8, 0, 20, 1), VerticalAlignment = VerticalAlignment.Center });
+        }
+        ((TextBlock)row.Children[^1]).Margin = new(8, 0, 2, 1);
+        Content = new Border { Background = Rgb(17, 20, 31, 236), CornerRadius = new(21), Padding = new(14, 9, 18, 9), Margin = new(10), Child = row };
+    }
+    public void Set(bool on)
+    {
+        if (!on) { if (IsVisible) Hide(); return; }
+        if (IsVisible) { Raise(); return; }
+        Show(); UpdateLayout(); Left = (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2; Top = SystemParameters.PrimaryScreenHeight - ActualHeight - 6; Raise();
+    }
+}
+
 /// <summary>Controller-first on-screen keyboard. Types into whichever window has focus, including Universal itself.</summary>
 internal sealed class KeyboardOverlay : OverlayWindow
 {

@@ -26,9 +26,11 @@ export function deepOf(i: HTMLImageElement, key: string): Deep | undefined {
     if (known.size > 200) known.clear(); known.set(key, out); return out;
   } catch { return undefined; }
 }
-/** Colors everything after a picture. Themes with their own colors keep them. */
-export function wear(d: Deep | undefined, home: boolean) {
+/** The same darkness when there's only a color to go by. */
+export const roomInk = (tint: string) => `oklch(from ${tint} .21 min(c, .05) h)`;
+/** Colors everything after a picture. Themes with their own colors keep them. The change itself is slow: see --deep in styles.css. */
+export function wear(d: Deep | undefined, home: boolean, tint?: string) {
   const root = document.documentElement, own = settings.value.theme === "game" && !settings.value.contrast;
-  if (own && d) { root.style.setProperty("--deep", d.ink); root.style.setProperty("--paper", d.paper); } else if (!own) root.style.removeProperty("--deep");
+  if (!own) root.style.removeProperty("--deep"); else if (d) { root.style.setProperty("--deep", d.ink); root.style.setProperty("--paper", d.paper); } else if (tint) root.style.setProperty("--deep", roomInk(tint));
   bright.value = own && home && !!d?.light; root.toggleAttribute("data-bright", bright.value); root.toggleAttribute("data-bright-top", own && home && !!d?.topLight);
 }

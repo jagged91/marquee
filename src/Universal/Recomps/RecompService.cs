@@ -480,6 +480,27 @@ internal sealed class RecompService
         var f = Open(s, at, x.In) ?? throw new IOException("Its settings file can't be found."); if (f.IsNew) foreach (var (k, n) in s.Config.First(o => o.Id == x.In).New) if (at.Fill(n) is { } y) f.Set(k, y);
         if (t != null) f.Set(x.Slider!.Key, f.Get(x.Slider.Key)?.StartsWith('"') == true ? $"\"{t}\"" : t); else foreach (var (k, n) in x.Choices[choice!.Value].Set) f.Set(k, n); f.Save(); return await Settings(id);
     }
+    static readonly Regex Helper = new(@"launch|config|setting|option|setup|updat|manager|builder|tool|editor", RegexOptions.IgnoreCase | RegexOptions.Compiled), NoHelper = new(@"^unins|uninstall|crash|redist|vc_?red|dxsetup|report|7z|ffmpeg|python|node$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Lazy<string?> TheirApp = new(() => new[] { Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ProgramFiles }.SelectMany(f => new[] { "RecompLauncher", @"Programs\RecompLauncher", "recomplauncher" }.Select(d => Path.Combine(Environment.GetFolderPath(f), d))).Where(Directory.Exists).SelectMany(d => Directory.EnumerateFiles(d, "*recomp*launcher*.exe")).FirstOrDefault(f => !NoHelper.IsMatch(Path.GetFileNameWithoutExtension(f))));
+    /// <summary>What a rebuilt game brought along besides itself, and whether there's a newer one. Works for ones Universal only found, too.</summary>
+    public object Tools(Entry e, string? repo, bool fromStore)
+    {
+        var c = Have(e.Recomp ?? ""); var dir = c?.Dir ?? e.InstallDir ?? Path.GetDirectoryName(e.Launch.Target); var main = c?.Exe ?? (e.Launch.Type == "exe" ? e.Launch.Target : null); if (!Directory.Exists(dir)) dir = null;
+        var found = new List<string>(); if (dir != null) try { found = [.. Directory.EnumerateFiles(dir, "*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1, IgnoreInaccessible = true }).Where(f => !f.Equals(main, StringComparison.OrdinalIgnoreCase) && Path.GetFileNameWithoutExtension(f) is var n && Helper.IsMatch(n) && !NoHelper.IsMatch(n)).Take(6)]; } catch (IOException) { }
+        if (main != null && File.Exists(main)) found.Insert(0, main);
+        var r = c != null ? Catalog.Get(c.Id) : repo != null ? Catalog.ByRepo(repo) : Match(e); var mine = c is { Theirs: false };
+        var newer = c != null && r != null && r.Tag.Length > 0 && r.Tag != c.Tag && c.Installed < r.Released.ToLocalTime() && !c.Id.StartsWith("own-");
+        return new { dir, programs = found.Select(f => new { path = f, name = Path.GetFileName(f), main = f == main }), version = c?.Tag is "own" or "" ? null : c?.Tag, latest = r?.Version ?? r?.Tag, update = newer, by = mine ? "universal" : c is { Theirs: true } && r != null ? "launcher" : r != null && !fromStore ? "store" : "none", launcher = TheirApp.Value, store = r?.Id };
+    }
+    Recomp? Match(Entry e) { var k = Titles.Key(e.Name); return Catalog.Cached.Where(x => Titles.Key(x.Name) == k && (e.Origin is null || x.System == e.Origin)).Take(2).ToList() is [var one] ? one : null; }
+    /// <summary>Starts one of the programs from <see cref="Tools"/>, as it comes: none of our options, so its own menus open.</summary>
+    public void RunTool(Entry e, string path)
+    {
+        var dir = Have(e.Recomp ?? "")?.Dir ?? e.InstallDir ?? Path.GetDirectoryName(e.Launch.Target)!; var full = Path.GetFullPath(path);
+        if (!File.Exists(full) || !(Util.Under(full, dir) || full == TheirApp.Value)) throw new IOException("That program is gone.");
+        if (Paths.Testing) { Log.Info($"test: would open {full}"); return; }
+        try { using var _ = Process.Start(new ProcessStartInfo(full) { WorkingDirectory = Path.GetDirectoryName(full), UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception x) { throw new IOException(x.NativeErrorCode == 1223 ? "Windows asked for permission and the request was declined." : "Windows couldn't start it: " + x.Message); }
+    }
     /// <summary>A folder to show in Files, or null once something was cleared.</summary>
     public async Task<string?> Act(string id, string action)
     {

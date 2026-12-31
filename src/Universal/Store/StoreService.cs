@@ -19,6 +19,27 @@ internal sealed class CatalogItem
     public string Id { get; set; } = ""; public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Kind { get; set; } = "game"; public string About { get; set; } = "";
     public List<string>? Systems { get; set; } public string? Asset { get; set; } public string? Url { get; set; } public List<string>? Extra { get; set; } public string? Exe { get; set; }
     public Dictionary<string, string>? Files { get; set; } public string? Needs { get; set; } public string? Args { get; set; } public string? Icon { get; set; } public string? Shot { get; set; } public int Players { get; set; } public bool Prerelease { get; set; } public bool Featured { get; set; }
+    /// <summary>Homebrew is one file, pinned: its size, its Git checksum, who made it and the license that lets it be shared.</summary>
+    public long Size { get; set; } public string? Blob { get; set; } public string? By { get; set; } public string? License { get; set; } public string? Page { get; set; }
+}
+/// <summary>The store's list, data/store.json. The one on GitHub is used when it's newer than the one that came with this version.</summary>
+internal sealed class StoreList
+{
+    public int Format { get; set; } public int Version { get; set; } public List<CatalogItem> Items { get; set; } = [];
+    public const int Known = 1;
+    /// <summary>Only what this version understands and is willing to install.</summary>
+    public static StoreList? Read(string text)
+    {
+        StoreList? l; try { l = JsonSerializer.Deserialize<StoreList>(text, Json.Opt); } catch (JsonException) { return null; }
+        if (l is null || l.Format != Known) return null; l.Items = [.. l.Items.Where(Fine).DistinctBy(i => i.Repo, StringComparer.OrdinalIgnoreCase)]; return l;
+    }
+    static bool Fine(CatalogItem i)
+    {
+        static bool Web(string? u) => u is null || u.StartsWith("https://", StringComparison.Ordinal); var pic = i.Shot is null || Web(i.Shot) || Regex.IsMatch(i.Shot, @"^[a-z0-9-]+\.(jpg|png)$");
+        if (i.Id.Length == 0 || i.Name.Length == 0 || Policy.Blocks(i.Repo, i.About) || i.Systems?.Any(Policy.HandsOff) == true || !Web(i.Url) || !Web(i.Icon) || !Web(i.Page) || !pic || i.Extra?.Any(u => !Web(u)) == true) return false;
+        return i.Kind switch { "game" or "app" => StoreService.ParseRepo(i.Repo) == i.Repo, Homebrew => i.Repo == Homebrew + ":" + i.Repo[(i.Repo.IndexOf(':') + 1)..] && Regex.IsMatch(i.Repo, "^homebrew:[a-z0-9-]+$") && i.Systems is [_] && i.Size is > 0 and < 128 << 20 && i.Blob is { Length: 40 } && i.Url?.StartsWith("https://raw.githubusercontent.com/", StringComparison.Ordinal) == true, _ => false };
+    }
+    public const string Homebrew = "homebrew";
 }
 internal sealed record Asset(string Name, string Url, long Size, string? Digest);
 internal sealed record Release(string Tag, string Name, string Notes, DateTime Date, List<Asset> Assets, bool Prerelease);
@@ -35,7 +56,11 @@ internal sealed class StoreService
     readonly List<Installed> installed; readonly SemaphoreSlim two = new(2);
     static string DbPath => Path.Combine(Paths.Data, "installed.json");
     public static string AppsDir => Path.Combine(Paths.Data, "apps");
-    public List<CatalogItem> Catalog { get; }
+    /// <summary>Emulators and the like, which come with Universal, and then everything in the store's own list.</summary>
+    public List<CatalogItem> Catalog { get; private set; }
+    readonly List<CatalogItem> own; int listed; static string ListPath => Path.Combine(Paths.Cache, "store.json");
+    /// <summary>Something new from the store is in the library.</summary>
+    public Action<Entry, CatalogItem>? Arrived; public event Action? Restocked;
     public event Action<Job>? JobChanged;
     public string? RepoOf(string entryId) { lock (installed) return installed.FirstOrDefault(i => i.EntryId == entryId)?.Repo; }
     public IEnumerable<Job> Jobs => jobs.Values; public List<Installed> InstalledList { get { lock (installed) return [.. installed]; } }
@@ -43,7 +68,21 @@ internal sealed class StoreService
     public StoreService(LibraryService l, Launcher la, Settings s)
     {
         lib = l; launcher = la; settings = s;
-        Catalog = Json.Load<List<CatalogItem>>(Paths.Bundled("catalog.json")) ?? []; installed = Json.Load<List<Installed>>(DbPath) ?? [];
+        own = Json.Load<List<CatalogItem>>(Paths.Bundled("catalog.json")) ?? []; Catalog = own; foreach (var f in new[] { Paths.Bundled("store.json"), ListPath }) if (File.Exists(f) && StoreList.Read(File.ReadAllText(f)) is { } x) Stock(x); installed = Json.Load<List<Installed>>(DbPath) ?? [];
+    }
+
+    bool Stock(StoreList l) { if (l.Version <= listed || l.Items.Count == 0) return false; listed = l.Version; Catalog = [.. own, .. l.Items]; return true; }
+    /// <summary>Looks once a day for a newer list, so the store grows without a new version of Universal.</summary>
+    public async Task Restock()
+    {
+        try
+        {
+            if (File.Exists(ListPath) && DateTime.UtcNow - File.GetLastWriteTimeUtc(ListPath) < TimeSpan.FromHours(20)) return;
+            using var r = await Net.Http.GetAsync($"https://raw.githubusercontent.com/{Home}/main/data/store.json"); if (!r.IsSuccessStatusCode) return;
+            var text = await r.Content.ReadAsStringAsync(); if (StoreList.Read(text) is not { } l) return;
+            Directory.CreateDirectory(Paths.Cache); await File.WriteAllTextAsync(ListPath, text); if (Stock(l)) { Log.Info($"store list {l.Version}, {l.Items.Count} items"); Restocked?.Invoke(); }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { Log.Warn("store list: " + e.Message); }
     }
 
     // ---------- GitHub ----------
@@ -132,7 +171,9 @@ internal sealed class StoreService
 
     public async Task<object> Details(string repo)
     {
-        var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)); Policy.Check(repo, null); var raw = await Api("repos/" + repo, TimeSpan.FromHours(12)); Policy.Check(repo, About(raw)); var info = Shape(raw);
+        var item = Item(repo);
+        if (item is { Kind: StoreList.Homebrew }) return new { info = new { repo, name = item.Name, about = item.About, stars = 0, license = item.License }, item, release = new { Tag = "", Name = "", Date = default(DateTime), notes = "" }, asset = new Asset(Path.GetFileName(item.Url!), item.Url!, item.Size, item.Blob), choices = Array.Empty<Asset>() };
+        Policy.Check(repo, null); var raw = await Api("repos/" + repo, TimeSpan.FromHours(12)); Policy.Check(repo, About(raw)); var info = Shape(raw);
         var rel = await Latest(repo, item?.Prerelease == true); Asset? a = null;
         if (rel != null) a = item?.Url != null ? new(Path.GetFileName(Fill(item.Url, rel.Tag)), Fill(item.Url, rel.Tag), 0, null) : Choose(rel.Assets, item?.Asset);
         return new { info, item, release = rel is null ? null : new { rel.Tag, rel.Name, rel.Date, notes = rel.Notes.Length > 6000 ? rel.Notes[..6000] : rel.Notes }, asset = a, choices = rel?.Assets.Where(x => Types.Any(t => x.Name.EndsWith(t, StringComparison.OrdinalIgnoreCase)) && !Never.IsMatch(x.Name)).Take(20) };
@@ -158,7 +199,7 @@ internal sealed class StoreService
     public async Task<List<object>> Updates()
     {
         var list = new List<object>();
-        foreach (var i in Here)
+        foreach (var i in Here.Where(i => ParseRepo(i.Repo) != null))
             try { if (await Newer(i) is { } n) list.Add(new { i.Repo, i.Name, from = i.Tag, to = n.R.Tag }); }
             catch (Exception e) { Log.Warn($"update check {i.Repo}: {e.Message}"); }
         return list;
@@ -217,20 +258,39 @@ internal sealed class StoreService
     public void Install(string repo, string? assetName)
     {
         if (Paths.Testing && !Paths.TestStore) throw new IOException("Blocked while testing.");
-        repo = ParseRepo(repo) ?? throw new IOException("That isn't a GitHub project address.");
+        repo = Item(repo) is { Kind: StoreList.Homebrew } h ? h.Repo : ParseRepo(repo) ?? throw new IOException("That isn't a GitHub project address.");
         if (jobs.TryGetValue(repo, out var j) && j.Error is null && j.Stage != "done") return;
         var item = Catalog.FirstOrDefault(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase));
         var job = jobs[repo] = new Job { Repo = repo, Name = item?.Name ?? repo.Split('/')[1] }; var cts = cancels[repo] = new();
         _ = Task.Run(async () =>
         {
             await two.WaitAsync();
-            try { await Do(job, item, assetName, cts.Token); }
+            try { if (item?.Kind == StoreList.Homebrew) await Bring(job, item, cts.Token); else await Do(job, item, assetName, cts.Token); if (job.EntryId is { } id && item != null && lib.Get(id) is { } e) Arrived?.Invoke(e, item); }
             catch (OperationCanceledException) { job.Error = "Cancelled"; }
             catch (Exception e) { Log.Error("install " + repo, e); job.Error = e is IOException or LaunchException ? e.Message : "The download didn't finish. " + e.Message; }
             finally { two.Release(); JobChanged?.Invoke(job); }
         });
         JobChanged?.Invoke(job);
     }
+
+    /// <summary>A homebrew game: one file for a console, which the console's emulator then plays.</summary>
+    async Task Bring(Job job, CatalogItem item, CancellationToken ct)
+    {
+        void Stage(string s) { job.Stage = s; JobChanged?.Invoke(job); }
+        var dir = Path.Combine(AppsDir, item.Repo.Replace(':', '.')); var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); Directory.CreateDirectory(tmp);
+        try
+        {
+            var name = SafeName(item.Name) + Path.GetExtension(new Uri(item.Url!).LocalPath).ToLowerInvariant(); var f = Path.Combine(tmp, name);
+            Stage("downloading"); await Download(new(name, item.Url!, item.Size, null), f, job, ct);
+            if (GitHash(await File.ReadAllBytesAsync(f, ct)) != item.Blob) throw new IOException("The file doesn't match its published checksum, so it was thrown away.");
+            Stage("installing"); Directory.CreateDirectory(dir); var to = Path.Combine(dir, name); File.Move(f, to, true);
+            var e = new Entry { Id = Util.Hash("exe:" + to), Name = item.Name, Kind = Kind.Rom, Source = "github", System = item.Systems![0], InstallDir = dir, Files = [new() { Path = to }], Launch = new() { Type = "rom", Target = to } };
+            lib.Add(e); job.EntryId = e.Id; Remember(job, new("", "", "", DateTime.Now, [], false), dir, e.Id, name); Stage("done");
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+    /// <summary>The checksum Git keeps for a file.</summary>
+    internal static string GitHash(byte[] b) { using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA1); h.AppendData(System.Text.Encoding.ASCII.GetBytes($"blob {b.Length}\0")); h.AppendData(b); return Convert.ToHexStringLower(h.GetHashAndReset()); }
 
     async Task Do(Job job, CatalogItem? item, string? assetName, CancellationToken ct)
     {

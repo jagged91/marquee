@@ -5,6 +5,8 @@ namespace Universal.Library;
 
 internal sealed class LibraryService
 {
+    /// <summary>Computers, whose games often do want a pointer.</summary>
+    static readonly System.Text.RegularExpressions.Regex PointAndClick = new("dos|scumm|amiga|atari_st|mac|pc98|pc_98|windows|commodore|x68000|msx|zx|cdi|cd_i");
     readonly Settings settings; readonly object gate = new();
     readonly Dictionary<string, Entry> entries = [];
     public IReadOnlyList<SystemDef> Systems { get; }
@@ -25,6 +27,8 @@ internal sealed class LibraryService
         Known = Json.Load<KnownPrograms>(Paths.Bundled("known.json")) ?? new();
         foreach (var e in Json.Load<List<Entry>>(DbPath) ?? []) entries[e.Id] = e;
         foreach (var e in Json.Load<List<Entry>>(AtticPath) ?? []) attic[e.Id] = e;
+        // Turning the pointer on for a warning in front of a console game used to be kept for the game, and then the pointer had its controller.
+        if (settings.Healed < 1) { foreach (var e in entries.Values.Where(e => e.Kind == Kind.Rom && e.Input == "mouse" && !PointAndClick.IsMatch(e.System ?? ""))) e.Input = "auto"; settings.Healed = 1; if (entries.Count > 0) { Save(); settings.Save(); } }
         Log.Info($"library: {entries.Count} entries");
     }
 

@@ -39,6 +39,8 @@ internal sealed partial class Host
             case "recomp.build": await recomps.Build(S("id"), O("game")); return true;
             case "recomp.settings": return await recomps.Settings(S("id"));
             case "recomp.set": return await recomps.SetSetting(S("id"), S("setting"), p.TryGetProperty("choice", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null, p.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null);
+            case "recomp.tools": { var e = lib.Get(S("id")) ?? throw new IOException("That's no longer in the library."); return await Task.Run(() => recomps.Tools(e, store.RepoOf(e.Id), e.Recomp is null && store.InstalledList.Any(i => i.EntryId == e.Id))); }
+            case "recomp.run": { var e = lib.Get(S("id")) ?? throw new IOException("That's no longer in the library."); await Task.Run(() => recomps.RunTool(e, S("path"))); return true; }
             case "recomp.act": return await recomps.Act(S("id"), S("action"));
             case "recomp.saves": return await recomps.Saves(S("id"), O("game"));
             case "recomp.restore": await recomps.Restore(S("id"), O("game"), S("name")); return true;

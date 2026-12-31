@@ -28,7 +28,9 @@ const LOOKS: Record<string, Look> = {
   pc: { k: "pc", body: "#2b3563" }, mobile: { k: "ring", body: "#3a6b57" }, other: { k: "ring", body: "#3a4163" },
 };
 export const lookOf = (id?: string): Look => LOOKS[id ?? ""] ?? { k: "ring", body: sysById.value.get(id ?? "")?.color ?? "#3a4163" };
-setStartSound((e) => (e.kind === "rom" ? lookOf(e.system).k : e.kind === "port" ? "rebuilt" : "pc"));
+/** The machine a game starts in. A rebuilt one goes into the console it came from, when there's a scene for that. */
+const machine = (e: Entry) => (e.kind === "rom" ? e.system : e.kind === "port" && e.origin && LOOKS[e.origin] && !["pc", "mobile", "other"].includes(e.origin) ? e.origin : undefined);
+setStartSound((e) => { const m = machine(e); return m ? lookOf(m).k : e.kind === "port" ? "rebuilt" : "pc"; });
 
 const Pic = ({ e, x, y, w, h, r = 0, whole }: { e: Entry; x: number; y: number; w: number; h: number; r?: number; whole?: boolean }) => <foreignObject x={x} y={y} width={w} height={h}><div class={`pic ${whole ? "whole" : ""}`} style={{ borderRadius: r + "px" }}>{e.cover ? <img src={art(e.cover)} alt="" /> : <b translate={false}>{e.name}</b>}</div></foreignObject>;
 const CART: Record<string, { d: string; label: [number, number, number, number]; h: number }> = {
@@ -73,10 +75,10 @@ function Remade({ e }: { e: Entry }) {
   return <div class="remade"><div class="old"><PlatformIcon id={e.origin ?? "other"} /></div><div class="screen"><div class="bits">{bits}</div></div><div class="foot" /></div>;
 }
 export function Starting({ e, note }: { e: Entry; note?: string }) {
-  const l = e.kind === "rom" ? lookOf(e.system) : LOOKS.pc, port = e.kind === "port", tint = port ? sysById.value.get(e.origin ?? "")?.color ?? "#4b5575" : e.kind === "rom" ? sysById.value.get(e.system!)?.color ?? l.body : "#33407a", plain = !port && (l.k === "pc" || l.k === "ring");
+  const on = machine(e), l = on ? lookOf(on) : LOOKS.pc, port = e.kind === "port" && !on, tint = port ? sysById.value.get(e.origin ?? "")?.color ?? "#4b5575" : on ? sysById.value.get(on)?.color ?? l.body : "#33407a", plain = !port && (l.k === "pc" || l.k === "ring");
   return <div class={`starting k-${port ? "rebuilt" : l.k}`} data-layer style={{ "--tint": tint, "--floor": `color-mix(in oklab, ${tint} 24%, var(--ink))` }}>
     {plain && e.hero && <div class="far" style={{ backgroundImage: `url(${art(e.hero)})` }} />}{!port && <Fx fx={l.fx} l={l} />}
-    <div class="act-one">{port ? <Remade e={e} /> : l.k === "pc" ? <div class="flip"><div class="card poster"><span class="art"><Cover e={e} /></span></div><span class="sweep" /></div> : l.k === "ring" ? <div class="orbit"><PlatformIcon id={e.system ?? "other"} />{Array.from({ length: 9 }, (_, i) => <i key={i} style={{ "--i": i }} />)}</div> : <svg class="scene" viewBox="-400 -270 800 540"><Defs /><Scene e={e} l={l} /></svg>}</div>
+    <div class="act-one">{port ? <Remade e={e} /> : l.k === "pc" ? <div class="flip"><div class="card poster"><span class="art"><Cover e={e} /></span></div><span class="sweep" /></div> : l.k === "ring" ? <div class="orbit"><PlatformIcon id={on ?? "other"} />{Array.from({ length: 9 }, (_, i) => <i key={i} style={{ "--i": i }} />)}</div> : <svg class="scene" viewBox="-400 -270 800 540"><Defs /><Scene e={e} l={l} /></svg>}</div>
     {e.logo ? <h1 class="aslogo" data-f tabIndex={-1} aria-label={e.name}><img src={art(e.logo)} alt="" /></h1> : <h1 translate={false} data-f tabIndex={-1} data-long={e.name.length > 30 ? "" : undefined}>{e.name}</h1>}
-    <p class="where">{port ? <Rebuilt system={e.origin} /> : <PlatformIcon id={e.kind === "rom" ? e.system : "pc"} />}<span>{note || (e.kind === "rom" ? sysById.value.get(e.system!)?.name : port ? "Rebuilt for PC" : "Starting")}</span></p><Bulbs /></div>;
+    <p class="where">{e.kind === "port" ? <Rebuilt system={e.origin} /> : <PlatformIcon id={on ?? "pc"} />}<span>{note || (e.kind === "port" ? "Rebuilt for PC" : on ? sysById.value.get(on)?.name : "Starting")}</span></p><Bulbs /></div>;
 }

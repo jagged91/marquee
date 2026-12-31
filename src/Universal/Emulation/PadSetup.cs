@@ -65,7 +65,7 @@ internal sealed class PadSetup(string? data = null)
     public static int? XSlot(SeenPad p) => p.Path.StartsWith("XInput#") && int.TryParse(p.Path.AsSpan(7), out var n) ? n : null;
 
     /// <summary>Returns extra command line arguments. Failing here never stops a game from starting.</summary>
-    public string Apply(string emulator, string exe, bool own, List<SeenPad> pads, string? system = null, string? layout = null)
+    public string Apply(string emulator, string exe, bool own, List<SeenPad> pads, string? system = null, string? layout = null, string? wii = null)
     {
         if (!Supported.Contains(emulator) || pads.Count == 0 && !(own && emulator == "retroarch")) return "";
         try
@@ -79,7 +79,7 @@ internal sealed class PadSetup(string? data = null)
                     case "retroarch": return RetroArch(dir, exe, own, pads, Buttons.RetroArch(system, layout));
                     case "pcsx2": Sony(PcsxIni(dir), exe, own, pads, "DualShock2"); break;
                     case "duckstation": Sony(DuckIni(dir), exe, own, pads, "AnalogController"); break;
-                    case "dolphin": Dolphin(DolphinDir(dir), exe, own, pads, layout); break;
+                    case "dolphin": Dolphin(DolphinDir(dir), exe, own, pads, layout, wii); break;
                     case "cemu": Cemu(Directory.Exists(Path.Combine(dir, "portable")) ? Path.Combine(dir, "portable") : File.Exists(Path.Combine(dir, "settings.xml")) ? dir : Path.Combine(Roaming, "Cemu"), exe, own, pads, layout); break;
                     case "xemu": Xemu(File.Exists(Path.Combine(dir, "xemu.toml")) ? Path.Combine(dir, "xemu.toml") : Path.Combine(Roaming, "xemu", "xemu", "xemu.toml"), exe, own, pads); break;
                     case "rpcs3": Rpcs3(new[] { Path.Combine(dir, "portable"), dir }.Select(d => Path.Combine(d, "config", "input_configs", "global", "Default.yml")).FirstOrDefault(File.Exists), exe, own, pads); break;
@@ -189,7 +189,39 @@ internal sealed class PadSetup(string? data = null)
         const string S = "`Button A` | `Button S`", E = "`Button B` | `Button E`", W = "`Button X` | `Button W`", N = "`Button Y` | `Button N`";
         return layout switch { "right" => [("Buttons/A", E), ("Buttons/B", S), ("Buttons/X", N), ("Buttons/Y", W)], "bottom" => [("Buttons/A", S), ("Buttons/B", W), ("Buttons/X", E), ("Buttons/Y", N)], _ => [] };
     }
-    void Dolphin(string user, string exe, bool own, List<SeenPad> pads, string? layout)
+    const string BS = "`Button A` | `Button S`", BE = "`Button B` | `Button E`", BW = "`Button X` | `Button W`", BN = "`Button Y` | `Button N`";
+    /// <summary>
+    /// A Wii Remote on an ordinary controller. With a Nunchuk the left stick walks and the right
+    /// one points, sideways the pad is the remote's cross, and the Classic Controller is button for button.
+    /// </summary>
+    static readonly (string, string)[] Remote = [("Buttons/-", "Back"), ("Buttons/+", "Start"), ("Buttons/Home", "`Thumb R`"), ("Rumble/Motor", "Motor")];
+    static readonly Dictionary<string, (string, string)[]> WiiMaps = new()
+    {
+        ["nunchuk"] =
+        [
+            ("Extension", "Nunchuk"), ("Options/Sideways Wiimote", "False"), ("Buttons/A", BS), ("Buttons/B", "`Trigger R` | " + BE), ("Buttons/1", BN), ("Buttons/2", "`Thumb L`"),
+            ("D-Pad/Up", "`Pad N`"), ("D-Pad/Down", "`Pad S`"), ("D-Pad/Left", "`Pad W`"), ("D-Pad/Right", "`Pad E`"), ("IR/Up", "`Right Y+`"), ("IR/Down", "`Right Y-`"), ("IR/Left", "`Right X-`"), ("IR/Right", "`Right X+`"),
+            ("Shake/X", BW), ("Shake/Y", BW), ("Shake/Z", BW), ("Nunchuk/Buttons/C", "`Shoulder L`"), ("Nunchuk/Buttons/Z", "`Trigger L`"), ("Nunchuk/Stick/Up", "`Left Y+`"), ("Nunchuk/Stick/Down", "`Left Y-`"), ("Nunchuk/Stick/Left", "`Left X-`"), ("Nunchuk/Stick/Right", "`Left X+`"),
+            ("Nunchuk/Shake/X", "`Shoulder R`"), ("Nunchuk/Shake/Y", "`Shoulder R`"), ("Nunchuk/Shake/Z", "`Shoulder R`"),
+        ],
+        ["sideways"] =
+        [
+            ("Extension", "None"), ("Options/Sideways Wiimote", "True"), ("Buttons/2", BS), ("Buttons/1", BW), ("Buttons/A", BE), ("Buttons/B", BN), ("Shake/X", "`Shoulder R` | `Trigger R`"), ("Shake/Y", "`Shoulder R` | `Trigger R`"), ("Shake/Z", "`Shoulder R` | `Trigger R`"),
+            ("D-Pad/Up", "`Pad N` | `Left Y+`"), ("D-Pad/Down", "`Pad S` | `Left Y-`"), ("D-Pad/Left", "`Pad W` | `Left X-`"), ("D-Pad/Right", "`Pad E` | `Left X+`"), ("Tilt/Forward", "`Right X+`"), ("Tilt/Backward", "`Right X-`"),
+        ],
+        ["classic"] =
+        [
+            ("Extension", "Classic"), ("Options/Sideways Wiimote", "False"), ("Buttons/-", ""), ("Buttons/+", ""), ("Classic/Buttons/A", BE), ("Classic/Buttons/B", BS), ("Classic/Buttons/X", BN), ("Classic/Buttons/Y", BW), ("Classic/Buttons/ZL", "`Shoulder L`"), ("Classic/Buttons/ZR", "`Shoulder R`"), ("Classic/Buttons/-", "Back"), ("Classic/Buttons/+", "Start"), ("Classic/Buttons/Home", "`Thumb R`"),
+            ("Classic/Left Stick/Up", "`Left Y+`"), ("Classic/Left Stick/Down", "`Left Y-`"), ("Classic/Left Stick/Left", "`Left X-`"), ("Classic/Left Stick/Right", "`Left X+`"), ("Classic/Right Stick/Up", "`Right Y+`"), ("Classic/Right Stick/Down", "`Right Y-`"), ("Classic/Right Stick/Left", "`Right X-`"), ("Classic/Right Stick/Right", "`Right X+`"),
+            ("Classic/Triggers/L", "`Trigger L`"), ("Classic/Triggers/R", "`Trigger R`"), ("Classic/Triggers/L-Analog", "`Trigger L`"), ("Classic/Triggers/R-Analog", "`Trigger R`"), ("Classic/D-Pad/Up", "`Pad N`"), ("Classic/D-Pad/Down", "`Pad S`"), ("Classic/D-Pad/Left", "`Pad W`"), ("Classic/D-Pad/Right", "`Pad E`"),
+        ],
+    };
+    public static readonly string[] WiiWays = ["nunchuk", "sideways", "classic", "gamecube"];
+    static readonly Regex TakesGameCube = new(@"smash bros|project m\b|mario kart wii|radiant dawn|budokai tenkaichi|tatsunoko|mortal kombat|smash.?up|sonic colou?rs|sonic unleashed|muramasa|arc rise|nights.*dreams|metal slug|samurai shodown|king of fighters|guilty gear|naruto|resident evil archives|bleach", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex HeldSideways = new(@"new super mario bros|donkey kong country|return to dream ?land|dream collection|epic yarn|wario land|punch-?out|excite ?truck|excitebots|mario party [89]|super paper mario|klonoa|a boy and his blob|rayman origins|mega man (9|10)|castlevania.*rebirth|contra rebirth|bit\.? ?trip", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>What a Wii game is played with, going by its name. Most want a Nunchuk.</summary>
+    internal static string WiiWay(string name) => TakesGameCube.IsMatch(name) ? "gamecube" : HeldSideways.IsMatch(name) ? "sideways" : "nunchuk";
+    void Dolphin(string user, string exe, bool own, List<SeenPad> pads, string? layout, string? wii)
     {
         var cfg = Path.Combine(user, "Config"); if (!Directory.Exists(cfg)) return;
         static bool Pad(string? d) => d != null && (d.StartsWith("XInput/") || d.StartsWith("SDL/"));
@@ -197,9 +229,13 @@ internal sealed class PadSetup(string? data = null)
         {
             for (var i = 0; i < Math.Min(4, pads.Count); i++) { var s = $"GCPad{i + 1}"; if (!Pad(ini.Get(s, "Device")) || !ini.Has(s, "Buttons/A")) foreach (var (k, v) in GameCube) ini.Set(s, k, v); ini.Set(s, "Device", DolphinDevice(pads[i], pads)); foreach (var (k, v) in Face(layout)) ini.Set(s, k, v); }
         });
-        // A Wii Remote layout is personal, so only move ones that already use a gamepad. Real Wii Remotes are left alone.
-        Edit(Path.Combine(cfg, "WiimoteNew.ini"), exe, own, ini => { for (var i = 0; i < Math.Min(4, pads.Count); i++) { var s = $"Wiimote{i + 1}"; if (Pad(ini.Get(s, "Device")) && ini.Get(s, "Source") is not "2") ini.Set(s, "Device", DolphinDevice(pads[i], pads)); } });
-        Edit(Path.Combine(cfg, "Dolphin.ini"), exe, own, ini => { for (var i = 0; i < Math.Min(4, pads.Count); i++) if (ini.Get("Core", $"SIDevice{i}") is null or "0") ini.Set("Core", $"SIDevice{i}", "6"); });
+        // A layout made for a gamepad is the player's own and only moves to the right controller. A Wii Remote that's still on the keyboard and mouse gets one.
+        // Real Wii Remotes are left alone. Games that take a GameCube controller get only that, or one player would count as two.
+        var taken = new HashSet<int>();
+        Edit(Path.Combine(cfg, "WiimoteNew.ini"), exe, own, ini => { for (var i = 0; i < Math.Min(4, pads.Count); i++) { var s = $"Wiimote{i + 1}"; if (ini.Get(s, "Source") is "2") continue; if (Pad(ini.Get(s, "Device"))) { ini.Set(s, "Device", DolphinDevice(pads[i], pads)); continue; }
+            if (wii is null) continue; if (!WiiMaps.TryGetValue(wii, out var map)) { ini.Set(s, "Source", "0"); continue; }
+            ini.Set(s, "Source", "1"); ini.Set(s, "Device", DolphinDevice(pads[i], pads)); foreach (var (k, v) in Remote.Concat(map)) ini.Set(s, k, v); taken.Add(i); } });
+        Edit(Path.Combine(cfg, "Dolphin.ini"), exe, own, ini => { for (var i = 0; i < Math.Min(4, pads.Count); i++) if (taken.Contains(i)) ini.Set("Core", $"SIDevice{i}", "0"); else if (ini.Get("Core", $"SIDevice{i}") is null or "0") ini.Set("Core", $"SIDevice{i}", "6"); });
     }
 
     // ---------- Cemu ----------

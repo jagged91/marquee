@@ -63,25 +63,28 @@ export function Behind({ src, own = true, dots }: { src?: string; own?: boolean;
   return <><div class={`behind ${whole ? "" : "soft"}`} style={{ backgroundImage: `url(${whole ? src : d.soft ?? src})` }} />{!whole && <img class={`hung ${dots && own ? "dots" : ""}`} src={src} alt="" />}</>;
 }
 const key = (s: Shelf) => s.id ?? s.title;
+/** Where the player last was on each page of rows. */
+export const lastAt = new Map<string, string>();
 /** How far down the rows the player is. */
 export const depth = signal(0);
 /** Rows that move under a fixed place. The one you're on always sits at the same height, with the words about it above. */
-export function Deck({ shelves, onOptions }: { shelves: Shelf[]; onOptions?: (e: Entry) => void }) {
-  const [at, setAt] = useState({ row: 0, col: {} as Record<string, number> }), wheel = useRef(0), m = measure();
-  const rows = shelves.filter((s) => s.spots.length), row = Math.min(at.row, rows.length - 1);
+export function Deck({ shelves, onOptions, keep }: { shelves: Shelf[]; onOptions?: (e: Entry) => void; /** Comes back to the same tile when the page is opened again. */ keep?: string }) {
+  const rows = shelves.filter((s) => s.spots.length), wheel = useRef(0), m = measure();
+  const [at, setAt] = useState(() => { const id = keep && lastAt.get(keep); for (const [r, s] of rows.entries()) { const i = id ? s.spots.findIndex((x) => x.id === id) : -1; if (i >= 0) return { row: r, col: { [key(s)]: i } as Record<string, number> }; } return { row: 0, col: {} as Record<string, number> }; }), begin = useRef(at);
+  const row = Math.min(at.row, rows.length - 1);
   useLayoutEffect(() => { depth.value = row; return () => { depth.value = 0; }; }, [row]);
-  const on = (r: number, i: number, s: Spot) => { hero.value = s.entry ?? null; s.look?.(); setAt((o) => (o.row === r && o.col[key(rows[r])] === i ? o : { row: r, col: { ...o.col, [key(rows[r])]: i } })); };
+  const on = (r: number, i: number, s: Spot) => { hero.value = s.entry ?? null; s.look?.(); if (keep) lastAt.set(keep, s.id); setAt((o) => (o.row === r && o.col[key(rows[r])] === i ? o : { row: r, col: { ...o.col, [key(rows[r])]: i } })); };
   // The browser must never scroll these by itself.
   const still = (ev: Event) => { const t = ev.currentTarget as HTMLElement; t.scrollTop = 0; t.scrollLeft = 0; };
   const colOf = (r: Shelf) => Math.min(at.col[key(r)] ?? 0, r.spots.length - 1), size = (r: Shelf) => { const w = r.wide ? m.w * 1.7 : m.w; return { w, h: r.wide ? w * 0.5636 : m.tall, all: (r.wide ? w * 0.5636 + 4 : m.tall) + 7.6 }; };
   const now = rows[row], it = now?.spots[colOf(now)]; const ys: number[] = []; rows.forEach((r, n) => { ys[n] = n ? ys[n - 1] + size(rows[n - 1]).all : 0; });
   return <div class="deck" onScroll={still} onWheel={(ev) => { const n = performance.now(); if (n - wheel.current < 160) return; wheel.current = n; const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) || ev.shiftKey ? (ev.deltaX + ev.deltaY > 0 ? "right" : "left") : ev.deltaY > 0 ? "down" : "up"; move(d); }}>
-    {it && <div class="tell words" key={key(now) + it.id} style={{ bottom: `calc(100vh - ${m.top - 6.4}rem)` }}>{it.from && <span class="src">{it.from}</span>}<strong translate={it.entry || it.caption ? false : undefined} data-long={sized(it.name)}>{it.name}</strong>{it.meta && <span class="sub">{it.meta}</span>}</div>}
+    {it && <div class="words-shade" style={{ bottom: `calc(100vh - ${m.top - 6.4}rem)` }} />}{it && <div class="tell words" key={key(now) + it.id} style={{ bottom: `calc(100vh - ${m.top - 6.4}rem)` }}>{it.from && <span class="src">{it.from}</span>}<strong translate={it.entry || it.caption ? false : undefined} data-long={sized(it.name)}>{it.name}</strong>{it.meta && <span class="sub">{it.meta}</span>}</div>}
     {rows.map((r, n) => { const d = n - row, col = colOf(r), z = size(r), fit = Math.max(1, Math.floor((m.across + m.gap) / (z.w + m.gap))), x = Math.min(col, Math.max(0, r.spots.length - fit)) * (z.w + m.gap);
       return <section key={key(r)} class={`shelf-row ${d === 0 ? "on" : d < 0 ? "past" : "next"} ${Math.abs(d) > 1 ? "far" : ""} ${r.wide ? "broad" : ""}`} data-row style={{ transform: `translate3d(0, ${m.top + ys[n] - ys[row]}rem, 0)`, "--tw": z.w + "rem", "--th": z.h + "rem" }}>
         <h2>{r.title}</h2>
         <div class="reel-row" style={{ transform: `translate3d(${-x}rem, 0, 0)`, gap: m.gap + "rem" }}>{r.spots.map((s, i) => { const lit = d === 0 && i === col;
-          return <button key={s.id} class={`spot ${lit ? "lit" : ""} ${s.away ? "away" : ""}`} data-f data-id={s.entry?.id} data-hwnd={s.hwnd} data-auto={n === 0 && i === 0 ? "" : undefined} aria-label={s.name} onFocus={() => on(n, i, s)} onClick={() => s.act()} onContextMenu={(ev) => { ev.preventDefault(); if (s.entry) onOptions?.(s.entry); else s.options?.(); }}>
+          return <button key={s.id} class={`spot ${lit ? "lit" : ""} ${s.away ? "away" : ""}`} data-f data-id={s.entry?.id} data-hwnd={s.hwnd} data-auto={n === begin.current.row && i === (begin.current.col[key(r)] ?? 0) ? "" : undefined} aria-label={s.name} onFocus={() => on(n, i, s)} onClick={() => s.act()} onContextMenu={(ev) => { ev.preventDefault(); if (s.entry) onOptions?.(s.entry); else s.options?.(); }}>
             {Math.abs(d) <= 2 && Math.abs(i - col) < 20 && <><span class="face">{s.face}{s.away && <i class="badge"><Fi g={"\uE896"} /></i>}</span>{s.caption && <span class="cap" translate={false}>{s.caption}</span>}</>}
           </button>; })}</div></section>; })}
   </div>;

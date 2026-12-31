@@ -24,6 +24,9 @@
 [data-accent="ice"] { --lamp: #86ccff; --on-lamp: #04192b; }
 [data-accent="mint"] { --lamp: #6be3b4; --on-lamp: #03221a; }
 @property --room { syntax: "<color>"; inherits: true; initial-value: transparent; }
+/* Registered, so the whole page can move from one picture's colors to the next instead of jumping. */
+@property --deep { syntax: "<color>"; inherits: true; initial-value: #14101f; } @property --paper { syntax: "<color>"; inherits: true; initial-value: #f0ebf2; }
+:root { transition: --deep .55s linear, --paper .55s linear; } :root[data-fx="light"] { transition: none; } @property --lit { syntax: "<percentage>"; inherits: true; initial-value: 0%; } .stage { transition: color .55s linear, --lit .55s linear; } :root[data-bright] .stage { --lit: 100%; } :root[data-fx="light"] .stage { transition: none; }
 html { font-size: calc(100vh / 84.375 * var(--scale)); background: var(--ink); }
 @media (max-aspect-ratio: 3/2) { html { font-size: calc(100vw / 137.5 * var(--scale)); } }
 * { box-sizing: border-box; margin: 0; }
@@ -45,7 +48,7 @@ b, strong { font-weight: 600; }
 :root { --pane: linear-gradient(160deg, #fff3, #ffffff0d), color-mix(in srgb, var(--ink) 75%, transparent); --ring: inset 0 0 0 .32rem var(--lamp), 0 1.9rem 4.1rem color-mix(in srgb, var(--ink) 38%, transparent); --blur: blur(2.4rem) saturate(1.7); }
 :root[data-fx="light"] { --blur: none; --pane: linear-gradient(160deg, #fff3, #ffffff14), color-mix(in srgb, var(--ink) 86%, transparent); }
 /* A bright picture turns Home around: dark letters, white glass. Anything on top of Home stays dark. */
-:root[data-bright] .stage, :root[data-bright] .backdrop { --ink: var(--paper); --text: var(--on-paper); --dim: var(--on-paper); --lamp: var(--on-paper); --on-lamp: #fff; --cut: #fff; --line: #0003; --pane: linear-gradient(160deg, #ffffffe0, #ffffffc2); --ring: inset 0 0 0 .32rem var(--lamp), 0 1.9rem 4.1rem #0003; }
+:root[data-bright] .stage { --ink: var(--paper); --text: var(--on-paper); --dim: var(--on-paper); --lamp: var(--on-paper); --on-lamp: #fff; --cut: #fff; --line: #0003; --pane: linear-gradient(160deg, #ffffffe0, #ffffffc2); --ring: inset 0 0 0 .32rem var(--lamp), 0 1.9rem 4.1rem #0003; }
 :root[data-bright]:not([data-bright-top]) .shell:not([data-deep]) .stage > .bar { --text: #fff; --lamp: #fff; --ink: var(--deep); color: #fff; } :root[data-bright-top]:not([data-bright]) .shell:not([data-deep]) .stage > .bar { --text: var(--on-paper); --lamp: var(--on-paper); --ink: var(--paper); color: var(--on-paper); }
 /* Plain background, solid colors. */
 :root[data-contrast] { --ink: #000; --ink-2: #000; --ink-3: #1c1c1c; --text: #fff; --dim: #fff; --line: #fff; --lamp: #fff; --on-lamp: #000; --pane: linear-gradient(#fff, #fff); --ring: inset 0 0 0 .32rem #fff; --blur: none; }
@@ -56,26 +59,29 @@ b, strong { font-weight: 600; }
 .shell, .stage { position: absolute; inset: 0; color: var(--text); } .stage { display: grid; grid-template: 9rem 1fr 9rem / minmax(0, 1fr); }
 .stage > .bar, .stage > .appbar { grid-area: 1 / 1; z-index: 2; } .stage > main { grid-area: 1 / 1 / 4 / 2; padding: 9rem 0; } .stage > .hints { grid-area: 3 / 1; z-index: 2; }
 /* Only what runs forever. Pausing an entrance would leave the page invisible. */
-.asleep .bulbs i, .asleep .busy::before, .asleep .backdrop > div, .asleep .room::before { animation-play-state: paused !important; }
+.asleep .bulbs i, .asleep .busy::before, .asleep .pic { animation-play-state: paused !important; }
 main { overflow-y: scroll; overflow-x: hidden; overscroll-behavior: none; mask-image: linear-gradient(transparent 5.9rem, #000 7.6rem, #000 calc(100% - 9rem), transparent calc(100% - 6.6rem)); }
-main:has(.deck, .whole) { overflow: hidden; padding: 0; mask-image: none; } main:has(.deck, .whole) .page { position: absolute; inset: 0; padding: 0; }
+main:has(.deck, .whole, .tabs.over) { overflow: hidden; padding: 0; mask-image: none; } main:has(.deck, .whole, .tabs.over) .page { position: absolute; inset: 0; padding: 0; }
 .page { position: relative; padding: 1.2rem var(--edge) 3rem; min-height: 100%; animation: enter .32s var(--out); }
 @keyframes enter { from { opacity: 0; transform: translateY(1.1rem); } }
-.backdrop { position: absolute; inset: 0; background: var(--ink); overflow: hidden; } .backdrop:not(.tinted) { --room: var(--glow); }
-.room { position: absolute; inset: 0; background: radial-gradient(94rem 60rem at 80% 10%, var(--room, var(--glow)), color-mix(in oklab, var(--room, var(--glow)) 42%, transparent) 48%, transparent); transition: --room .9s; }
-.backdrop > div { position: absolute; inset: 0; background: center 20% / cover no-repeat; animation: fade .6s ease-out; transition: opacity .22s; } .backdrop.between > div { opacity: .4; } .backdrop > div.out, .backdrop.between > div.out { opacity: 0; transition: opacity .5s; }
-.backdrop > .shade { animation: none; opacity: 1 !important; background: radial-gradient(96rem 48rem at 0 50%, color-mix(in srgb, var(--ink) 88%, transparent) 34%, color-mix(in srgb, var(--ink) 46%, transparent) 66%, transparent), linear-gradient(180deg, color-mix(in srgb, var(--top, var(--ink)) 80%, transparent) 10%, transparent 24%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 12%, color-mix(in srgb, var(--ink) 60%, transparent) 26%, transparent 46%); }
-:root[data-bright]:not([data-bright-top]) .shade { --top: var(--deep); } :root[data-bright-top]:not([data-bright]) .shade { --top: var(--paper); }
-[data-deep] .shade { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 84%, transparent) 40%, transparent 56%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 12%, color-mix(in srgb, var(--ink) 50%, transparent) 30%, transparent 46%); }
-:is([data-screen='recomps'], [data-screen='store']):not([data-deep]) .backdrop:not(.soft) .shade { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 80%, transparent) 10%, transparent 24%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 14%, color-mix(in srgb, var(--ink) 66%, transparent) 40%, color-mix(in srgb, var(--ink) 60%, transparent) 60%, transparent 78%); }
-.backdrop.soft .shade { background: color-mix(in srgb, var(--ink) 72%, transparent); }
-.backdrop.side .shade { background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 94%, transparent) 34%, color-mix(in srgb, var(--ink) 72%, transparent) 52%, transparent 78%), linear-gradient(180deg, color-mix(in srgb, var(--ink) 80%, transparent) 10%, transparent 24%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 90%, transparent) 10%, transparent 34%); }
-.backdrop > .framed { inset: 8.625rem var(--edge) auto auto; height: 21rem; border-radius: 2.25rem; overflow: hidden; box-shadow: 0 2.8rem 5.6rem #0009; background: color-mix(in srgb, var(--ink) 55%, transparent); transition: opacity .2s; } .framed img { display: block; height: 100%; max-width: 52rem; object-fit: cover; } .framed img.dots { image-rendering: pixelated; }
-.framed.large { height: auto !important; inset: 12.4rem var(--edge) auto auto !important; } .framed.large img { height: auto; width: auto; max-width: 44.6rem; max-height: 32rem; min-height: 24rem; object-fit: contain; }
+.backdrop { position: absolute; inset: 0; background: var(--ink); overflow: hidden; }
+/* One background, complete and opaque. The next one fades in over it, so there's never less than a whole picture on screen. */
+.vista { position: absolute; inset: 0; overflow: hidden; background: var(--ink); animation: fade .6s linear; } [data-theme="game"] .vista { --ink: var(--deep); } [data-theme="game"] .vista.bright { --ink: var(--paper); }
+.room { position: absolute; inset: 0; background: radial-gradient(94rem 60rem at 80% 10%, var(--tone), color-mix(in oklab, var(--tone) 42%, transparent) 48%, transparent); } .vista { --tone: var(--glow); } .vista[style*="--room"] { --tone: var(--room); }
+.pic, .pic img, .shade { position: absolute; inset: 0; width: 100%; height: 100%; } .pic img { object-fit: cover; object-position: center 20%; } .pic .sharp { animation: fade .5s linear; }
+.shade { background: radial-gradient(96rem 48rem at 0 50%, color-mix(in srgb, var(--ink) 88%, transparent) 34%, color-mix(in srgb, var(--ink) 46%, transparent) 66%, transparent), linear-gradient(180deg, color-mix(in srgb, var(--top, var(--ink)) 80%, transparent) 10%, transparent 24%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 12%, color-mix(in srgb, var(--ink) 60%, transparent) 26%, transparent 46%); transition: opacity .3s; }
+[data-theme="game"] .vista.bright:not(.bright-top) .shade { --top: var(--deep); } [data-theme="game"] .vista.bright-top:not(.bright) .shade { --top: var(--paper); }
+/* Further down the rows the words are higher up, so the shade is too. */
+.shade.low { opacity: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 84%, transparent) 40%, transparent 56%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 12%, color-mix(in srgb, var(--ink) 50%, transparent) 30%, transparent 46%); } [data-deep] .shade.low { opacity: 1; } [data-deep] .shade:has(+ .low) { opacity: 0; }
+.vista.paged .shade { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 80%, transparent) 10%, transparent 24%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 14%, color-mix(in srgb, var(--ink) 66%, transparent) 40%, color-mix(in srgb, var(--ink) 60%, transparent) 60%, transparent 78%); }
+.vista.soft .shade { background: color-mix(in srgb, var(--ink) 72%, transparent); }
+.vista.side .shade { background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 94%, transparent) 34%, color-mix(in srgb, var(--ink) 72%, transparent) 52%, transparent 78%), linear-gradient(180deg, color-mix(in srgb, var(--ink) 80%, transparent) 10%, transparent 24%), linear-gradient(0deg, color-mix(in srgb, var(--ink) 90%, transparent) 10%, transparent 34%); }
+.framed { position: absolute; inset: 8.625rem var(--edge) auto auto; height: 21rem; border-radius: 2.25rem; overflow: hidden; box-shadow: 0 2.8rem 5.6rem #0009; background: color-mix(in srgb, var(--ink) 55%, transparent); transition: opacity .2s; } .framed img { display: block; height: 100%; max-width: 52rem; object-fit: cover; } .framed img.dots { image-rendering: pixelated; }
+.framed.large { height: auto; inset: 12.4rem var(--edge) auto auto; } .framed.large img { height: auto; width: auto; max-width: 44.6rem; max-height: 32rem; min-height: 24rem; object-fit: contain; }
 [data-deep] .framed, [data-deep] .stands { opacity: 0; }
-.backdrop .stands { position: absolute; right: var(--edge); top: 9.4rem; width: 20.6rem; height: 20.6rem; color: color-mix(in oklab, var(--room) 45%, #fff); --cut: var(--room); transition: opacity .2s; }
+.backdrop .stands { position: absolute; right: var(--edge); top: 9.4rem; width: 20.6rem; height: 20.6rem; color: color-mix(in oklab, var(--tone) 45%, #fff); --cut: var(--tone); transition: opacity .2s; }
 .air { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--room); border: 0 solid var(--lamp); mix-blend-mode: screen; pointer-events: none; }
-:root:not([data-fx="light"]) .backdrop > div.whole-pic { animation: fade .55s ease-out, drift 38s ease-in-out .2s infinite alternate; }
+:root:not([data-fx="light"]) .vista:not(.soft) > .pic { animation: drift 38s ease-in-out .2s infinite alternate; }
 @keyframes drift { from { transform: scale(1.001); } to { transform: scale(1.075) translate3d(-.9%, -.7%, 0); } }
 @keyframes fade { from { opacity: 0; } }
 
@@ -91,7 +97,7 @@ main:has(.deck, .whole) { overflow: hidden; padding: 0; mask-image: none; } main
 .hints { display: flex; gap: 2.6rem; align-items: center; justify-content: flex-end; padding: 0 var(--edge); font-size: 1.6875rem; font-weight: 500; white-space: nowrap; }
 .hints > span { display: flex; align-items: center; gap: .95rem; } .hints > .left { margin-right: auto; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; }
 .glyph { display: inline-grid; place-items: center; min-width: 3rem; height: 3rem; border-radius: 1.5rem; border: .19rem solid currentColor; font: 600 1.6875rem/1 var(--body); letter-spacing: 0; vertical-align: middle; }
-.glyph.pill { padding: 0 .75rem; border-radius: .85rem; } .glyph .fi { font-size: 1.5rem; }
+.glyph.pill { padding: 0 .75rem; border-radius: .85rem; } .glyph .fi { font-size: 1.5rem; } .glyph.key { height: 2.7rem; padding: 0 .9rem; border-width: .15rem; border-radius: .7rem; font-size: 1.6875rem; font-weight: 500; white-space: nowrap; } .shortcut .value { display: flex; gap: .8rem; }
 
 /* ---------- rows on Home, Systems, Recomps, Store and Apps ---------- */
 /* The row you're on stays put. The rest move past it. */
@@ -104,7 +110,8 @@ main:has(.deck, .whole) { overflow: hidden; padding: 0; mask-image: none; } main
 /* What's known about the tile you're on. It keeps its place, so only the words change. */
 .words { position: absolute; left: var(--edge); width: 66rem; max-width: calc(100vw - 2 * var(--edge)); animation: fade .16s; z-index: 0; }
 /* Soft shade behind the words, so they read well on any picture. */
-.words::before { content: ""; position: absolute; inset: -6rem 6rem -9rem calc(-1 * var(--edge) - 20rem); z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 72%, transparent) 45%, transparent); }
+.words-shade { position: absolute; left: 0; width: 66rem; height: 22rem; pointer-events: none; } .words-shade::before { content: ""; position: absolute; inset: -6rem -6rem -9rem -20rem; background: radial-gradient(closest-side, color-mix(in srgb, var(--wash, var(--ink)) 72%, transparent) 45%, transparent); }
+[data-theme="game"] .words-shade { --wash: color-mix(in srgb, var(--paper) var(--lit), var(--deep)); }
 /* A tile never changes size. The one you're on gets glass around it. */
 .spot { flex: none; position: relative; width: var(--tw); --r: 1.3125rem; } .spot::before { content: ""; position: absolute; inset: -1rem; border-radius: 2.3rem; opacity: 0; } .spot.lit { z-index: 2; } .spot.lit::before { opacity: 1; background: var(--pane); backdrop-filter: var(--blur); box-shadow: var(--ring); }
 .spot:active .face { transform: scale(.985); }
@@ -147,7 +154,7 @@ main:has(.deck, .whole) { overflow: hidden; padding: 0; mask-image: none; } main
 .card { position: relative; display: block; flex: none; width: 11.25rem; --r: 1.3125rem; }
 .card::before { content: ""; position: absolute; inset: -1.5rem -1.5rem auto; height: calc(100% + 3.9rem); border-radius: 2.8125rem; opacity: 0; } .card:focus::before { opacity: 1; background: var(--pane); backdrop-filter: var(--blur); box-shadow: var(--ring); animation: open .22s var(--out); } .card:focus { z-index: 3; }
 .card .art { position: relative; display: grid; place-items: center; aspect-ratio: 120/172; border-radius: var(--r); background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
-.card .art > img, .card .art > .stand-in { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r); }
+.card .art > * { min-width: 0; min-height: 0; } .card .art > img, .card .art > .stand-in { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r); }
 .card .name { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 1.05rem; font-size: 1.6875rem; line-height: 1.25; font-weight: 500; letter-spacing: -.01em; overflow-wrap: break-word; }
 :root[data-airy] .card .name { letter-spacing: .02em; }
 .initial { font: 300 5rem/1 var(--display); } .initial.glyphface { font-size: 4rem; }
@@ -158,14 +165,14 @@ main:has(.deck, .whole) { overflow: hidden; padding: 0; mask-image: none; } main
 .port-mark { position: absolute; left: .6rem; bottom: .6rem; display: flex; align-items: center; gap: .3rem; height: 2.7rem; padding: 0 .8rem 0 .5rem; border-radius: 1.4rem; color: #fff; background: #000c; --cut: #000; font-size: 1.6875rem; font-weight: 600; } .port-mark .plat { width: 1.9rem; height: 1.9rem; }
 .glow { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r); } .glow img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.35); filter: blur(1.1rem) brightness(.5) saturate(1.25); } .card .art > img.box { position: relative; object-fit: contain; padding: .5rem; }
 .card.window .art { aspect-ratio: 16/9; } .live { position: absolute; left: .75rem; bottom: .75rem; font-style: normal; font-size: 1.6875rem; font-weight: 600; background: #000c; color: #fff; padding: .1rem .9rem; border-radius: 1.4rem; }
-.grid { position: relative; margin-top: 1.9rem; } .grid .card { left: 0; top: 0; } .grid.square .art { aspect-ratio: 1; } .grid.wide .art { aspect-ratio: 168/120; }
+.grid { position: relative; margin-top: 1.9rem; } .grid .card { left: 0; top: 0; } .grid.of-square .art { aspect-ratio: 1; } .grid.of-wide .art { aspect-ratio: 168/120; }
 :root[data-names="off"] .grid .card .name { display: none; }
 
 /* ---------- titles, tabs and chips ---------- */
 .title { display: flex; align-items: center; gap: 2.6rem; margin-bottom: 2.4rem; min-height: 7rem; } .title h1 { font-size: 4.3125rem; } .title > div p, .title > span { font-size: 1.6875rem; font-weight: 500; } .title > div p { margin-top: .9rem; } .title.system > .plat { width: 8.625rem; height: 8.625rem; --cut: var(--ink); }
-.tabs { display: flex; align-items: center; gap: 3.4rem; margin-bottom: 1.5rem; font-size: 1.6875rem; font-weight: 500; min-height: 3.75rem; } .page > .tabs, .page > .selecting { margin-top: -2.8rem; } .title .tabs { margin: 0 0 0 auto; } .tabs > div { display: flex; gap: 3.8rem; overflow: hidden; padding: 0 1.6rem; margin: 0 0 0 -1.6rem; } .tabs > div:has(+ .keys-r) { mask-image: linear-gradient(90deg, #000 calc(100% - 3.2rem), transparent); } .tabs button { position: relative; flex: none; height: 3.75rem; line-height: 3.75rem; white-space: nowrap; } .tabs button.on { font-weight: 600; } .tabs .keys-r { margin-left: auto; flex: none; display: flex; gap: 2.6rem; } .keys-r span:not(.glyph), .keys-r button { display: flex; align-items: center; gap: .95rem; }
+.tabs { display: flex; align-items: center; gap: 3.4rem; margin-bottom: 3.6rem; font-size: 1.6875rem; font-weight: 500; min-height: 3.75rem; } .page > .tabs, .page > .selecting { margin-top: -2.8rem; } .title .tabs { margin: 0 0 0 auto; } .tabs > div { display: flex; gap: 3.8rem; overflow: hidden; padding: 0 1.6rem; margin: 0 0 0 -1.6rem; } .tabs > div:has(+ .keys-r) { mask-image: linear-gradient(90deg, #000 calc(100% - 3.2rem), transparent); } .tabs button { position: relative; flex: none; height: 3.75rem; line-height: 3.75rem; white-space: nowrap; } .tabs button.on { font-weight: 600; } .tabs .keys-r { margin-left: auto; flex: none; display: flex; gap: 2.6rem; } .keys-r span:not(.glyph), .keys-r button { display: flex; align-items: center; gap: .95rem; }
 .tabs button:focus, .link:focus { border-radius: 2rem; background: var(--pane); box-shadow: var(--ring), 0 0 0 0 transparent; outline: .9rem solid transparent; } .tabs [data-f] { padding: 0 1.4rem; margin: 0 -1.4rem; } .tabs [data-f].on::after { inset: auto 1.4rem 0; } .tabs [data-f]:focus::after { opacity: 0; }
-.selecting { display: flex; gap: 3rem; align-items: center; min-height: 3.75rem; margin-bottom: 1.5rem; font-size: 1.6875rem; font-weight: 500; } .selecting b { font-size: 2.25rem; font-weight: 500; }
+.selecting { display: flex; gap: 3rem; align-items: center; min-height: 3.75rem; margin-bottom: 3.6rem; font-size: 1.6875rem; font-weight: 500; } .selecting b { font-size: 2.25rem; font-weight: 500; }
 .field { display: block; width: 100%; padding: 1.1rem 0; font-size: 2.6rem; font-weight: 300; border-bottom: .19rem solid var(--text); user-select: text; } .field::placeholder { color: var(--text); opacity: .72; } .field:focus { padding-inline: 2.2rem; border-radius: 2.8rem; border-color: transparent; background: var(--pane); box-shadow: var(--ring); }
 .shelf { margin-bottom: 3.6rem; } .shelf h2 { margin-bottom: 1.8rem; }
 
@@ -203,7 +210,7 @@ main:has(.deck, .whole) { overflow: hidden; padding: 0; mask-image: none; } main
 .pane { padding: 0 2.625rem; } .pane h2 { margin: 2.4rem 0 .6rem; font-size: 1.6875rem; font-weight: 600; letter-spacing: 0; } .pane h2:first-child { margin-top: .8rem; } .pane .lead { margin-bottom: 1.2rem; }
 
 /* ---------- moments ---------- */
-.empty { display: flex; flex-direction: column; align-items: flex-start; padding: 12rem 0; } main:has(.deck, .whole) .empty { padding: 20rem var(--edge); } .empty h1 { font-size: 6.9rem; margin-bottom: 1.8rem; } .empty p { max-width: 58ch; line-height: 1.55; } .empty .pair { display: flex; gap: 1.2rem; }
+.empty { display: flex; flex-direction: column; align-items: flex-start; padding: 12rem 0; } main:has(.deck, .whole, .tabs.over) .empty { padding: 20rem var(--edge); } .empty h1 { font-size: 6.9rem; margin-bottom: 1.8rem; } .empty p { max-width: 58ch; line-height: 1.55; } .empty .pair { display: flex; gap: 1.2rem; }
 .finding { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.6rem; padding: 0 18rem; text-align: center; } .finding h1 { font-size: 5.25rem; } .finding p { max-width: 54rem; line-height: 1.55; text-wrap: balance; } .finding .mark { width: 6.75rem; height: 6.75rem; } .finding .seek { width: 37.5rem; height: .75rem; border-radius: 1rem; background: color-mix(in srgb, var(--text) 30%, transparent); overflow: hidden; } .seek i { display: block; width: 34%; height: 100%; border-radius: 1rem; background: var(--text); animation: seek 1.8s ease-in-out infinite alternate; } @keyframes seek { to { transform: translateX(194%); } } .found { display: flex; gap: 1.3rem; height: 11rem; } .found .box, .found .bare { width: auto; height: 7.9rem; border-radius: .9rem; } .found .bare { width: 5.9rem; padding: .7rem; } .found .bare b { display: none; }
 .bulbs { display: inline-flex; gap: .9rem; padding: 1.6rem 0; } .bulbs i { width: .85rem; height: .85rem; border-radius: 50%; background: currentColor; animation: bulb .84s ease-in-out infinite; } @keyframes bulb { 0%, 60%, 100% { opacity: .22; } 25% { opacity: 1; } }
 .starting, .welcome, .splash { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.4rem; background: var(--ink); z-index: 20; animation: fade .2s; text-align: center; } .starting h1 { outline: none; max-width: 18em; }
@@ -218,7 +225,7 @@ code { font-family: Consolas, monospace; overflow-wrap: anywhere; }
 .quick .behind { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(1.4rem) brightness(.6); transform: scale(1.03); }
 .quick::before { content: ""; position: absolute; inset: 0; z-index: 0; transition: opacity .2s; } .quick .behind { z-index: 0; } .quick > .bar, .quick > .panel, .quick > .hints { z-index: 1; } .quick .behind + .bar::before { content: ""; position: absolute; inset: 0 0 -100vh; z-index: -1; background: linear-gradient(0deg, color-mix(in srgb, var(--ink) 95%, transparent) 22%, color-mix(in srgb, var(--ink) 84%, transparent) 44%, color-mix(in srgb, var(--ink) 20%, transparent) 72%, transparent 84%, color-mix(in srgb, var(--ink) 82%, transparent) 94%); pointer-events: none; transition: opacity .2s; }
 /* Over a game: the picture stays sharp, and only the part under the menu goes dark. */
-.quick:has(> .now) { background: none; } .quick .behind.now { filter: none; transform: none; } .quick:not(.wait):has(> .now) { animation: none; } .quick.wait > :is(.bar, .panel, .hints) { opacity: 0; animation: none; }
+.quick:has(> .now) { background: none; } .quick .behind.now { filter: none; transform: none; } .quick .behind.frost { filter: blur(1.8rem) saturate(1.2); transform: scale(1.04); mask-image: linear-gradient(#000 8rem, transparent 17rem, transparent 42%, #000 62%); } .quick:not(.wait):has(> .now) { animation: none; } .quick.wait > :is(.bar, .panel, .hints, .frost) { opacity: 0; animation: none; }
 .quick.plain { background: radial-gradient(90rem 50rem at 80% -10%, var(--glow), transparent 70%), var(--ink); }
 .quick .bar button { display: flex; align-items: center; gap: .9rem; } .quick .bar button .fi { font-size: 2rem; }
 .panel { align-self: end; min-width: 0; animation: enter .2s var(--out); } .panel header { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 2.4rem; padding: 0 var(--edge); } .panel header > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1.2rem; } .panel header p { font-size: 1.6875rem; font-weight: 500; max-width: 62ch; line-height: 1.5; } .panel header h1[data-long="3"] { font-size: 3.9rem; } .panel header h1[data-long="4"] { font-size: 3rem; max-width: 90rem; } .mini.square { flex: none; width: 9rem; height: 9rem; border-radius: 1.6rem; overflow: hidden; } .mini.square img { width: 100%; height: 100%; object-fit: cover; }
@@ -389,7 +396,7 @@ h1.logo { line-height: 0; margin: .8rem 0 1.1rem; } h1.logo img { max-width: 36r
 [data-big] .gamepage header { min-height: 0; max-width: none; } [data-big] .gamepage header h1 { font-size: 5rem; } [data-big] .gamepage header .gos { margin-top: 0; } [data-big] .hung { opacity: .25; }
 [data-big] .drive { grid-template-columns: 1fr auto; } [data-big] .drive .meter { display: none; }
 /* From 185% the header and the hints get closer to the edge too, and one row fills the screen. */
-[data-big="2"] .stage { grid-template-rows: 6.4rem 1fr 6rem; } [data-big="2"] .stage > main { padding: 6.6rem 0; mask-image: linear-gradient(transparent 5.2rem, #000 6.4rem, #000 calc(100% - 6.2rem), transparent calc(100% - 5.2rem)); } [data-big="2"] .stage > main:has(.deck, .whole) { padding: 0; mask-image: none; }
+[data-big="2"] .stage { grid-template-rows: 6.4rem 1fr 6rem; } [data-big="2"] .stage > main { padding: 6.6rem 0; mask-image: linear-gradient(transparent 5.2rem, #000 6.4rem, #000 calc(100% - 6.2rem), transparent calc(100% - 5.2rem)); } [data-big="2"] .stage > main:has(.deck, .whole, .tabs.over) { padding: 0; mask-image: none; }
 [data-big="2"] :is(.sheet, .gamepage) { grid-template-rows: 1fr 6rem; } [data-big="2"] .quick { grid-template-rows: 6.4rem 1fr 6rem; } [data-big="2"] .sheet-body { padding-top: 4rem; } [data-big="2"] .gamepage .scroll { padding-top: 5rem; }
 [data-big="2"] .shelf-row.next { opacity: 0; } [data-big="2"] .page > .tabs { margin-top: 0; }
 [data-big="2"] .hero-one { bottom: 13.6rem; gap: 1.4rem; } [data-big="2"] .hero-one h1.logo img { max-height: 9rem; } [data-big="2"] .one-go { bottom: 6.6rem; } [data-big="2"] .nextup { display: none; }
@@ -402,3 +409,20 @@ h1.logo { line-height: 0; margin: .8rem 0 1.1rem; } h1.logo img { max-width: 36r
 /* Editions of one game */
 .edition { width: calc(100% + 4.5rem); text-align: left; } .edition b .from { font-size: 2.25rem; font-weight: 500; } .edition small:not(.where) { display: block; } .edition.away .thumb { opacity: .55; }
 .gamepage section.eds-of { margin-bottom: 3rem; } .chip.ed { display: inline-flex; align-items: center; gap: 1.2rem; } .chip.ed small { font-size: 1.6875rem; font-weight: 400; }
+
+/* Choosing which game something is */
+.pick-game .boxed { flex: none; width: 5.4rem; height: 8.1rem; border-radius: 0.6rem; overflow: hidden; background: color-mix(in srgb, var(--text) 9%, transparent); display: grid; place-items: center; }
+.pick-game .boxed img { width: 100%; height: 100%; object-fit: cover; }
+.pick-game .boxed.sq { height: 5.4rem; background: none; }
+.pick-game small { overflow-wrap: anywhere; }
+.steps { margin: 0 0 2.4rem; padding: 0; list-style: none; counter-reset: n; display: grid; gap: 1.4rem; }
+.steps li { counter-increment: n; display: flex; gap: 1.6rem; opacity: .85; line-height: 1.45; }
+.steps li::before { content: counter(n); flex: none; width: 3.2rem; height: 3.2rem; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); font-weight: 600; }
+/* the store */
+.tabs.over { position: absolute; z-index: 3; left: var(--edge); right: var(--edge); top: 9.4rem; margin: 0; } .page > .tabs.over { margin-top: 0; } .tabs.over button { display: flex; align-items: center; gap: .8rem; } .page:has(> .tabs.over)::before { content: ""; position: absolute; z-index: 2; inset: 7rem 0 auto; height: 13rem; background: linear-gradient(transparent, color-mix(in srgb, var(--ink) 62%, transparent) 22% 46%, transparent); pointer-events: none; } main:has(.tabs.over) .finding { padding-top: 24rem; } [data-big="2"] .tabs.over { top: 7rem; }
+.wideface img.dots { image-rendering: pixelated; }
+.wideface .tag { position: absolute; left: 1rem; bottom: 1rem; padding: .5rem 1.1rem; border-radius: 1rem; background: #0b0d12e6; color: #fff; font-style: normal; font-size: 1.5rem; font-weight: 600; } .wideface .tag.sale { background: #b8f06a; color: #10160a; }
+.go small { margin-left: .9rem; font-size: 1.5rem; opacity: .8; }
+.result .thumb.shop { display: grid; place-items: center; font-size: 2.4rem; }
+.pick-game { display: flex; align-items: center; gap: 1.8rem; flex: none; width: calc(100% + 5.25rem); margin: .35rem -2.625rem 0; padding: 1rem 2.625rem; border-radius: 2.6rem; text-align: left; } .pick-game > span:last-child { display: grid; gap: .45rem; min-width: 0; } .pick-game b { font-size: 1.6875rem; font-weight: 500; } .pick-game small { font-size: 1.5rem; }
+.pick-game .boxed.sq .square { width: 100%; height: 100%; } .pick-game .boxed.sq .square img { width: 100%; height: 100%; object-fit: contain; }

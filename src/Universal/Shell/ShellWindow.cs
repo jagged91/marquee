@@ -27,11 +27,16 @@ internal sealed class ShellWindow : Window
         Title = "Universal"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Background = new SolidColorBrush(Color.FromRgb(11, 13, 23));
         Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; Content = view;
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/universal.ico"));
-        SourceInitialized += (_, _) => { Handle = new WindowInteropHelper(this).Handle; Cover(); };
+        SourceInitialized += (_, _) => { Handle = new WindowInteropHelper(this).Handle; Cover();
+            // The home button of a keyboard: Ctrl+Alt+Home, from inside any game or program.
+            HwndSource.FromHwnd(Handle)!.AddHook((nint _, int m, nint id, nint _, ref bool done) => { if (m == 0x312 && id == 1) { done = true; Hot?.Invoke(); } return 0; });
+            if (!Win32.RegisterHotKey(Handle, 1, 0x4003, 0x24)) Log.Warn("another program already uses Ctrl+Alt+Home");
+        };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(Cover);
     }
     /// <summary>For one-time use when the player asks to import their account. Never stored.</summary>
     public async Task<string> Cookies(string url) => string.Join("; ", (await Dispatcher.InvokeAsync(() => view.CoreWebView2.CookieManager.GetCookiesAsync(url)).Task.Unwrap()).Select(c => c.Name + "=" + c.Value));
+    public Action? Hot;
     public Func<string?> Screen = () => null; public Func<bool> Streaming = () => false;
     public void Cover()
     {

@@ -26,7 +26,7 @@ internal sealed class Art
 
 /// <summary>
 /// Finds artwork without API keys: Steam's local cache and CDN for PC games, the libretro thumbnail server for ROMs,
-/// the recomp catalog for PC versions of console games, SteamGridDB when the player has a key for it, and the program's own icon for everything else. Work is driven by what's on screen.
+/// the recomp catalog for PC versions of console games, and the program's own icon for everything else. SteamGridDB comes before all of them when the player has a key for it. Work is driven by what's on screen.
 /// </summary>
 internal sealed partial class ArtService
 {
@@ -59,12 +59,17 @@ internal sealed partial class ArtService
     public (int Games, int Missing) Count() { var l = lib.All.Where(Shows).ToList(); return (l.Count, l.Count(e => index.GetValueOrDefault(e.Id)?.Cover is null)); }
     /// <summary>Looks again for every game without a cover, even ones that came up empty lately.</summary>
     public void Missing() { var l = lib.All.Where(Shows).Where(e => index.GetValueOrDefault(e.Id)?.Cover is null).Select(e => e.Id).ToList(); foreach (var id in l) index.TryRemove(id, out _); Want(l); }
+    /// <summary>With a new and better source, every game is looked up again as it comes into view. What it has stays until something is found.</summary>
+    public void Again() { foreach (var (id, a) in index) if (!id.StartsWith("recomp:")) index[id] = new Art { Cover = a.Cover, Hero = a.Hero, Logo = a.Logo, Icon = a.Icon }; dirty = 1; }
     public void Forget(string id) { index.TryRemove(id, out _); dirty = 1; Want([id]); }
+    /// <summary>These pictures belong to another game. New ones get new names, so nothing keeps showing the old ones.</summary>
+    public void Wrong(string id) { if (index.TryGetValue(id, out var a)) foreach (var f in new[] { a.Cover, a.Hero, a.Logo, $"{id[..2]}/{id}-sharp.jpg" }) if (f != null && !f.Contains("-own-")) try { File.Delete(Path.Combine(Paths.Art, f)); } catch (IOException) { } renewed[id] = DateTime.Now.ToString("yyMMddHHmmss"); plain.TryRemove(id, out _); string? Own(string? f) => f?.Contains("-own-") == true ? f : null; index[id] = new Art { Cover = Own(a?.Cover), Hero = Own(a?.Hero), Logo = Own(a?.Logo) }; dirty = 1; Want([id]); }
+    static readonly ConcurrentDictionary<string, string> renewed = new();
     /// <summary>Other pictures that might suit: from Steam, or libretro for ROMs.</summary>
     public async Task<List<object>> Options(Entry e, string what)
     {
         var l = new List<object>(); void Add(string? u, string from) { if (u != null) l.Add(new { url = u, from }); }
-        try { foreach (var g in await Pictures(e.CustomName ?? e.Name, what)) Add(g.Url, "SteamGridDB"); } catch (IOException) { }
+        try { foreach (var g in await Pictures(await GridId(e), what)) Add(g.Url, "SteamGridDB"); } catch (IOException) { }
         if ((e.Recomp is { } rid ? Recomp?.Invoke(rid) : Console?.Invoke(e.System ?? e.Origin ?? "", e.CustomName ?? e.Name)) is { } pc) Add(what switch { "cover" => pc.Cover, "hero" => pc.Hero, _ => pc.Logo }, "PC version");
         if (e.Kind == Kind.Rom)
         {
@@ -140,11 +145,12 @@ internal sealed partial class ArtService
     async Task Find(Entry e, Art a)
     {
         if (e.EffectiveKind is Kind.Launcher or Kind.Emulator or Kind.App or Kind.Tool && e.SteamAppId is null) return;
+        if (settings.ArtOnline) await Grid(e, a);
         if (e.Kind == Kind.Rom)
         {
             // The box it came in, then the wide artwork and logo made for its PC version. A screenshot of the game is the last resort for the backdrop.
-            if (settings.ArtOnline && Console?.Invoke(e.System ?? "", e.CustomName ?? e.Name) is { } pc) { if (a.Hero?.Contains("-own-") != true && pc.Hero != null) a.Hero = Store(e.Id, "wide", await Get2(pc.Hero), 1920) ?? a.Hero; if (pc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(pc.Logo)); }
-            if (settings.ArtOnline) { await Libretro(e, a); if (a.Cover is null || a.Hero is null || a.Logo is null) await Grid(e, a); } if (Meta?.Invoke(e.Id) is { } own) { if (own.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(own.Cover), 720); if (own.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(own.Hero), 1920); } return;
+            if (settings.ArtOnline && Console?.Invoke(e.System ?? "", e.CustomName ?? e.Name) is { } pc) { if (a.Hero is not { } h || !h.Contains("-own-") && !h.Contains("-sg") && pc.Hero != null) a.Hero = Store(e.Id, "wide", await Get2(pc.Hero), 1920) ?? a.Hero; if (pc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(pc.Logo)); }
+            if (settings.ArtOnline) await Libretro(e, a); if (Meta?.Invoke(e.Id) is { } own) { if (own.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(own.Cover), 720); if (own.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(own.Hero), 1920); } return;
         }
         if (e.Recomp is { } rid && settings.ArtOnline && Recomp?.Invoke(rid) is { } rc)
         {
@@ -155,15 +161,14 @@ internal sealed partial class ArtService
             // Rebuilt by hand, or by something the catalog doesn't know: the original's box. The ribbon on it says it's the PC version.
             var plain = Rebuilt().Replace(Titles.Clean(e.CustomName ?? e.Name), "").Trim(' ', ':', '-');
             if (Console?.Invoke(from, plain) is { } pc) { if (pc.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(pc.Cover), 720); if (pc.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(pc.Hero), 1920); if (pc.Logo != null) a.Logo ??= Logo(e.Id, await Get2(pc.Logo)); }
-            await Libretro(e, a, from, plain); if (a.Cover is null) await Grid(e, a); return;
+            await Libretro(e, a, from, plain); return;
         }
         if (settings.ArtOnline && (Meta?.Invoke(e.Id) ?? Owned.Seeds.GetValueOrDefault(e.Id)) is { } m && (e.Source != "steam" || m.SteamId != null))
         {
             if (m.Cover != null) a.Cover ??= Store(e.Id, "cover", await Get2(m.Cover), 720); if (m.Hero != null) a.Hero ??= Store(e.Id, "hero", await Get2(m.Hero), 1920);
         }
-        var app = e.SteamAppId;
-        if (app is null && settings.ArtOnline) app = await SteamSearch(e.CustomName ?? e.Name);
-        if (app is null) { if (settings.ArtOnline) await Grid(e, a); return; }
+        var app = e.SteamAppId ?? (settings.ArtOnline ? await SteamFor(e) : null);
+        if (app is null) return;
         if (Stores.SteamDir is { } dir && Path.Combine(dir, "appcache", "librarycache", app) is var c && Directory.Exists(c))
         {
             string? L(string pat) => Directory.EnumerateFiles(c, pat, SearchOption.AllDirectories).FirstOrDefault();
@@ -174,7 +179,7 @@ internal sealed partial class ArtService
         const string cdn = "https://shared.steamstatic.com/store_item_assets/steam/apps/";
         a.Cover ??= Store(e.Id, "cover", await Get2($"{cdn}{app}/library_600x900.jpg"), 720);
         a.Hero ??= Store(e.Id, "hero", await Get2($"{cdn}{app}/library_hero.jpg"), 1920);
-        a.Logo ??= Logo(e.Id, await Get2($"{cdn}{app}/logo.png")); if (a.Cover is null || a.Hero is null || a.Logo is null) await Grid(e, a);
+        a.Logo ??= Logo(e.Id, await Get2($"{cdn}{app}/logo.png"));
         if (a.Cover is null || a.Hero is null)
         {
             var d = await Net.Http.GetFromJsonAsync<JsonElement>($"https://store.steampowered.com/api/appdetails?appids={app}&filters=basic,screenshots");
@@ -193,6 +198,8 @@ internal sealed partial class ArtService
     }
 
     static readonly SemaphoreSlim steamGate = new(1);
+    /// <summary>The Steam page about this game: its own, the one the player picked, or the one with the same name.</summary>
+    internal static async Task<string?> SteamFor(Entry e) => e.SteamAppId ?? (e.Match is { } m ? m == Matching.None ? null : m : await SteamSearch(e.CustomName ?? e.Name));
     internal static async Task<string?> SteamSearch(string name)
     {
         await steamGate.WaitAsync();
@@ -200,9 +207,7 @@ internal sealed partial class ArtService
         {
             var j = await Net.Http.GetFromJsonAsync<JsonElement>("https://store.steampowered.com/api/storesearch/?cc=us&l=en&term=" + Uri.EscapeDataString(name));
             await Task.Delay(250);
-            var want = Titles.Key(name); var items = j.GetProperty("items").EnumerateArray().Select(i => (Id: i.GetProperty("id").GetInt32().ToString(), Key: Titles.Key(i.GetProperty("name").GetString()!))).ToList();
-            // Only near-exact matches: wrong box art is worse than a clean generated tile.
-            return items.FirstOrDefault(i => i.Key == want).Id ?? (want.Length >= 8 ? items.FirstOrDefault(i => (i.Key.StartsWith(want) || want.StartsWith(i.Key)) && Math.Abs(i.Key.Length - want.Length) <= 18 && i.Key.Length >= 8).Id : null);
+            return Matching.Best(name, j.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("id").GetInt32().ToString(), i.GetProperty("name").GetString()!)));
         }
         finally { steamGate.Release(); }
     }
@@ -264,16 +269,32 @@ internal sealed partial class ArtService
         finally { gridGate.Release(); }
     }
     public async Task<bool> TryKey(string key) { var was = settings.GridKey; settings.GridKey = key; try { return await Sgdb("search/autocomplete/zelda") != null; } finally { settings.GridKey = was; } }
-    async Task<List<(string Url, string Thumb)>> Pictures(string name, string what)
+    /// <summary>Which of its games this is: by Steam id, or by name. Several can share a name, and then the year decides.</summary>
+    async Task<string?> GridId(Entry e)
     {
-        if (settings.GridKey is not { Length: > 0 } || await Sgdb("search/autocomplete/" + Uri.EscapeDataString(name)) is not { } found) return []; var key = Titles.Key(name); var hit = found.EnumerateArray().Select(g => (Id: g.GetProperty("id").GetInt32(), Key: Titles.Key(g.GetProperty("name").GetString() ?? ""))).FirstOrDefault(g => g.Key == key); if (hit.Id == 0) return [];
-        return await Sgdb(what switch { "cover" => $"grids/game/{hit.Id}?dimensions=600x900&types=static&nsfw=false&humor=false", "hero" => $"heroes/game/{hit.Id}?types=static&nsfw=false&humor=false", _ => $"logos/game/{hit.Id}?types=static&nsfw=false&humor=false" }) is { } d ? [.. d.EnumerateArray().Take(12).Select(x => (x.GetProperty("url").GetString()!, x.TryGetProperty("thumb", out var t) ? t.GetString()! : x.GetProperty("url").GetString()!))] : [];
+        if (settings.GridKey is not { Length: > 0 }) return null; if ((e.SteamAppId ?? (e.Match == Matching.None ? null : e.Match)) is { } app) return "steam/" + app;
+        var name = e.CustomName ?? e.Name; if (e.Kind == Kind.Port) name = Rebuilt().Replace(Titles.Clean(name), "").Trim(' ', ':', '-');
+        if (await Sgdb("search/autocomplete/" + Uri.EscapeDataString(name)) is not { } found) return null; var key = Titles.Key(name); var year = Editions.YearOf(Meta?.Invoke(e.Id)?.Released);
+        var l = found.EnumerateArray().Where(g => Titles.Key(g.GetProperty("name").GetString() ?? "") == key).Select(g => (Id: g.GetProperty("id").GetInt32(), Year: g.TryGetProperty("release_date", out var d) && d.ValueKind == JsonValueKind.Number ? DateTimeOffset.FromUnixTimeSeconds(d.GetInt64()).Year : (int?)null)).ToList();
+        return l.Count == 0 ? null : "game/" + (year is null ? l[0] : l.OrderBy(x => x.Year is { } y ? Math.Abs(y - year.Value) : 100).First()).Id;
     }
+    async Task<List<(string Url, string Thumb)>> Pictures(string? game, string what)
+    {
+        if (game is null) return [];
+        return await Sgdb(what switch { "cover" => $"grids/{game}?dimensions=600x900&types=static&nsfw=false&humor=false", "hero" => $"heroes/{game}?types=static&nsfw=false&humor=false", _ => $"logos/{game}?types=static&nsfw=false&humor=false" }) is { } d ? [.. d.EnumerateArray().Take(12).Select(x => (x.GetProperty("url").GetString()!, x.TryGetProperty("thumb", out var t) ? t.GetString()! : x.GetProperty("url").GetString()!))] : [];
+    }
+    /// <summary>Its pictures replace any others, except the ones the player chose.</summary>
     async Task Grid(Entry e, Art a)
     {
-        if (settings.GridKey is not { Length: > 0 }) return; var n = e.CustomName ?? e.Name;
-        try { if (a.Cover is null && await Pictures(n, "cover") is [var c, ..]) a.Cover = Store(e.Id, "cover", await Get2(c.Url), 720); if (a.Hero is null && await Pictures(n, "hero") is [var h, ..]) a.Hero = Store(e.Id, "hero", await Get2(h.Url), 1920); if (a.Logo is null && await Pictures(n, "logo") is [var l, ..]) a.Logo = Logo(e.Id, await Get2(l.Url)); }
-        catch (IOException x) { Log.Warn("SteamGridDB: " + x.Message); }
+        if (settings.GridKey is not { Length: > 0 }) return; static bool Own(string? f) => f?.Contains("-own-") == true;
+        try
+        {
+            if (await GridId(e) is not { } g) return;
+            if (!Own(a.Cover) && await Pictures(g, "cover") is [var c, ..]) a.Cover = Store(e.Id, "cover-sg", await Get2(c.Url), 720) ?? a.Cover;
+            if (!Own(a.Hero) && await Pictures(g, "hero") is [var h, ..]) a.Hero = Store(e.Id, "hero-sg", await Get2(h.Url), 1920) ?? a.Hero;
+            if (!Own(a.Logo) && await Pictures(g, "logo") is [var l, ..]) a.Logo = Logo(e.Id, await Get2(l.Url), "logo-sg") ?? a.Logo;
+        }
+        catch (Exception x) when (x is IOException or HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("SteamGridDB: " + x.Message); }
     }
 
     // ---------- images ----------
@@ -306,7 +327,7 @@ internal sealed partial class ArtService
     }
     static string Write(string id, string what, string ext, BitmapEncoder enc, string? rel = null)
     {
-        rel ??= $"{id[..2]}/{id}-{what}.{ext}"; var path = Path.Combine(Paths.Art, rel); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        rel ??= $"{id[..2]}/{id}-{what}{(renewed.TryGetValue(id, out var r) && what.Split('-')[0] is "cover" or "hero" or "logo" or "wide" && !what.Contains("-own-") ? "-" + r : "")}.{ext}"; var path = Path.Combine(Paths.Art, rel); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using var o = File.Create(path); enc.Save(o); return rel;
     }
 

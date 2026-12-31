@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call } from "./bridge";
-import { focus, focusFirst, pushFloor, restore, pushHandler, type Button } from "./nav";
+import { focus, focusFirst, pushFloor, restore, pushHandler, using, type Button } from "./nav";
 import { PlatformIcon } from "./icons";
 import { sfx } from "./sfx";
 import { columns, POSTER, remPx, sized } from "./deck";
@@ -16,7 +16,9 @@ const LABEL: Record<string, Record<string, string>> = {
   nintendo: { a: "B", b: "A", x: "Y", y: "X", lb: "L", rb: "R", lt: "ZL", rt: "ZR", menu: "+", view: "−" },
 };
 const STICKS: Record<string, string> = { l3: "LS", r3: "RS" };
-export const Glyph = ({ b }: { b: string }) => <span class={`glyph ${b.length > 1 ? "pill" : ""}`} data-pad={family.value} data-b={b}>{b === "menu" && family.value !== "nintendo" ? <i class="fi">{"\uE700"}</i> : b === "view" && family.value === "xbox" ? <i class="fi">{"\uE7C4"}</i> : STICKS[b] ? (family.value === "playstation" ? b.toUpperCase() : STICKS[b]) : LABEL[family.value][b]}</span>;
+/** The same buttons on a keyboard. */
+export const KEYS: Record<string, string> = { a: "Enter", b: "Esc", x: "F2", y: "/", lb: "Shift Tab", rb: "Tab", lt: "Page Up", rt: "Page Down", menu: "F1", view: "F4", l3: "F6", r3: "" };
+export const Glyph = ({ b }: { b: string }) => using.value === "keys" ? KEYS[b] ? <span class="glyph pill key" translate={false} data-b={b}>{KEYS[b]}</span> : null : <span class={`glyph ${b.length > 1 ? "pill" : ""}`} data-pad={family.value} data-b={b}>{b === "menu" && family.value !== "nintendo" ? <i class="fi">{"\uE700"}</i> : b === "view" && family.value === "xbox" ? <i class="fi">{"\uE7C4"}</i> : STICKS[b] ? (family.value === "playstation" ? b.toUpperCase() : STICKS[b]) : LABEL[family.value][b]}</span>;
 export type HintSpec = [string, string][];
 export const Hints = ({ items, left }: { items: HintSpec; left?: string }) => <footer class="hints">{left && <span class="left">{left}</span>}{items.map(([b, t]) => <span key={b}>{b.split("+").map((x) => <Glyph key={x} b={x} />)}{t}</span>)}</footer>;
 
@@ -48,6 +50,12 @@ export const From = ({ e }: { e: Entry }) => { const id = e.kind === "rom" ? e.s
 /** How many editions there are, when there's more than one. */
 export const howMany = (e: Entry) => (e.eds ? say("{0} editions").replace("{0}", String(e.eds.length)) : "");
 export const Count = ({ e }: { e: Entry }) => (e.eds ? <span class="eds">{howMany(e)}</span> : null);
+/** Games are played. Everything else is opened and used. */
+export function usedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min of use` : `${m / 60 < 10 ? (m / 60).toLocaleString(undefined, { maximumFractionDigits: 1 }) : Math.round(m / 60).toLocaleString()} hours of use`; }
+export function opened(iso?: string) {
+  if (!iso) return ""; const at = new Date(iso), d = (Date.now() - at.getTime()) / 86400000;
+  return d < 1 && at.getDate() === new Date().getDate() ? "Opened today" : d < 2 ? "Opened yesterday" : d < 14 ? `Opened ${Math.floor(d)} days ago` : `Last opened ${at.toLocaleDateString(undefined, { month: "short", day: "numeric", year: d > 300 ? "numeric" : undefined })}`;
+}
 export function playedFor(s: number) { if (s < 60) return ""; const m = Math.round(s / 60); return m < 60 ? `${m} min played` : `${m / 60 < 10 ? (m / 60).toLocaleString(undefined, { maximumFractionDigits: 1 }) : Math.round(m / 60).toLocaleString()} hours played`; }
 export function ago(iso?: string) {
   if (!iso) return ""; const d = (Date.now() - new Date(iso).getTime()) / 86400000;
@@ -123,7 +131,7 @@ export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { ma
 
   const first = Math.max(0, Math.floor(m.top / m.h) - 2) * m.cols, last = m.h ? Math.min(items.length, (Math.ceil((m.top + m.view) / m.h) + 2) * m.cols) : 0;
   return (
-    <div class={`grid ${kind}`} ref={box} onFocusCapture={(ev) => { const d = (ev.target as HTMLElement).dataset; if (d.id) was.current = { id: d.id, i: Number(d.i) }; }} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
+    <div class={`grid of-${kind}`} ref={box} onFocusCapture={(ev) => { const d = (ev.target as HTMLElement).dataset; if (d.id) was.current = { id: d.id, i: Number(d.i) }; }} style={{ height: Math.ceil(items.length / m.cols) * m.h + "px" }}>
       {m.w > 0 && items.slice(first, last).map((e, k) => { const i = first + k; return <Card key={e.game ?? e.id} e={e} i={i} onOptions={onOptions} onPlay={onPlay} marked={marked?.has(e.id)} auto={i === 0} style={{ position: "absolute", width: m.w + "px", transform: `translate(${(i % m.cols) * (m.w + m.gap)}px, ${Math.floor(i / m.cols) * m.h}px)` }} />; })}
     </div>
   );
@@ -190,7 +198,7 @@ export function PickPath({ title, ext, folder, start, onPick, onClose }: { title
     {d && !items.length && <p class="lead">Nothing here to choose. <Glyph b="b" /> goes up a folder.</p>}</Sheet>;
 }
 /** One line of text, in its own sheet. */
-export function Write({ title, lead, value, placeholder, onSave, onClose }: { title: string; lead?: ComponentChildren; value: string; placeholder: string; onSave: (v: string) => void; onClose: () => void }) {
+export function Write({ title, lead, value, placeholder, yes = "Save", onSave, onClose }: { title: string; yes?: string; lead?: ComponentChildren; value: string; placeholder: string; onSave: (v: string) => void; onClose: () => void }) {
   const [t, setT] = useState(value), save = () => { onSave(t.trim()); onClose(); };
-  return <Sheet label={title} onClose={onClose}><h1>{title}</h1>{lead && <p class="lead">{lead}</p>}<Field auto value={t} set={setT} placeholder={placeholder} onEnter={save} /><Item title="Save" onClick={save} /></Sheet>;
+  return <Sheet label={title} onClose={onClose}><h1>{title}</h1>{lead && <p class="lead">{lead}</p>}<Field auto value={t} set={setT} placeholder={placeholder} onEnter={save} /><Item title={yes} onClick={save} /></Sheet>;
 }

@@ -1,7 +1,7 @@
 import { say } from "../words";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppPlate, Box, Deck, Fi, Plate, Poster, ratioOf, remPx, sized, type Shelf, type Spot } from "../deck";
-import { ago, Count, From, GameName, playedFor, sourceName, usePad } from "../components";
+import { ago, Count, From, GameName, opened, playedFor, sourceName, usedFor, usePad } from "../components";
 import { useColor } from "../themes";
 import { art, byId, here, hero, launch, library, playable, press, scan, settings, shown, sysById, want, windows, type Entry, type Win } from "../state";
 import { byName } from "../state";
@@ -15,7 +15,7 @@ import { BUILTIN, NothingYet, openOptions, showWindow, systemCounts, systemSpot 
 /** For the second half of a line. */
 export const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** Where from, when last and for how long, in one line. */
-export const story = (e: Entry) => [ago(e.last), playedFor(e.played)].filter(Boolean).map(say).join(", ") || say(playable(e) ? "Not played yet" : "");
+export const story = (e: Entry) => (playable(e) ? [ago(e.last), playedFor(e.played)] : [opened(e.last), usedFor(e.played)]).filter(Boolean).map(say).join(", ") || say(playable(e) ? "Not played yet" : "");
 export function AppSquare({ e }: { e: Entry }) {
   useEffect(() => want(e), [e.id]); const c = useColor(art(e.icon) ?? undefined);
   return <span class="square" style={c ? { "--tint": c } : undefined}>{e.icon ? <img src={art(e.icon)} alt="" /> : <b>{e.name[0]}</b>}</span>;

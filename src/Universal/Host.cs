@@ -19,16 +19,16 @@ namespace Universal;
 internal sealed partial class Host : IDisposable
 {
     readonly Settings settings = Settings.Load(); readonly int testPort;
-    readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Backends backends;
-    readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly KeyboardOverlay keyboard = new();
+    readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Shops shops; readonly Backends backends;
+    readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly GuideOverlay guide = new(); readonly KeyboardOverlay keyboard = new();
     readonly RemotePlay remote; readonly Updater updater; BrowserWindow? browser; bool restored;
 
     public Host(int port)
     {
-        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
+        testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); shops = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings);
         addons = new(settings); meta = new(lib, settings) { Extra = addons.Details }; addons.Describe = e => addons.Playnite.Describe(e, meta.For(e), lib.Systems.FirstOrDefault(s => s.Id == e.System)); addons.Playnite.Games = () => lib.All.Where(e => Kind.Playable(e.EffectiveKind)).Select(addons.Describe); addons.Playnite.News = Heard; lib.AddOns = addons; launcher.AddOns = addons; art.Meta = meta.Found; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
-        router = new() { Settings = settings, CurrentMode = wm.ModeNow, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps(); updater = new(store, recomps, addons, remote!, settings); updater.Changed += j => shell.Emit("job", j);
+        router = new() { Settings = settings, CurrentMode = wm.ModeNow, InGame = wm.InGame, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps(); updater = new(store, recomps, addons, remote!, settings); updater.Changed += j => shell.Emit("job", j);
     }
 
     void Ui(Action a) => shell.Dispatcher.BeginInvoke(a);
@@ -39,8 +39,8 @@ internal sealed partial class Host : IDisposable
         await shell.Load(testPort);
 
         shell.Music(settings.MusicFolder); meta.Changed += () => shell.Emit("library"); addons.Tell("appStarted", []); _ = Task.Run(async () => { await Task.Delay(2500); await addons.Playnite.Settle(); }); _ = Task.Run(() => Around.Run([settings.OnStart], new() { ["EVENT"] = "appStarted" }, false));
-        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game } it) _ = Task.Run(() => Dress(fresh, it)); if (RemotePlay.Hosts.Contains(j.Repo)) { if (j.Stage == "setup" && j.Error is null) remote.Stop().Wait(10_000); else if (j.Stage == "done" || j.Error != null) _ = Task.Run(remote.Restart); } };
-        wm.Changed += () => shell.Emit("windows", Windows());
+        lib.Changed += () => shell.Emit("library"); lib.Progress += p => shell.Emit("scan", p); art.Ready += (id, a) => shell.Emit("art", new { id, a.Cover, a.Hero, a.Icon, a.Logo }); store.JobChanged += j => { shell.Emit("job", j); if (j.Stage == "done" && j.EntryId is { } fresh && settings.ArtOnline && store.Item(j.Repo) is { Kind: Kind.Game or StoreList.Homebrew } it) _ = Task.Run(() => Dress(fresh, it)); if (RemotePlay.Hosts.Contains(j.Repo)) { if (j.Stage == "setup" && j.Error is null) remote.Stop().Wait(10_000); else if (j.Stage == "done" || j.Error != null) _ = Task.Run(remote.Restart); } };
+        wm.Changed += () => { shell.Emit("windows", Windows()); Guide(); }; shell.Hot = HomeButton;
         wm.SessionEnded += s => Ended(s);
         wm.SessionWindow += s => { shell.Emit("started", new { id = s.Entry.Id }); ShowPlaying(); };
         media = new(m => shell.Emit("media", m)); _ = media.Start();
@@ -55,15 +55,16 @@ internal sealed partial class Host : IDisposable
         pads.DevicesChanged += () => { shell.Emit("pads", pads.Connected); _ = PadsMoved(); };
         router.UiButton += (b, rep) => { if (shell.Apps.TryGetValue(Win32.GetForegroundWindow(), out var a)) shell.Emit(a, "pad", new { b, rep }); else shell.Emit("pad", new { b, rep }); }; wm.Pages = shell.Apps.ContainsKey; router.KeyboardButton += (b, _) => Ui(() => keyboard.Button(b)); keyboard.Into = (text, key) => { if (wm.ModeNow() != Mode.Pane) return false; addons.Playnite.Pad(text is null ? "key" : "type", text ?? key.ToString()); return true; }; router.PaneButton += (b, _) => addons.Playnite.Pad(b);
         router.Home += HomeButton; router.Chord += Chord; router.CursorMoved += cursor.Track; router.ToggleKeyboard += () => Ui(ToggleKeyboard);
-        router.MouseActive += on => Ui(() => { if (on) cursor.ShowAt(); else { cursor.Away(); var at = Win32.GetForegroundWindow(); if (wm.ModeNow() == Mode.Game) Park(at); } });
+        router.MouseActive += on => Ui(() => { Guide(); if (on) cursor.ShowAt(); else { cursor.Away(); var at = Win32.GetForegroundWindow(); if (wm.ModeNow() == Mode.Game) Park(at); } });
         router.AppButton += b => browser is { } w && Win32.GetForegroundWindow() == w.Handle && w.Dispatcher.Invoke(() => w.Pad(b));
-        keyboard.Closed_ += () => shell.Emit("keyboard", false); keyboard.Opened += () => shell.Emit("keyboard", true);
-        if (settings.ArtOnline) _ = Task.Run(async () => { foreach (var i in store.InstalledList) if (i.EntryId is { } id && store.Item(i.Repo) is { Kind: Kind.Game } it && (art.Get(id)?.Cover is null || art.Get(id)?.Hero is null)) await Dress(id, it); });
+        keyboard.Closed_ += () => { shell.Emit("keyboard", false); Guide(); }; keyboard.Opened += () => { shell.Emit("keyboard", true); Guide(); };
+        if (settings.ArtOnline) _ = Task.Run(async () => { foreach (var i in store.InstalledList) if (i.EntryId is { } id && store.Item(i.Repo) is { Kind: Kind.Game or StoreList.Homebrew } it && (it.Kind == Kind.Game && art.Get(id)?.Cover is null || art.Get(id)?.Hero is null)) await Dress(id, it); });
         _ = Task.Run(() => new PadSetup().Restore()); // in case the PC went down mid-game
         Taskbar.StartGuard(); wm.Start(); pads.Start(); shell.FocusView();
         if (testPort > 0) _ = TestPort();
         // First run does the whole PC; after that, just the places games are known to live.
         _ = Task.Run(async () => { await Task.Delay(1200); if ((settings.WelcomeDone || settings.LastFullScan != null) && settings.ScanWhen != "never" && !(settings.ScanWhen == "daily" && settings.LastScan > DateTime.Now.AddDays(-1))) await Scan(false); else _ = meta.Fill(); });
+        store.Restocked += () => shell.Emit("store"); store.Arrived = (e, i) => { if (i.Kind == StoreList.Homebrew) meta.Put(e.Id, new() { About = i.About, Developers = i.By is null ? null : [i.By] }); }; _ = Task.Run(store.Restock);
         _ = Expect(); _ = Daily(); _ = Task.Run(remote.Apply);
     }
 
@@ -115,7 +116,7 @@ internal sealed partial class Host : IDisposable
         var w = (away ? wm.Find(fg) : null) ?? list.Where(x => x.LastActive != default || x.Session?.IsGame == true).OrderByDescending(x => x.Session?.IsGame == true).ThenByDescending(x => x.LastActive).FirstOrDefault();
         var behind = away && wm.Active ? wm.Snapshot(true) : null; opening = away; var ready = quickReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui(hud.Hide); pads.Rumble(0x2000, 0x3000, 40);
-        shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, behind, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : null });
+        shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, behind, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : away ? null : "power" });
         if (!away) return;
         await Task.WhenAny(ready.Task, Task.Delay(700)); opening = false; if (w is null) { GoHome(); return; }
         Ui(() => { wm.StopWaiting(); keyboard.Dismiss(); wm.Active = true; restored = false; shell.SetBusy(false); Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("front", true); wm.HoldBack(Win32.GetForegroundWindow()); });
@@ -130,7 +131,7 @@ internal sealed partial class Host : IDisposable
     void SetPointer(nint h, bool on)
     {
         if (wm.SetMouse(h, on) is not { } w) return;
-        if (w.Session is { IsGame: true } s) lib.Update(s.Entry.Id, e => e.Input = on ? "mouse" : "pad"); // an emulator runs many games, so this belongs to the game
+        if (w.Session is { IsGame: true } s) { if (wm.IsItself(h)) lib.Update(s.Entry.Id, e => e.Input = on ? "mouse" : "pad"); /* an emulator runs many games, so this belongs to the game */ }
         else if (w.Pid != Environment.ProcessId && Path.GetFileName(w.Exe) is { Length: > 0 } exe) { settings.Pointer[exe.ToLowerInvariant()] = on; settings.Save(); }
         if (on) Say("Pointer on", "Left stick moves, A clicks, X right-clicks, right stick scrolls, Y opens the keyboard."); else Say("Pointer off", "The controller goes straight to the program.");
     }
@@ -190,6 +191,7 @@ internal sealed partial class Host : IDisposable
         await Task.Delay(1200); // its own settings go back first
         var again = lib.Get(id) ?? r.S.Entry; await Task.Run(() => launcher.Launch(again, r.S.Variant, slot)); return new { ok = true };
     }
+    void Guide() { var on = router.CurrentMode() == Mode.Mouse && !keyboard.IsOpen && pads.Connected.Count > 0 && wm.Beside(); Ui(() => guide.Set(on)); }
     void ToggleKeyboard() { if (keyboard.IsOpen) keyboard.Dismiss(); else keyboard.Open(); }
     async Task TakePicture(nint h)
     {
@@ -243,7 +245,7 @@ internal sealed partial class Host : IDisposable
     async Task Dress(string id, CatalogItem it)
     {
         await Task.Delay(6000); // the usual search goes first
-        foreach (var (what, from) in new[] { ("hero", it.Shot), ("cover", it.Icon ?? it.Shot) })
+        foreach (var (what, from) in new[] { ("hero", it.Shot), ("cover", it.Kind == StoreList.Homebrew ? null : it.Icon ?? it.Shot) })
             try { var has = art.Get(id); var url = from is null || from.Contains('/') ? from : Paths.Bundled(from); if (url != null && (what == "hero" ? has?.Hero : has?.Cover) is null) await art.Use(id, what, url); } catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or TaskCanceledException) { Log.Warn($"pictures for {it.Name}: {e.Message}"); }
     }
     async Task OpenApp(string name, string? at)
@@ -316,7 +318,7 @@ internal sealed partial class Host : IDisposable
                 return new
                 {
                     path = e.Files?[0].Path ?? e.Launch.Target, dir = e.InstallDir, args = e.ExtraArgs, emulators = all?.Select(Copy), chosen = all is null ? null : LibraryService.Find(all, e.Emulator)?.Key, uses = use?.Name,
-                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.Retro, e.SteamInput, e.SetUpPads, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canTune = use is { Managed: true }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
+                    command = use?.Profile.Args, version = e.Version is null ? -1 : e.Files?.FindIndex(f => f.Path == e.Version) ?? -1, e.Resume, e.Retro, e.SteamInput, e.SetUpPads, e.Wii, canResume = use is { Managed: true, EmulatorId: "retroarch" }, canTune = use is { Managed: true }, canPads = use != null && !Policy.HandsOff(e.System) && PadSetup.Supported.Contains(use.EmulatorId), steam = SteamBridge.Installed, github = store.InstalledList.FirstOrDefault(i => i.EntryId == e.Id)?.Repo
                 };
             }
             case "game.menu": { var e = E(); var r = Running(e.Id); return new { layout = SteamLayout(e, r?.S) is > 0, rejoin = r?.S.HasPads == true, stale = r?.S.Id == padsStale, keeps = r?.S.Backend == "retroarch", hwnd = r?.Hwnd.ToString(), can = r?.S.Backend is { } b ? Backends.Commands(b).Select(c => c.Id) : [], states = await Task.Run(() => backends.StatesFor(e).Take(12).Select(s => new { s.Slot, s.At, s.Shot })) }; }
@@ -377,7 +379,7 @@ internal sealed partial class Host : IDisposable
             case "media.do": await (media ?? throw new IOException("Nothing is playing.")).Do(S("what")); return true;
 
             case "app": await await shell.Dispatcher.InvokeAsync(() => OpenApp(S("name"), p.TryGetProperty("at", out var spot) && spot.ValueKind == JsonValueKind.String ? spot.GetString() : null)); return true;
-            case "app.leave": { var to = S("to"); CloseApp(S("name")); if (to == "files") await await shell.Dispatcher.InvokeAsync(() => OpenApp(to, O("at"))); else if (to is "store" or "settings" or "recomps" or "games" or "systems") shell.Emit("go", new { to, view = p.TryGetProperty("view", out var v) ? v : (JsonElement?)null }); return true; }
+            case "app.leave": { var to = S("to"); CloseApp(S("name")); if (to == "files") await await shell.Dispatcher.InvokeAsync(() => OpenApp(to, O("at"))); else if (to is "store" or "settings" or "recomps" or "games" or "systems" or "media") shell.Emit("go", new { to, view = p.TryGetProperty("view", out var v) ? v : (JsonElement?)null }); return true; }
             case "app.start": { var id = E().Id; GoHome(); shell.Emit("start", new { id }); return true; }
             case "quick.ready": quickReady?.TrySetResult(); return true;
             case "capture": { var h = H(); await Task.Run(() => Back(h)); for (var i = 0; i < 20 && Win32.GetForegroundWindow() != h; i++) await Task.Delay(100); await Task.Delay(900); await TakePicture(h); return true; }
@@ -405,6 +407,11 @@ internal sealed partial class Host : IDisposable
             case "store.catalog": return new { items = store.Catalog, installed = store.InstalledList, jobs = store.Jobs };
             case "store.best": return store.Best(S("system"));
             case "store.search": return await store.Search(S("q"));
+            case "shop.front": return await shops.Front();
+            case "shop.search": return await shops.Search(S("q"));
+            case "shop.details": return await shops.Details(S("id"));
+            case "shop.pics": { var l = L("urls").Where(u => u.StartsWith("https://")).Take(200).ToList(); var got = await ArtService.Local(l); return l.Select((u, i) => (u, p: got[i])).Where(x => x.p != null).DistinctBy(x => x.u).ToDictionary(x => x.u, x => x.p); }
+            case "shop.open": { if (shops.Open(S("id"), S("shop")) is { } web) await OpenBrowser(web); return true; }
             case "store.shelf": return await store.Shelf(S("id"));
             case "store.details": return await store.Details(S("repo"));
             case "store.install": store.Install(S("repo"), O("asset")); return true;

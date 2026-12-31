@@ -335,7 +335,7 @@ internal sealed class DiskScanner(IReadOnlyList<SystemDef> systems, IReadOnlyLis
     static string PickName(Exe e, FileVersionInfo? v, string folder, bool loose, bool game)
     {
         var stem = Path.GetFileNameWithoutExtension(e.Path); var prod = Stores.Trim(v?.ProductName ?? "");
-        var bad = prod.Length is < 3 or > 60 || prod.Contains('\\') || Regex.IsMatch(prod, @"^(unity|unreal|bootstrap|microsoft|electron|application|product|todo|game|java|qt|autoit|nw\.?js|godot|adobe|gamemaker|windows|.*operating system)", RegexOptions.IgnoreCase) || prod.Contains(".exe", StringComparison.OrdinalIgnoreCase);
+        var bad = prod.Length is < 3 or > 60 || prod.Contains('\\') || Regex.IsMatch(prod, @"^(unity|unreal|bootstrap|microsoft|electron|application|product|todo|game|java|qt|autoit|nw\.?js|godot|adobe|gamemaker|windows|.*operating system)", RegexOptions.IgnoreCase) || prod.Contains(".exe", StringComparison.OrdinalIgnoreCase) || Matching.Maker().IsMatch(prod);
         if (loose) return !bad ? prod : Titles.FromFolder(stem);
         // Game installers name folders better than developers fill in version info.
         if (game && !Titles.IsGeneric(folder) && !Versioned.IsMatch(folder)) return !bad && Titles.Key(prod) == Titles.Key(folder) ? prod : Titles.FromFolder(folder);

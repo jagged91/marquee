@@ -13,13 +13,13 @@ interface Can { uses?: string; managed: boolean; shared: boolean; app?: string; 
 /** What people change most in RetroArch, for every console it plays. The first choice is the usual one. */
 const T = (id: string, title: string, note: string | undefined, choices: [string, string][]): Tweak => ({ id, title, note, usual: choices[0][0], choices });
 const SHARED: Tweak[] = [
-  T("shape", "Picture shape", undefined, [["game", "As the game was made"], ["full", "Fill the screen"], ["wide", "16:9"], ["tv", "4:3"], ["pixels", "Square pixels"]]),
-  T("look", "Picture style", "Lines like the screens these games were made for", [["plain", "Plain"], ["tv", "Old TV"], ["handheld", "Handheld screen"]]),
-  T("edges", "Pixel edges", undefined, [["sharp", "Sharp"], ["soft", "Soft"]]),
-  T("whole", "Even pixels", "Every pixel the same size, with a border around the game", [["off", "Off"], ["on", "On"]]),
-  T("delay", "Button delay", "Less needs a faster PC. Go back to normal if a game stutters.", [["normal", "Normal"], ["less", "Less"], ["least", "Least"]]),
-  T("speed", "Fast forward speed", undefined, [["most", "As fast as it goes"], ["2", "2×"], ["3", "3×"], ["5", "5×"]]),
-  T("fps", "Show frames per second", undefined, [["off", "Off"], ["on", "On"]]),
+  T("shape", "Aspect ratio", undefined, [["game", "Original"], ["full", "Stretch to full screen"], ["wide", "16:9"], ["tv", "4:3"], ["pixels", "Square pixels"]]),
+  T("look", "Screen filter", "Recreates the look of older screens", [["plain", "None"], ["tv", "CRT"], ["handheld", "LCD grid"]]),
+  T("edges", "Scaling filter", undefined, [["sharp", "Nearest"], ["soft", "Bilinear"]]),
+  T("whole", "Integer scaling", "Every pixel the same size, with a border around the game", [["off", "Off"], ["on", "On"]]),
+  T("delay", "Run-ahead", "Lowers input lag. Needs a faster PC. Turn it off if a game stutters.", [["normal", "Off"], ["less", "1 frame"], ["least", "2 frames"]]),
+  T("speed", "Fast forward speed", undefined, [["most", "Unlimited"], ["2", "2×"], ["3", "3×"], ["5", "5×"]]),
+  T("fps", "Show frame rate", undefined, [["off", "Off"], ["on", "On"]]),
 ];
 /** With same, a row can also follow what applies one step up. It shows what that is, and says so once it has its own. */
 const Rows = ({ list, value, up = {}, same, mine, set }: { list: Tweak[]; value: Values; up?: Values; same?: string; mine?: string; set: (v: Values) => void }) => <>{list.map((t) => {
@@ -34,22 +34,22 @@ const setConsole = (id: string, v: Values) => { const next = { ...settings.value
 export function ConsoleSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const s = settings.value, can = useCan(id), mine = s.consoles[id] ?? {}, set = (v: Values) => { setConsole(id, v); }, app = can?.app ? byId.value.get(can.app) : undefined;
   return <Sheet key="console" label={sysById.value.get(id)!.name} side onClose={onClose}><h1 translate={false}>{sysById.value.get(id)!.name}</h1>{!can ? <Bulbs /> : <>
-    <p class="lead">{!can.uses ? "No emulator for this console is installed yet. The store has one." : can.managed ? "For all its games, from the next start. One game can have its own, in its settings." : "This emulator was here before Universal, so it keeps its own settings."}</p>
+    <p class="lead">{!can.uses ? "No emulator for this console is installed yet. Universal gets one the first time you start a game." : can.managed ? "Applies to every game on this console from the next launch. You can override it for a single game in its options." : "This emulator was here before Universal, so it keeps its own settings."}</p>
     {can.emulators.length > 0 && <EmuItem emus={can.emulators} chosen={s.systemEmulator[id]} set={(k) => { setSettings({ systemEmulator: { ...s.systemEmulator, [id]: k } }); }} />}
     {can.uses && !can.managed && app && <Item title={say("Open {0}").replace("{0}", app.name)} onClick={() => { onClose(); launch(app); }} />}
     {can.options && can.options.length > 0 && <Rows list={can.options} value={mine} set={set} />}
-    {can.shared && <><h2>Picture and speed</h2><Rows list={SHARED} value={mine} up={s.retro} same="Same as other consoles ({0})" mine="Only for this console" set={set} /></>}
-    {can.managed && Object.keys(mine).length > 0 && <Item title="Back to usual" note="Forgets what you changed for this console" onClick={() => set({})} />}</>}</Sheet>;
+    {can.shared && <><h2>Picture and speed</h2><Rows list={SHARED} value={mine} up={s.retro} same="Default ({0})" mine="Only for this console" set={set} /></>}
+    {can.managed && Object.keys(mine).length > 0 && <Item title="Reset to defaults" note="Clears your changes for this console" onClick={() => set({})} />}</>}</Sheet>;
 }
 
 /** The same questions for one game, each following its console until it's changed. */
 export function GameTuning({ e, value, now, later, onNow, set, onClose }: { e: Entry; value: Values; now: boolean; later: boolean; onNow: () => void; set: (v: Values) => void; onClose: () => void }) {
   const s = settings.value, can = useCan(e.system!, e.id), up = { ...s.retro, ...s.consoles[e.system!] };
-  return <Sheet key="retro" label="Emulator settings" side onClose={onClose}><h1>Emulator settings</h1><p class="lead">Only for this game. The ones for all games are in Settings, under Consoles.</p>{later && <p class="lead">Used the next time it starts.</p>}{!can ? <Bulbs /> : <>
+  return <Sheet key="retro" label="Emulator settings" side onClose={onClose}><h1>Emulator settings</h1><p class="lead">These only apply to this game. Defaults are in Settings, under Consoles.</p>{later && <p class="lead">Used the next time it starts.</p>}{!can ? <Bulbs /> : <>
     {now && <Item title="Use these now" note="Restarts from here" onClick={onNow} />}
-    {can.options && can.options.length > 0 && <><h2 translate={false}>{sysById.value.get(e.system!)!.name}</h2><Rows list={can.options} value={value} up={up} same="Same as other games ({0})" mine="Only for this game" set={set} /></>}
-    {can.shared && <><h2>Picture and speed</h2><Rows list={SHARED} value={value} up={up} same="Same as other games ({0})" mine="Only for this game" set={set} /></>}
-    {Object.keys(value).length > 0 && <Item title="Same as all other games" onClick={() => set({})} />}</>}</Sheet>;
+    {can.options && can.options.length > 0 && <><h2 translate={false}>{sysById.value.get(e.system!)!.name}</h2><Rows list={can.options} value={value} up={up} same="Console default ({0})" mine="Only for this game" set={set} /></>}
+    {can.shared && <><h2>Picture and speed</h2><Rows list={SHARED} value={value} up={up} same="Console default ({0})" mine="Only for this game" set={set} /></>}
+    {Object.keys(value).length > 0 && <Item title="Reset to console defaults" onClick={() => set({})} />}</>}</Sheet>;
 }
 
 /** The Consoles tab in Settings. */
@@ -57,7 +57,7 @@ export function Consoles() {
   const s = settings.value, [uses, setUses] = useState<Record<string, { name?: string; managed: boolean }> | null>(null), [open, setOpen] = useState<string | null>(null);
   useEffect(() => { call<Record<string, { name?: string; managed: boolean }>>("console.uses").then(setUses).catch(fail); }, [s.systemEmulator, s.preferOwnEmulators, library.value]);
   const list = systemCounts().filter((x) => uses?.[x.id]);
-  return <><h2>All consoles</h2><p class="lead">For every classic game that runs in RetroArch. A console or a single game can have its own.</p><Rows list={SHARED} value={s.retro} set={(retro) => setSettings({ retro })} />
-    <h2>One console</h2>{!uses ? <Bulbs /> : list.map(({ id }) => <Item key={id} title={<span translate={false}>{sysById.value.get(id)!.name}</span>} note={uses[id].name ? <span translate={false}>{uses[id].name}</span> : "No emulator installed"} value={Object.keys(s.consoles[id] ?? {}).length ? "Changed" : undefined} onClick={() => setOpen(id)} />)}{uses && !list.length && <p class="lead">Consoles show up here once you have games for them.</p>}
+  return <><h2>Defaults</h2><p class="lead">Defaults for every console that runs in RetroArch. A console or a single game can override them.</p><Rows list={SHARED} value={s.retro} set={(retro) => setSettings({ retro })} />
+    <h2>Per console</h2>{!uses ? <Bulbs /> : list.map(({ id }) => <Item key={id} title={<span translate={false}>{sysById.value.get(id)!.name}</span>} note={uses[id].name ? <span translate={false}>{uses[id].name}</span> : "No emulator installed"} value={Object.keys(s.consoles[id] ?? {}).length ? "Customized" : undefined} onClick={() => setOpen(id)} />)}{uses && !list.length && <p class="lead">Consoles show up here once you have games for them.</p>}
     {open && <ConsoleSheet id={open} onClose={() => setOpen(null)} />}</>;
 }

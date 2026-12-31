@@ -22,7 +22,7 @@ internal sealed partial class Host
         var before = lib.All.Select(e => e.Id).ToHashSet(); await lib.Scan(full); settings.LastScan = DateTime.Now; settings.Save(); addons.Tell("libraryUpdated", []);
         var fresh = lib.All.Where(e => e.Installed && Kind.Playable(e.EffectiveKind) && !before.Contains(e.Id)).Select(e => e.Name).ToList();
         if (before.Count > 0 && fresh.Count > 0) Tell(fresh.Count == 1 ? $"New in your library: {fresh[0]}" : $"{fresh.Count} new games in your library", fresh.Count == 1 ? null : string.Join(", ", fresh.Take(6)) + (fresh.Count > 6 ? "…" : ""));
-        _ = meta.Fill(); _ = lib.Measure();
+        _ = Task.Run(async () => { await meta.Recheck(art.Wrong); await meta.Fill(); }); _ = lib.Measure();
     }
     /// <summary>After something was sent to a store, look every minute or so until it shows up.</summary>
     async Task Expect()
@@ -84,6 +84,7 @@ internal sealed partial class Host
                 case "retro": e.Retro = v.ValueKind == JsonValueKind.Object ? v.EnumerateObject().Where(o => o.Value.ValueKind == JsonValueKind.String && Emulation.ConsoleOptions.Valid(o.Name, o.Value.GetString())).ToDictionary(o => o.Name, o => o.Value.GetString()!) is { Count: > 0 } r ? r : null : null; break;
                 case "steamInput": e.SteamInput = Maybe(v); break;
                 case "setUpPads": e.SetUpPads = Maybe(v); break;
+                case "wii": e.Wii = T(v) is { } wii && Emulation.PadSetup.WiiWays.Contains(wii) ? wii : null; break;
                 case "args": e.ExtraArgs = v.GetString(); break;
                 case "status": e.Status = T(v); break;
                 case "score": e.Score = N(v); break;
@@ -139,6 +140,25 @@ internal sealed partial class Host
         if (facts.Count > 0) top["edits"] = facts; return JsonSerializer.SerializeToElement(top, Json.Opt);
     }
 
+    CancellationTokenSource? gridWait;
+    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-fA-F]{32}$")] private static partial System.Text.RegularExpressions.Regex GridKey();
+    async Task WaitForKey(CancellationToken stop)
+    {
+        var seen = Native.Win32.GetClipboardSequenceNumber(); var until = DateTime.Now.AddMinutes(20); // what was copied before this doesn't count
+        try
+        {
+            while (DateTime.Now < until)
+            {
+                await Task.Delay(400, stop); var now = Native.Win32.GetClipboardSequenceNumber(); if (now == seen) continue; seen = now;
+                var t = await shell.Dispatcher.InvokeAsync(() => { try { return System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText().Trim() : ""; } catch (System.Runtime.InteropServices.COMException) { return ""; } });
+                if (!GridKey().IsMatch(t)) continue; var ok = false; try { ok = await art.TryKey(t); } catch (IOException) { } if (!ok) { shell.Emit("grid", false); continue; }
+                settings.GridKey = t; settings.Save(); shell.Emit("grid", true); await shell.Dispatcher.InvokeAsync(() => browser?.Close()); return;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException) { Log.Warn("SteamGridDB: " + e.Message); shell.Emit("grid", false); }
+    }
+
     static readonly object Unknown = new();
     async Task<object?> More(string m, JsonElement p)
     {
@@ -156,7 +176,26 @@ internal sealed partial class Host
             }
             case "entry.shots": return settings.ArtOnline ? (await ArtService.Local(meta.For(E()).Shots?.Take(8) ?? [])).OfType<string>().ToList() : [];
             case "entry.setmany": { var ids = L("ids"); Set(ids, p.GetProperty("set"), F("only")); return true; }
-            case "entry.refresh": { var e = E(); meta.Forget(e.Id); art.Forget(e.Id); _ = Task.Run(async () => { await meta.Fill(); shell.Emit("library"); }); return true; }
+            case "entry.refresh": { var e = E(); meta.Forget(e.Id); art.Wrong(e.Id); _ = Task.Run(async () => { await meta.Fill(); shell.Emit("library"); }); return true; }
+            case "games.unknown":
+            {
+                // Everything on this PC that isn't known to be a game, the likeliest first.
+                var l = lib.All.Where(e => e.EffectiveKind == Kind.Tool && !e.Hidden && !e.NotGame && e.Launch.Type == "exe" && File.Exists(e.Launch.Target)).ToList();
+                return await Task.Run(() => l.AsParallel().Select(e => (E: e, N: Matching.Likely(e.CustomName ?? e.Name, e.Launch.Target))).OrderByDescending(x => x.N).ThenBy(x => x.E.Name).Select(x => new { x.E.Id, path = x.E.Launch.Target, likely = x.N > 0 }).ToList());
+            }
+            case "match.search":
+            {
+                if (!settings.ArtOnline) throw new IOException("Looking things up online is off in Settings, under Library.");
+                var l = await MetaService.Search(S("name").Trim()); var small = await ArtService.Local(l.Select(x => x.Cover ?? ""), 480);
+                return l.Zip(small).Select(x => new { x.First.Name, x.First.From, x.First.Steam, x.First.Year, x.First.By, pic = x.Second });
+            }
+            case "entry.match":
+            {
+                var e = E(); var name = S("name").Trim(); var about = F("bare") ? null : await MetaService.About(name, O("steam"));
+                lib.Update(e.Id, x => { x.Match = O("steam") ?? Matching.None; x.CustomName = name.Length > 0 && name != x.Name ? name : null; if (!Kind.Playable(x.EffectiveKind)) x.CustomKind = x.Kind == Kind.Game ? null : Kind.Game; x.Hidden = x.NotGame = false; x.Modified = DateTime.Now; });
+                meta.Put(e.Id, about ?? new Meta()); art.Wrong(e.Id); return true;
+            }
+            case "entry.notgame": lib.UpdateMany(L("ids"), x => x.NotGame = true); return true;
             case "entry.banish": lib.Banish(L("ids")); return true;
             case "entry.unbanish": if (O("id") is { } one) settings.Removed.Remove(one); else settings.Removed.Clear(); settings.Save(); _ = Scan(false); return settings.Removed;
             case "entry.install": launcher.Install(E()); return true;
@@ -175,6 +214,13 @@ internal sealed partial class Host
             }
             case "art.use": await art.Use(E().Id, S("what"), S("from")); return true;
             case "art.count": { var (n, none) = await Task.Run(art.Count); return new { games = n, missing = none, key = settings.GridKey is { Length: > 0 } }; }
+            case "grid.open":
+            {
+                // The player signs in and copies their own key. Only something shaped like one is ever looked at, and only while this is open.
+                await OpenBrowser("https://www.steamgriddb.com/profile/preferences/api"); gridWait?.Cancel(); var stop = gridWait = new(); _ = Task.Run(() => WaitForKey(stop.Token)); return true;
+            }
+            case "grid.stop": gridWait?.Cancel(); return true;
+            case "art.again": await Task.Run(art.Again); shell.Emit("library"); return true;
             case "art.missing": await Task.Run(art.Missing); return true;
             case "art.key": { var k = S("key").Trim(); if (k.Length > 0 && !await art.TryKey(k)) throw new IOException("SteamGridDB didn't accept that key."); settings.GridKey = k.Length > 0 ? k : null; settings.Save(); return true; }
             case "art.reset": art.Forget(E().Id); return true;

@@ -10,7 +10,7 @@ The one place to play. Universal is a console mode for Windows PCs: it finds eve
 
 ## What it does
 
-- **Finds everything by itself.** Reads your Steam, Epic, GOG, EA, Ubisoft, Battle.net and Xbox libraries, then searches every fixed drive for other games, PC ports, emulators and ROMs. It only reads; nothing is moved or renamed.
+- **Finds everything by itself.** Reads your Steam, Epic, GOG, EA, Ubisoft, Battle.net and Xbox libraries, then searches every fixed drive for other games, PC ports, emulators and ROMs. Programs it can't place are listed in Settings, Library, where you can match them to a game. It only reads; nothing is moved or renamed.
 - **Sorts ROMs by system.** 82 systems, with regions, revisions and discs grouped under one title. It picks an emulator you already have. When there isn't one, it installs one and starts the game.
 - **One entry for each game.** Copies from several stores, several consoles and PC versions rebuilt from them are editions of one game. Universal asks which to play, with your last choice ready. On a console's page you get that console's edition, and any rebuilt from it. [Details](docs/EMULATORS.md#editions).
 - **One thing on screen at a time.** Universal maximizes every window, hides the taskbar and switches between them. When you leave, everything goes back where it was, even if Universal crashes.
@@ -26,7 +26,8 @@ The one place to play. Universal is a console mode for Windows PCs: it finds eve
 - **Updates in one place.** Settings, Updates checks GitHub for new versions of Universal and everything it installed: emulators, cores, recomps, store games and add-ons. A download has to pass its checks before it replaces anything, your settings and saves stay, and a failed update puts the old version back. [Details](docs/EMULATORS.md#updates).
 - **Remote play.** Universal shows up in Moonlight as its own computer, with your games beside it. It's off until you turn it on in Settings, and runs only while Universal is open. With Vibepollo and its SudoVDA display driver (choose it in Vibepollo's setup, since the default one can't be used by Universal; Windows will trust its maker's certificate), each device gets a screen of exactly its own size, so a Steam Deck plays at 1280x800 with no monitor needed. With Sunshine, your real screen changes size while you stream.
 - **Music and Discord.** Pause or skip Spotify and anything else that shows up in Windows' media controls from the quick menu. Universal can also show friends on Discord what you're playing.
-- **A small store where everything works.** Free, open source games and TV apps, each one installed and started through Universal before it was listed. They come straight from their GitHub releases, set up to start without a mouse.
+- **A store for all of it.** See what's popular and on sale on Steam and GOG, search both at once, and open a game's page in the store you choose. Epic and the Microsoft Store open at a search. You always buy in the store itself. Next to that are free PC games, homebrew for classic consoles, recomps and TV apps, picked by hand and installed with one press.
+- **Media in one place.** Streaming, video and music apps on this PC get their own tab, with web services and your own files.
 - **A library you can shape.** Descriptions, scores, statuses, lists, notes, saved filters, statistics, and a random pick when you can't decide. Games you own but haven't installed show up too. Coming from Playnite? [Bring your library along](docs/PLAYNITE.md#moving-over).
 - **Yours to change.** Ten themes, backgrounds that take on the color of the game, ten fonts, text size, games in a row, scripts around games, several ways to start one, daily backups, and [add-ons](docs/ADDONS.md), including many made for Playnite. In nine languages.
 - **A browser and a file manager**, both built for the couch.
@@ -51,14 +52,16 @@ The program isn't code-signed, so Windows may warn you the first time. Your libr
 | Y | Search | Keyboard |
 | LB / RB | Change tab | Shift+Tab / Tab (browser: change tab) |
 | LT / RT | Jump by letter | LT: slow, precise pointer |
-| Menu | Quick menu | Enter |
+| Menu | Quick menu, at Power | Enter |
 | **Home** | Quick menu | Quick menu |
 
-Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to turn the pointer on or off, Y for the keyboard, or B to close what's open. If Windows can't see your controller's home button, hold View and Menu together.
+Press **Home** again to go back. Hold it and press LB/RB to switch windows, X to turn the pointer on or off, Y for the keyboard, or B to close what's open. If Windows can't see your controller's home button, hold View and Menu together. While a game has the screen, the home button is the only one Universal listens to.
+
+Everything works with a keyboard too. Press **?** for the list of shortcuts; **Ctrl+Alt+Home** is the home button.
 
 ## Recomps and decomps
 
-The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog, and Universal follows the setup steps written there. If you use RecompLauncher already, one button brings in what it installed. Its files stay where they are.
+They're in the store, under Recomps. The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog, and Universal follows the setup steps written there. If you use RecompLauncher already, one button brings in what it installed. Its files stay where they are.
 
 - Most projects need your own copy of the original game. Universal looks for it among your ROMs and never supplies one.
 - These are programs by many different people. Universal shows who made each one before installing, and you decide.
@@ -70,8 +73,8 @@ The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog,
 - **Programs running as administrator** ignore input from normal programs. Settings has an option to restart Universal as administrator.
 - **Other programs and the home button.** Steam and the Xbox Game Bar can react to it too. Universal checks their settings when it starts and tells you what to turn off. It doesn't change Steam's settings itself. Holding the button for long can open Windows' own app switcher, so just press it.
 - **Steam Controllers** are read directly, so they work here while Steam is open. If buttons register twice, turn that off in Settings, or disable Steam's desktop layout for the controller.
-- **Store installs run with your permissions.** Everything in the store was chosen by hand. Downloads are checked against the checksum GitHub publishes, when there is one.
-- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam, GOG, Wikipedia and Wikidata, which see the names of your games. Settings can turn this off. Universal asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub. RetroArch and its cores come from libretro's server. Playnite extensions you turn on go wherever their makers decided. The recomp list and its pictures come from RecompLauncher's site. SteamGridDB is asked only if you add your own key. Discord status is off until you turn it on; hidden games are never shown, and it goes through the Discord app on your PC. There's no telemetry.
+- **Store installs run with your permissions.** Free games, homebrew and apps were chosen by hand. Downloads are checked against the checksum GitHub publishes, when there is one, and homebrew against the exact file that was reviewed.
+- **What goes online:** names of non-Steam PC games go to Steam's search to find artwork, and ROM box art comes from the libretro thumbnail server. Descriptions and scores come from Steam, GOG, Wikipedia and Wikidata, which see the names of your games. Settings can turn this off. Universal asks GitHub for a new version each time it starts, unless you turn that off. The store talks to GitHub, and shows prices and pictures from Steam and GOG, which see what you search for there. RetroArch and its cores come from libretro's server. Playnite extensions you turn on go wherever their makers decided. The recomp list and its pictures come from RecompLauncher's site. SteamGridDB is asked only if you add your own key, and then before the others. Discord status is off until you turn it on; hidden games are never shown, and it goes through the Discord app on your PC. There's no telemetry.
 - **Nintendo Switch.** Universal can start a Switch emulator you already have. If you have more than one, it asks which to use. It doesn't install, link to, configure or recommend one, and doesn't touch keys or firmware. [Why](docs/EMULATORS.md#nintendo-switch).
 
 ### Not tested yet
@@ -85,6 +88,10 @@ The list comes from [RecompLauncher](https://recomplauncher.com)'s open catalog,
 - Multiple monitors, HDR switching, Windows 10.
 - Signing in for the full Steam list, and games from Amazon, itch.io, Humble and Rockstar. These were written against sample files, not real accounts.
 - Discord status with the real Discord app. It has been checked against a stand-in, and needs a [Discord application ID](https://discord.com/developers/applications) for now.
+- Installing the newest store items: homebrew, and the PC games added after 0.7.0. Their downloads were checked, but not installed.
+- Opening a game's page in the Steam, GOG, Epic and Microsoft Store apps.
+- Getting a SteamGridDB key through the setup steps with a real account.
+- Wii games in Dolphin with the new controller setup.
 - Setting up most recomps. The steps have been tested from start to finish with a small made-up project; the catalog has thousands.
 - Updating Vibepollo or Sunshine from Universal, and updates of recomps and add-ons from a real new release. Universal itself, mGBA, PCSX2 and RetroArch cores have been updated for real.
 - Media controls with Spotify itself. They were tested with a small player that uses the same Windows feature.
@@ -106,7 +113,8 @@ If the build complains about missing files, move the checkout to a shorter path.
 - `src/Universal.Playnite`: the 32-bit helper that runs Playnite extensions and reads its library.
 - `ui`: the interface in TypeScript and Preact, shown in WebView2.
 - `ui/src/words.txt`: translations. [How to add one](docs/ADDONS.md#translations).
-- `data`: systems, emulators, known programs and the store catalog. To add a store item, edit `data/catalog.json` and run `python tools/check_catalog.py`.
+- `data`: systems, emulators and known programs. `catalog.json` holds the emulators Universal can install.
+- `data/store.json`: what the store offers, one item per line. Universal checks the copy on `main` once a day, so changes reach everyone without a new version. Add homebrew with `python tools/add_homebrew.py`, other items by hand, then run `python tools/check_catalog.py`.
 
 `Universal.exe --scan-report report.json` writes what the scanner found, which helps in bug reports. Look it over before sharing: it contains file paths.
 
