@@ -239,7 +239,7 @@ internal sealed class WindowManager : IDisposable
         var style = (long)Win32.GetWindowLongPtr(w.Hwnd, Win32.GWL_STYLE);
         var mon = Win32.MonitorRect(Home != 0 ? Home : w.Hwnd);
         Win32.GetWindowRect(w.Hwnd, out var r);
-        var dialog = Win32.ClassName(w.Hwnd) == "#32770" || game && Asks(w.Hwnd, w.Session);
+        var dialog = Win32.ClassName(w.Hwnd) == "#32770" || game && Asks(w.Hwnd, w.Session) || SteamAsks(w, r, mon);
         var resizable = (style & (Win32.WS_THICKFRAME | Win32.WS_MAXIMIZEBOX)) != 0;
         Win32.Still(w.Hwnd, true);
         if (!w.Changed)
@@ -265,6 +265,8 @@ internal sealed class WindowManager : IDisposable
         Win32.ForceForeground(w.Hwnd);
     }
 
+    /// <summary>Steam's questions, like whether to install, are ordinary windows that can be resized. Stretched over a TV they're a button at each end.</summary>
+    static bool SteamAsks(Win w, Win32.RECT r, Win32.RECT m) => Path.GetFileName(w.Exe).Equals("steamwebhelper.exe", StringComparison.OrdinalIgnoreCase) && w.Title != "Steam" && !IsBigPicture(w) && (long)r.W * r.H < (long)m.W * m.H * 4 / 10;
     static bool Covers(nint h) { var m = Win32.MonitorRect(h); return Win32.GetWindowRect(h, out var r) && r.L <= m.L + 1 && r.T <= m.T + 1 && r.R >= m.R - 1 && r.B >= m.B - 1; }
     /// <summary>Maximizes a window, then grows it over the strip Windows keeps free for the taskbar.</summary>
     void Fill(Win w)
@@ -300,6 +302,12 @@ internal sealed class WindowManager : IDisposable
         {
             PutBack(w.Hwnd, w.Pid, w.Style, w.Placement);
             w.Changed = w.Arranged = w.Fill = false; w.Preexisting = true;
+        }
+        // Some programs, like GOG GALAXY, answer by going back to a size of their own. The second time they leave it.
+        if (touched.Count > 0) Thread.Sleep(250);
+        foreach (var w in touched.Where(w => w.Placement.ShowCmd == 1 && Win32.IsWindow(w.Hwnd) && Win32.Pid(w.Hwnd) == w.Pid))
+        {
+            var p = new Win32.WINDOWPLACEMENT { Length = w.Placement.Length }; if (Win32.GetWindowPlacement(w.Hwnd, ref p) && !p.Normal.Equals(w.Placement.Normal)) Win32.SetWindowPlacement(w.Hwnd, ref w.Placement);
         }
         foreach (var w in List()) Win32.Still(w.Hwnd, false);
         SaveLayout();

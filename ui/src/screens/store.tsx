@@ -8,7 +8,8 @@ import { Ask, Bulbs, Doing, Empty, Facts, Item, Sheet, size, usePad, Write } fro
 import { Behind, Deck, sized, type Shelf, type Spot } from "../deck";
 import { PlatformIcon } from "../icons";
 import { brief, look, Recomps, recompSpot, type Brief } from "./recomps";
-import { shopFront, shopShelves, soldSpot, useShops, type Sold } from "./shops";
+import { clientSpots, useClients } from "./clients";
+import { leaveShops, shopFront, shopShelves, soldSpot, useShops, type Sold } from "./shops";
 import { useColor } from "../themes";
 import { playable, scene, useAside, art, byId, fail, forget, jobs, launch, noEmulator, screen, sysById, toast, type Job } from "../state";
 
@@ -53,16 +54,17 @@ const pictures = () => { call("store.art").then((a) => { if (a) pics.value = a; 
 function useShot() { const id = looking.value, shot = id ? pics.value[id]?.shot : undefined; useEffect(() => { if (id) scene.value = art(shot) ?? null; }, [id, shot]); }
 const FAMILY: [string, string[]][] = [["Game Boy", ["nintendo_gameboy", "nintendo_gameboycolor"]], ["Game Boy Advance", ["nintendo_gameboyadvance"]], ["NES", ["nintendo_nes"]]];
 function Shelves({ at }: { at: Part }) {
-  useShops(); useShot(); const l = catalog.value, f = shopFront.value, loaded = l.length > 0 && (at !== "games" && at !== "discover" || f !== undefined); useEffect(() => { if (loaded) focusFirst(undefined, "[data-auto]"); }, [loaded]);
+  useShops(); useShot(); const apps: Shelf = { title: "Your stores", spots: clientSpots(useClients()).map((x) => ({ ...x, look: () => { leaveShops(); looking.value = null; scene.value = ""; } })) }; const l = catalog.value, f = shopFront.value, loaded = l.length > 0 && (at !== "games" && at !== "discover" || f !== undefined); useEffect(() => { if (loaded) focusFirst(undefined, "[data-auto]"); }, [loaded]);
   useAside(at === "homebrew" ? say("New games for old consoles, shared freely by their makers") : at === "free" || at === "apps" ? say("Free, and ready for a controller") : at === "games" ? say("You buy in the store itself") : "");
   if (!loaded) return <div class="finding"><Bulbs /></div>;
   const free = l.filter((c) => c.kind === "game"), brew = l.filter((c) => c.kind === "homebrew"), wide = (title: string, of: Item0[]): Shelf => ({ title, wide: true, spots: of.map((c) => itemSpot(c)) }), fresh = updates.value.map((u) => ({ u, c: l.find((c) => c.repo === u.repo) })).filter((x) => x.c && (x.c.kind === "game" || x.c.kind === "app"));
   const known = new Set(FAMILY.flatMap((x) => x[1]));
-  const shelves: Shelf[] = at === "games" ? (f ? shopShelves(f) : []) : at === "free" ? [wide("Good places to start", free.filter((c) => c.featured)), wide("Play together", free.filter((c) => !c.featured && (c.players ?? 1) > 1)), wide("Play alone", free.filter((c) => !c.featured && (c.players ?? 1) < 2))]
+  const shelves: Shelf[] = at === "games" ? [...(f ? shopShelves(f) : []), apps] : at === "free" ? [wide("Good places to start", free.filter((c) => c.featured)), wide("Play together", free.filter((c) => !c.featured && (c.players ?? 1) > 1)), wide("Play alone", free.filter((c) => !c.featured && (c.players ?? 1) < 2))]
     : at === "homebrew" ? [wide("Good places to start", brew.filter((c) => c.featured)), ...FAMILY.map(([n, s]) => wide(n, brew.filter((c) => !c.featured && s.includes(c.systems?.[0] ?? "")))), wide("Other consoles", brew.filter((c) => !c.featured && !known.has(c.systems?.[0] ?? "")))]
     : at === "apps" ? [wide("For your TV", l.filter((c) => c.kind === "app"))]
-    : [{ title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) }, ...(f ? shopShelves(f).slice(0, 2) : []), wide("Free games", free.filter((c) => c.featured)), wide("Homebrew", brew.filter((c) => c.featured)), ...(f ? shopShelves(f).slice(3, 4) : []), wide("Apps for your TV", l.filter((c) => c.kind === "app" && c.featured))];
-  return shelves.some((s) => s.spots.length) ? <Deck keep={"store:" + at} shelves={shelves} /> : <Empty title="Nothing to show right now" body={at === "games" ? "Steam and GOG couldn't be reached. Check the internet connection, and that online pictures are on in Settings." : "Check the internet connection and try again."}><button class="big" data-f data-auto onClick={() => { shopFront.value = undefined; call("shop.front").then((x) => { shopFront.value = x; }).catch(() => { shopFront.value = null; }); }}>Try again</button></Empty>;
+    : [{ title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) }, ...(f ? shopShelves(f).slice(0, 2) : []), wide("Free games", free.filter((c) => c.featured)), wide("Homebrew", brew.filter((c) => c.featured)), ...(f ? shopShelves(f).slice(3, 4) : []), wide("Apps for your TV", l.filter((c) => c.kind === "app" && c.featured)), apps];
+  // The store apps are always listed, so they don't count as something to show.
+  return shelves.some((s) => s !== apps && s.spots.length) ? <Deck keep={"store:" + at} shelves={shelves} /> : <Empty title="Nothing to show right now" body={at === "games" ? "Steam and GOG couldn't be reached. Check the internet connection, and that online pictures are on in Settings." : "Check the internet connection and try again."}><button class="big" data-f data-auto onClick={() => { shopFront.value = undefined; call("shop.front").then((x) => { shopFront.value = x; }).catch(() => { shopFront.value = null; }); }}>Try again</button></Empty>;
 }
 /** One search over everything the store knows: what's sold, what's free and what's been rebuilt. */
 function Results() {

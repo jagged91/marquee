@@ -198,8 +198,8 @@ internal sealed partial class Host
             case "entry.notgame": lib.UpdateMany(L("ids"), x => x.NotGame = true); return true;
             case "entry.banish": lib.Banish(L("ids")); return true;
             case "entry.unbanish": if (O("id") is { } one) settings.Removed.Remove(one); else settings.Removed.Clear(); settings.Save(); _ = Scan(false); return settings.Removed;
-            case "entry.install": launcher.Install(E()); return true;
-            case "entry.uninstall": launcher.Uninstall(E()); return true;
+            case "entry.install": launcher.Install(E()); Forward(E().Source); return true;
+            case "entry.uninstall": launcher.Uninstall(E()); Forward(E().Source); return true;
             case "entry.manual": Launcher.OpenFile(Manual(E()) ?? throw new IOException("There's no manual for this game.")); return true;
             case "entry.shortcut": { var e = E(); shell.Dispatcher.Invoke(() => SystemControl.Shortcut(e.Id, e.CustomName ?? e.Name)); return true; }
             case "entry.add":

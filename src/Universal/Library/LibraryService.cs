@@ -95,18 +95,43 @@ internal sealed class LibraryService
         finally { scan = null; Progress?.Invoke(new { running = false }); Changed?.Invoke(); Log.Info($"scan full={full} took {(DateTime.Now - started).TotalSeconds:0.0}s"); }
     }
 
-    void DoScan(bool full, CancellationToken ct)
+    /// <summary>Steam writes the moment of installing as the last time played. That isn't playing, so it's left out.</summary>
+    public static DateTime? ReallyPlayed(DateTime? last, DateTime? unplayed) => last is { } l && unplayed is { } u && (l - u).Duration() < TimeSpan.FromMinutes(5) ? null : last;
+    /// <summary>What the stores say: what's installed, and what belongs to the player but isn't.</summary>
+    (List<Entry> Here, List<Entry> Owned) FromStores(bool only = false)
     {
-        Progress?.Invoke(new { running = true, full, stage = "stores", games = 0, folders = 0 });
-        var stock = Stores.All().ToList(); var plain = stock.Where(e => e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet();
-        var extra = (AddOns?.Games() ?? []).Where(e => e.Ext is null || !plain.Contains(Titles.Key(e.Name))).ToList(); var store = Dedupe([.. stock, .. extra]); var stores = Stores.Names;
-        if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in store) if (e.Source == "steam" && e.SteamAppId != null && t.TryGetValue(e.SteamAppId, out var x)) (e.StorePlay, e.StoreLast) = x; }
+        var stock = Stores.All(only); var plain = stock.Where(e => e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet();
+        var extra = (AddOns?.Games() ?? []).Where(e => e.Ext is null || !plain.Contains(Titles.Key(e.Name))).ToList(); var store = Dedupe([.. stock, .. extra]);
+        if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in store) if (e.Source == "steam" && e.SteamAppId != null && t.TryGetValue(e.SteamAppId, out var x)) (e.StorePlay, e.StoreLast) = (x.Seconds, ReallyPlayed(x.Last, e.Unplayed)); }
         // Games you own but haven't installed. A title is listed once for each store it's in; Editions brings those together.
         static string At(Entry e) => e.Source + "|" + Titles.Key(e.Name);
         var here = store.Where(e => e.Installed && e.Kind == Kind.Game && e.Source != "startmenu").Select(At).ToHashSet(); var ids = store.Select(e => e.Id).ToHashSet();
         var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in extra.Concat(others.Where(e => e.Installed))) here.Add(At(e));
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in others) if (e.Source == "steam" && t.TryGetValue(e.SteamAppId!, out var x)) (e.StorePlay, e.StoreLast) = x; } else foreach (var e in others) e.StorePlay = 0;
         others = [.. others.Where(e => e.Installed || !here.Contains(At(e))).GroupBy(At).Select(g => g.OrderByDescending(e => e.Installed).First())];
+        return (store, others);
+    }
+    readonly object refreshing = new();
+    /// <summary>Asks only the stores again, which takes a second or two instead of a walk over the drives. Says whether anything came or went.</summary>
+    public bool Refresh()
+    {
+        if (Scanning) return false;
+        lock (refreshing)
+        {
+            var (store, others) = FromStores(true); List<Entry> now = [.. store, .. others]; static bool Theirs(Entry e) => !e.Manual && e.Ext is null && Stores.Names.Contains(e.Source); now.RemoveAll(e => !Theirs(e));
+            lock (gate)
+            {
+                if (Scanning) return false; var was = entries.Values.Where(Theirs).Select(e => (e.Id, e.Installed)).ToHashSet(); if (was.SetEquals(now.Where(e => !settings.Removed.ContainsKey(e.Id)).Select(e => (e.Id, e.Installed)))) return false;
+                Merge(now, e => !Theirs(e));
+            }
+        }
+        FoldRecomps(); SaveAttic(); Touched(); return true;
+    }
+
+    void DoScan(bool full, CancellationToken ct)
+    {
+        Progress?.Invoke(new { running = true, full, stage = "stores", games = 0, folders = 0 });
+        var (store, others) = FromStores();
         lock (gate) Merge([.. store, .. others], e => e.Source is "pc" or "rom" || e.Manual || e.Source is "github" or "recomp");
         Touched();
 

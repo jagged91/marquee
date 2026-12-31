@@ -100,6 +100,8 @@ internal sealed class Entry
     /// <summary>What the store says about time played, before Universal started counting.</summary>
     public long StorePlay { get; set; }
     public DateTime? StoreLast { get; set; }
+    /// <summary>When a game Steam has never started on this PC was installed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public DateTime? Unplayed { get; set; }
     /// <summary>The console a PC version was made from, and which recomp it is.</summary>
     public string? Origin { get; set; }
     public string? Recomp { get; set; }

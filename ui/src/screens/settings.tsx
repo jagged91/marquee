@@ -16,20 +16,29 @@ import { RemotePlay } from "./remote";
 import { Shortcuts } from "./shortcuts";
 import { Match, Unknown } from "./match";
 import { Updates } from "./updates";
+import { StoreApps } from "./clients";
+import { Extras } from "./extras";
 
 const win = (p: string) => { asleep.value = true; call("winsettings", { page: p }).catch(fail); };
-const CATS = [["library", "Library"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["consoles", "Consoles"], ["remote", "Remote play"], ["addons", "Add-ons"], ["updates", "Updates"], ["upkeep", "Backups"], ["pc", "This PC"]] as const;
-const PANES: Record<Cat, () => any> = { library: Library, look: Look, pads: Pads, games: Starting, emulators: Emulators, consoles: Consoles, remote: RemotePlay, addons: AddOns, updates: Updates, upkeep: Upkeep, pc: ThisPc };
+const CATS = [["library", "Library"], ["stores", "Stores"], ["look", "Look and sound"], ["pads", "Controllers"], ["games", "Starting games"], ["emulators", "Emulators"], ["consoles", "Consoles"], ["remote", "Remote play"], ["addons", "Add-ons"], ["extras", "Extras"], ["updates", "Updates"], ["upkeep", "Backups"], ["pc", "This PC"]] as const;
+const PANES: Record<Cat, () => any> = { library: Library, stores: StoreApps, look: Look, pads: Pads, games: Starting, emulators: Emulators, consoles: Consoles, remote: RemotePlay, addons: AddOns, extras: Extras, updates: Updates, upkeep: Upkeep, pc: ThisPc };
 
+/** The triggers go from one section of a page to the next, so a long page is a few presses instead of a crawl. */
+function hop(by: number) {
+  const pane = document.querySelector<HTMLElement>(".pane"), all = pane ? [...pane.querySelectorAll<HTMLElement>("h2, [data-f]:not(:disabled)")] : [], starts = all.filter((x, i) => x.tagName !== "H2" && (i === 0 || all[i - 1].tagName === "H2")); if (!starts.length) return true;
+  const now = document.activeElement as HTMLElement, i = pane!.contains(now) ? starts.reduce((n, s, k) => (all.indexOf(s) <= all.indexOf(now) ? k : n), -1) : -1, to = by < 0 && i >= 0 && starts[i] !== now ? i : i + by; if (to < 0 || to >= starts.length) return true;
+  sfx.tab(); focus(starts[to]); const h = all[all.indexOf(starts[to]) - 1]; if (h) h.scrollIntoView({ block: "start" }); return true;
+}
 export function Settings() {
   const at = settingsAt.value, Pane = PANES[at], inPane = () => !!document.activeElement?.closest(".pane");
   usePad((b) => {
+    if (b === "lt" || b === "rt") return hop(b === "rt" ? 1 : -1);
     if (inPane()) { if (b === "b" || (b === "left" && !document.activeElement!.querySelector(".stepper"))) { sfx.back(); focus(document.querySelector<HTMLElement>(".cats .on")); return true; } return false; }
     if (b === "right") { sfx.move(); focus(document.querySelector<HTMLElement>(".pane [data-f]")); return true; } return false;
   }, []);
   useAside(`Universal ${about.value.version}${about.value.safe ? ", " + say("safe mode") : ""}`);
   useEffect(() => { document.querySelector("main")?.scrollTo({ top: 0 }); }, [at]);
-  return <div class="panes"><nav class="cats"><h1>Settings</h1>{CATS.map(([k, t]) => <button key={k} class={`cat ${k === at ? "on" : ""}`} data-f data-auto={k === at ? "" : undefined} onFocus={() => { settingsAt.value = k; }} onClick={() => focus(document.querySelector<HTMLElement>(".pane [data-f]"))}>{t}</button>)}</nav><section class="pane" key={at}><Pane /></section></div>;
+  return <div class="panes"><nav class="cats" data-scroll="y"><h1>Settings</h1>{CATS.map(([k, t]) => <button key={k} class={`cat ${k === at ? "on" : ""}`} data-f data-auto={k === at ? "" : undefined} onFocus={() => { settingsAt.value = k; }} onClick={() => focus(document.querySelector<HTMLElement>(".pane [data-f]"))}>{t}</button>)}</nav><section class="pane" key={at}><Pane /></section></div>;
 }
 
 function Library() {
@@ -98,7 +107,7 @@ function Layouts({ onClose }: { onClose: () => void }) {
 function Look() { const [layout, setLayout] = useState(false), [fonts, setFonts] = useState(false);
   const s = settings.value; const [screens, setScreens] = useState<{ id: string; name: string; main: boolean }[]>([]), [music, setMusic] = useState(false), [video, setVideo] = useState(false), [themes, setThemes] = useState(false); useEffect(() => { call("screens").then(setScreens).catch(() => {}); }, []);
   const pct = (n: number) => Math.round(n * 100) + "%";
-  return <><Item title="Home layout" value={LAYOUTS.find((l) => l[0] === s.homeLayout)?.[1] ?? "Rows"} onClick={() => setLayout(true)} />{layout && <Layouts onClose={() => setLayout(false)} />}<Item title="Theme" value={themeName(s.theme)} onClick={() => setThemes(true)} />{themes && <Themes onClose={() => setThemes(false)} />}<Item title="Font" value={fontName(s.font)} onClick={() => setFonts(true)} />{fonts && <Fonts onClose={() => setFonts(false)} />}<Stepper title="Text and button size" value={s.textSize} min={0.5} max={2.2} step={0.05} text={pct(s.textSize)} set={(textSize) => setSettings({ textSize })} />
+  return <><h2>Style</h2><Item title="Home layout" value={LAYOUTS.find((l) => l[0] === s.homeLayout)?.[1] ?? "Rows"} onClick={() => setLayout(true)} />{layout && <Layouts onClose={() => setLayout(false)} />}<Item title="Theme" value={themeName(s.theme)} onClick={() => setThemes(true)} />{themes && <Themes onClose={() => setThemes(false)} />}<Item title="Font" value={fontName(s.font)} onClick={() => setFonts(true)} />{fonts && <Fonts onClose={() => setFonts(false)} />}<Stepper title="Text and button size" value={s.textSize} min={0.5} max={2.2} step={0.05} text={pct(s.textSize)} set={(textSize) => setSettings({ textSize })} />
     <Toggle title="Higher contrast" note="Plain background and solid colors" on={s.contrast} set={(contrast) => setSettings({ contrast })} /><Toggle title="Wider letter spacing" on={s.airy} set={(airy) => setSettings({ airy })} /><Pick title="Lights" value={s.accent as string} options={LIGHTS} set={(accent) => setSettings({ accent })} /><Toggle title="Match colors to the game" note="The background takes on the color of the game or console you're looking at" on={s.gameColors} set={(gameColors) => setSettings({ gameColors })} />
     <h2>Pictures</h2><Toggle title="Artwork behind games" note="Off uses less power" on={s.backgrounds} set={(backgrounds) => setSettings({ backgrounds })} /><Toggle title="Game logos instead of plain names" on={s.logos} set={(logos) => setSettings({ logos })} /><Toggle title="Names under covers" on={s.showNames} set={(showNames) => setSettings({ showNames })} /><Stepper title="Games per row" note="Fewer makes them bigger" value={s.perRow} min={4} max={14} step={1} text={String(s.perRow)} set={(perRow) => setSettings({ perRow })} /><Pick title="Visual effects" note={s.effects === "auto" ? `This PC gets: ${say(LEVELS.find((l) => l[0] === auto.value)![1])}. Steps down by itself if things stop running smoothly.` : "Moving light, sharper pictures and glass look best on a graphics card. Light is for older PCs."} value={s.effects} options={LEVELS} set={(effects) => setSettings({ effects: effects as typeof s.effects })} />
     <h2>On screen</h2><Item title="Launch video" value={s.launchVideo === "random" ? "Different each time" : s.launchVideo === "off" ? "None" : s.launchVideo === "default" ? "Universal" : "Chosen"} onClick={() => setVideo(true)} />{video && <LaunchVideo onClose={() => setVideo(false)} />}<Pick title="Screensaver" note="Shows artwork from your games until you press something" value={String(s.ambient)} options={[["0", "Never"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"], ["20", "After 20 minutes"]]} set={(n) => setSettings({ ambient: +n })} /><Toggle title="Clock" on={s.showClock} set={(showClock) => setSettings({ showClock })} /><Toggle title="Battery levels" on={s.showBattery} set={(showBattery) => setSettings({ showBattery })} />

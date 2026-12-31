@@ -78,25 +78,29 @@ internal sealed partial class Shops(LibraryService lib, Settings settings)
     }
 
     /// <summary>Which of these stores has its app on this PC.</summary>
-    public static bool Here(string shop) => shop == "xbox" || Scheme(shop) is { } x && Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(x + @"\shell\open\command") is { } k && Close(k);
-    static bool Close(IDisposable k) { k.Dispose(); return true; }
-    static string? Scheme(string shop) => shop switch { "steam" => "steam", "gog" => "goggalaxy", "epic" => "com.epicgames.launcher", _ => null };
+    public static bool Here(string shop) => shop == "xbox" || Clients.Exe(shop) != null; // Windows brings the Microsoft Store along
     /// <summary>Where a store shows this game: its app's address when the app is here, and otherwise its website's.</summary>
     internal static string Address(string shop, string? at, string name, bool app) => (shop, app) switch
     {
         ("steam", true) => "steam://store/" + at, ("steam", _) => "https://store.steampowered.com/app/" + at,
-        ("gog", true) => "goggalaxy://openStoreUrl/https://www.gog.com/en/game/" + at, ("gog", _) => "https://www.gog.com/en/game/" + at,
-        ("epic", true) => "com.epicgames.launcher://store/browse?q=" + Uri.EscapeDataString(name), ("epic", _) => "https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(name),
+        ("gog", true) => "goggalaxy://openStoreUrl/embed.gog.com/game/" + at, ("gog", _) => "https://www.gog.com/en/game/" + at,
+        ("epic", true) => "com.epicgames.launcher://store/browse?q=" + Uri.EscapeDataString(Words(name)) + "&sortBy=relevancy&sortDir=DESC", ("epic", _) => "https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(Words(name)) + "&sortBy=relevancy&sortDir=DESC",
         ("xbox", _) => "ms-windows-store://search/?query=" + Uri.EscapeDataString(name), _ => throw new IOException("Universal doesn't know that store."),
     };
+    /// <summary>A name with only its words left. Epic's app turns down an address with a colon or a trademark sign in it.</summary>
+    static string Words(string name) => string.Join(' ', new string([.. name.Select(c => char.IsLetterOrDigit(c) || c is '\'' or '-' ? c : c is '™' or '®' or '©' ? '\0' : ' ')]).Replace("\0", "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
     /// <summary>Opens the store at the game. Gives back a web address when its app isn't here.</summary>
     public string? Open(string id, string shop)
     {
         var s = seen.GetValueOrDefault(id) ?? throw new IOException("That game isn't on the list anymore."); var at = s.Offers.FirstOrDefault(o => o.Shop == shop)?.Ref; if (shop is "steam" or "gog" && at is null) throw new IOException("That store doesn't have this game.");
         var app = Here(shop); var to = Address(shop, at, s.Name, app); if (!app) return to;
         if (Paths.Testing) { Log.Info("test: " + to); return null; }
-        Process.Start(new ProcessStartInfo(to) { UseShellExecute = true })?.Dispose(); return null;
+        // An Epic app that's already showing its store keeps the old page drawn over the new one. Its Unreal page takes the old one away.
+        if (shop == "epic" && Around.ClientOpen("epic")) { Go("com.epicgames.launcher://ue"); _ = Task.Run(async () => { await Task.Delay(1200); try { Go(to); } catch (System.ComponentModel.Win32Exception e) { Log.Warn("epic: " + e.Message); } }); }
+        else Go(to);
+        return null;
     }
+    static void Go(string to) => Process.Start(new ProcessStartInfo(to) { UseShellExecute = true })?.Dispose();
 
     /// <summary>Marks what the player already has. The library can change while a list is kept.</summary>
     List<Sold> Mine(List<Sold> l)

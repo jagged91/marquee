@@ -201,6 +201,9 @@ internal sealed class Settings
     public List<string> Sites { get; set; } = [];
     /// <summary>Apps the player put on the Media page or took off it. The rest are recognized by name.</summary>
     public Dictionary<string, bool> MediaApps { get; set; } = [];
+    // ---------- extras ----------
+    /// <summary>The FTP server. What a device may do is read | add | full.</summary>
+    public bool Ftp { get; set; } public int FtpPort { get; set; } = 2121; public string FtpUser { get; set; } = "universal"; [JsonConverter(typeof(Sealed))] public string? FtpPassword { get; set; } public string FtpAccess { get; set; } = "add"; public List<string> FtpFolders { get; set; } = [];
     /// <summary>auto | full | balanced | light: how much the graphics card has to do for the looks.</summary>
     public string Effects { get; set; } = "auto";
     /// <summary>The room takes on the color of the game or console being looked at.</summary>

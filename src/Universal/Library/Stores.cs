@@ -14,11 +14,12 @@ namespace Universal.Library;
 internal static class Stores
 {
     public static readonly string[] Names = ["steam", "epic", "gog", "ea", "ubisoft", "battlenet", "xbox", "rockstar", "amazon", "itch", "humble"];
-    public static List<Entry> All()
+    /// <param name="only">Leaves out the Start menu, which isn't a store.</param>
+    public static List<Entry> All(bool only = false)
     {
         var all = new List<Entry>();
         foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", Steam), ("epic", Epic), ("gog", Gog), ("ea", Ea), ("ubisoft", Ubisoft), ("battlenet", BattleNet), ("rockstar", Rockstar), ("xbox", XboxGames), ("apps", Packages), ("startmenu", StartMenu) })
-            try { var l = f().ToList(); Log.Info($"importer {n}: {l.Count}"); all.AddRange(l); }
+            if (!only || n != "startmenu") try { var l = f().ToList(); if (!only) Log.Info($"importer {n}: {l.Count}"); all.AddRange(l); }
             catch (Exception e) { Log.Error("importer " + n, e); }
         return all;
     }
@@ -55,7 +56,7 @@ internal static class Stores
                 if (V("appid") is not { } id || V("name") is not { Length: > 0 } name || SteamNotGames.Any(name.StartsWith)) continue;
                 var dir = Path.Combine(apps, "common", V("installdir") ?? "");
                 if ((long.TryParse(V("StateFlags"), out var fl) && (fl & 4) == 0) || !Directory.Exists(dir)) continue; // not fully installed
-                yield return new Entry { Id = Util.Hash("steam:" + id), Name = Trim(name), Kind = name.Contains("Lossless Scaling") || name.Contains("Wallpaper Engine") ? Kind.App : Kind.Game, Source = "steam", SteamAppId = id, InstallDir = dir, Size = long.TryParse(V("SizeOnDisk"), out var sz) ? sz : 0, UninstallUri = "steam://uninstall/" + id, Launch = new() { Type = "uri", Target = "steam://rungameid/" + id } };
+                yield return new Entry { Id = Util.Hash("steam:" + id), Name = Trim(name), Kind = name.Contains("Lossless Scaling") || name.Contains("Wallpaper Engine") ? Kind.App : Kind.Game, Source = "steam", SteamAppId = id, InstallDir = dir, Unplayed = V("LastPlayed") == "0" ? File.GetCreationTime(acf) : null, Size = long.TryParse(V("SizeOnDisk"), out var sz) ? sz : 0, UninstallUri = "steam://uninstall/" + id, Launch = new() { Type = "uri", Target = "steam://rungameid/" + id } };
             }
         }
     }

@@ -1,3 +1,4 @@
+import { setting } from "./clients";
 import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../bridge";
@@ -46,6 +47,7 @@ function Detail({ s }: { s: Sold }) {
   return <Sheet label={s.name} page onClose={close} behind={<Behind src={art(h && pics.value[h])} />}><header><span class="src">{s.offers.map((o) => SHOP[o.shop]).join(", ")}</span><h1 translate={false} data-long={sized(s.name)}>{s.name}</h1>{s.about && <p class="lead" translate={false}>{s.about}</p>}
     {!d ? <Bulbs /> : <div class="gos" data-row>{e && <button class="go main" data-f data-auto onClick={() => { close(); if (e.installed && playable(e)) launch(e); else page.value = e.id; }}><i class="fi">{"\uF5B0"}</i>{e.installed ? "Play" : "In your library"}</button>}
       {main.map((p, i) => <button key={p.shop} class={`go ${!e && !i ? "main" : ""}`} data-f data-auto={!e && !i ? "" : undefined} onClick={() => open(p)}><span translate={false}>{text(p)}</span>{!p.owned && cost(p) && <small translate={false}>{p.free ? say("Free") : p.price}{p.off ? ` −${p.off}%` : ""}</small>}</button>)}
+      {main.filter((p) => !p.here).map((p) => <button key={"get" + p.shop} class="go" data-f onClick={() => { setting.value = p.shop; }}><span translate={false}>{say("Install {0}").replace("{0}", SHOP[p.shop])}</span></button>)}
       {rest.length > 0 && <button class="go" data-f onClick={() => setMore(true)}>Other stores</button>}</div>}</header>
     <Facts of={[["Developer", s.by], ["Released", s.released && new Date(s.released).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })], ["Controller", s.pad ? say("Full support") : say("Not confirmed")], ["Players", s.couch ? say("Shared screen") : ""], ...(d ? d.places.filter((p) => p.price && !p.free).map((p) => [SHOP[p.shop], cost(p)] as [string, string]) : [])]} />
     {more && <Sheet label="Other stores" side onClose={() => setMore(false)}><h1>Other stores</h1><p class="lead">These stores don't share their prices, so Universal opens them and searches for the game.</p>{rest.map((p, i) => <Item key={p.shop} auto={!i} title={SHOP[p.shop]} value={p.owned ? "In your library" : undefined} onClick={() => open(p)} />)}</Sheet>}

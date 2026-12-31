@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { call, on } from "../bridge";
 import { focus, using } from "../nav";
 import { ago, Ask, Bulbs, Count, Cover, Empty, Field, From, Glyph, Grid, Item, Pick, Sheet, sourceName, Toggle, usePad, Write } from "../components";
-import { APP, editionsOf, games, here, installed, onConsole, want, art, asleep, byId, byName, chooseEmulator, fail, launch, library, page, playable, press, quick, scan, screen, setEntry, settings, setSettings, shown, sysById, systems, toast, type Entry, type Kind, type PerGame, type Win } from "../state";
+import { APP, editionsOf, games, here, installed, onConsole, want, art, asleep, byId, byName, chooseEmulator, fail, launch, library, page, playable, press, quick, scan, screen, setEntry, settingsAt, settings, setSettings, shown, sysById, systems, toast, type Entry, type Kind, type PerGame, type Win } from "../state";
 import { ConsoleSheet, GameTuning } from "./consoles";
 import { sfx } from "../sfx";
 import { Box, Deck, Fi, lastAt, Plate, sized, type Spot } from "../deck";
@@ -42,7 +42,7 @@ export function systemCounts() { const m = new Map<string, number>(); const met 
 
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
-    : <Empty title="No games found yet" body="Universal can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed."><div class="pair" data-row><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button><button class="big ghost" data-f onClick={() => { screen.value = { name: "store" }; }}>Open the store</button></div></Empty>;
+    : <Empty title="No games found yet" body="Universal can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed."><div class="pair" data-row><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button><button class="big ghost" data-f onClick={() => { screen.value = { name: "store" }; }}>Open the store</button><button class="big ghost" data-f onClick={() => { settingsAt.value = "stores"; screen.value = { name: "settings" }; }}>Install Steam, GOG or another</button></div></Empty>;
 }
 
 /** The tabs are the quick ways in. Everything finer is behind Filter. */
