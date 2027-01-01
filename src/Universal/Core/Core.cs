@@ -45,10 +45,15 @@ internal static class Paths
     /// <summary>
     /// Universal used to be called Marquee. A PC that ran it then keeps that folder: installed games, emulator settings and
     /// saves in there refer to each other by full path, so moving it would break them. One missing file mustn't make it look
-    /// like a PC that never had Universal, so any of the files that matter counts.
+    /// like a PC that never had Universal, so any of the files that matter counts,
+    /// unless the new folder is already in use.
     /// </summary>
     static string Home() => Home(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
-    internal static string Home(string root) { var before = Path.Combine(root, "Marquee"); return new[] { "settings.json", "settings.json.bak", "library.json" }.Any(f => File.Exists(Path.Combine(before, f))) ? before : Path.Combine(root, "Universal"); }
+    internal static string Home(string root)
+    {
+        string before = Path.Combine(root, "Marquee"), after = Path.Combine(root, "Universal"); bool Has(string dir, string f) => File.Exists(Path.Combine(dir, f));
+        return Has(before, "settings.json") || !Has(after, "settings.json") && (Has(before, "settings.json.bak") || Has(before, "library.json")) ? before : after;
+    }
     public static string App => AppContext.BaseDirectory;
     public static string Exe => Path.Combine(App, "Universal.exe");
     /// <summary>Set while testing on a real PC: only ROMs and hand-added games start, and nothing outside is touched.</summary>

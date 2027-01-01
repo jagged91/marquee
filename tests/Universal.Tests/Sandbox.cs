@@ -19,5 +19,11 @@ public class SandboxTests
         var root = Directory.CreateTempSubdirectory("universal-home").FullName; Directory.CreateDirectory(Path.Combine(root, "Marquee")); if (file != null) File.WriteAllText(Path.Combine(root, "Marquee", file), "{}");
         Xunit.Assert.Equal(Path.Combine(root, folder), Paths.Home(root)); Directory.Delete(root, true);
     }
+    [Xunit.Theory, Xunit.InlineData("settings.json.bak", "Universal"), Xunit.InlineData("settings.json", "Marquee")]
+    public void A_new_folder_in_use_wins_over_leftovers(string old, string folder)
+    {
+        var root = Directory.CreateTempSubdirectory("universal-home").FullName; foreach (var (d, f) in new[] { ("Marquee", old), ("Universal", "settings.json") }) { Directory.CreateDirectory(Path.Combine(root, d)); File.WriteAllText(Path.Combine(root, d, f), "{}"); }
+        Xunit.Assert.Equal(Path.Combine(root, folder), Paths.Home(root)); Directory.Delete(root, true);
+    }
     [Xunit.Fact] public void Tests_never_use_the_real_folder() => Xunit.Assert.DoesNotContain(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\", Paths.Data.Replace(Path.GetTempPath(), "")); }
 
