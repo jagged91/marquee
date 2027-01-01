@@ -21,6 +21,10 @@ internal sealed class Session
     /// <summary>A program name the player gave, for games that hide behind something else.</summary>
     public string? Named { get; set; }
     public bool HdrOn { get; set; }
+    /// <summary>The player has said to end it, so it isn't brought to the front any more.</summary>
+    public volatile bool Quitting;
+    /// <summary>It was up, and now it has no window left. It may still be saving.</summary>
+    public bool Closing { get; set; } public DateTime Bare { get; set; }
     public bool ClientWasOpen { get; set; }
     public Dictionary<string, string>? Facts { get; set; }
     public bool Shown { get; set; }
@@ -41,6 +45,8 @@ internal sealed class Session
     public bool OwnDiscord { get; set; }
     /// <summary>Set when Universal lined up the controllers, so a change in them matters while it runs.</summary>
     public bool HasPads { get; set; }
+    /// <summary>How many players it has a place for from the start, so a controller that's switched on later joins in.</summary>
+    public int Seats { get; set; }
     public int Variant { get; set; } = -1;
     public bool Seen { get; set; }
     public DateTime LastAlive { get; set; } = DateTime.Now;
@@ -51,7 +57,7 @@ internal sealed class Win
 {
     public nint Hwnd; /* App is the program inside, for the frame Windows puts around some store apps */ public uint Pid, App; public string Title = "", Exe = "";
     public Session? Session; public bool Preexisting, Arranged, Changed; public nint Style; public Win32.WINDOWPLACEMENT Placement;
-    public Mode? Override; public DateTime FirstSeen = DateTime.Now, /* since when it has been visible */ Up = DateTime.Now, SeenAt = DateTime.Now, LastActive; public string? Shot, Icon; public int Looks; public bool WarnedElevated;
+    public Mode? Override; public DateTime FirstSeen = DateTime.Now, /* since when it has been visible */ Up = DateTime.Now, SeenAt = DateTime.Now, LastActive, ArrangedAt; public string? Shot, Icon; public int Looks; public bool WarnedElevated;
     /// <summary>Should cover the screen. Checked again a few times, because some programs put their old size back once they finish loading.</summary>
     public bool Fill; public int Checks; public DateTime FilledAt;
 }
@@ -83,6 +89,8 @@ internal sealed class WindowManager : IDisposable
     public event Action<Session>? SessionWindow;
     /// <summary>The game has a window, whether or not it took focus. Raised once.</summary>
     public event Action<Session>? SessionShown;
+    /// <summary>A game's last window went away, or one came back.</summary>
+    public event Action<Session, bool>? SessionClosing;
     public event Action? NothingLeft;
     /// <summary>Universal itself came to the front or left it, whoever caused that.</summary>
     public event Action<bool>? FrontChanged; bool front = true, homeSeen;
@@ -90,10 +98,12 @@ internal sealed class WindowManager : IDisposable
 
     public WindowManager(Settings s) { settings = s; timer = new(_ => Beat(), null, Timeout.Infinite, Timeout.Infinite); }
 
+    /// <summary>Steam was already full screen when Universal started, so it probably starts that way.</summary>
+    public bool BigPictureAtStart { get; private set; }
     public void Start()
     {
         Held.ReleaseSaved(); ClearShots(); RestoreSaved();
-        foreach (var h in AppWindows()) wins[h] = Make(h, true);
+        foreach (var h in AppWindows()) wins[h] = Make(h, true); BigPictureAtStart = List().Any(IsBigPicture);
         _ = Task.Run(SnapshotMissing);
         Active = true; timer.Change(0, 250);
     }
@@ -120,6 +130,7 @@ internal sealed class WindowManager : IDisposable
         if (!Win32.IsIconic(h) && Win32.GetWindowRect(h, out var r) && (r.W < 60 || r.H < 40)) return false;
         return Win32.Title(h).Length > 0;
     }
+    Win Fresh(nint h) { if (curtain) Win32.Still(h, true); return Make(h, !Active); }
     static Win Make(nint h, bool pre)
     {
         var pid = Win32.Pid(h); var app = Win32.AppPid(h, pid);
@@ -140,35 +151,47 @@ internal sealed class WindowManager : IDisposable
             {
                 foreach (var h in now)
                 {
-                    if (!wins.TryGetValue(h, out var w)) { w = wins[h] = Make(h, !Active); }
+                    if (!wins.TryGetValue(h, out var w)) { w = wins[h] = Fresh(h); }
                     w.Title = Win32.Title(h); if (DateTime.Now - w.SeenAt > TimeSpan.FromSeconds(1.5)) w.Up = DateTime.Now; w.SeenAt = DateTime.Now;
                     if (w.App == w.Pid && Win32.AppPid(h, w.Pid) is var inside && inside != w.App) { w.App = inside; w.Exe = Win32.ProcessPath(inside) ?? w.Exe; }
                     if (w.Session is null && sessions.FirstOrDefault(s => s.Pids.Contains(w.App)) is { } owner) w.Session = owner;
                     if (h == fg) { w.LastActive = DateTime.Now; if (w.Session is { } on) on.WasFront = true; }
-                    if (Active && !w.Arranged && (!w.Preexisting || h == fg && homeSeen) && DateTime.Now - w.FirstSeen > TimeSpan.FromMilliseconds(500) && !Win32.IsHungAppWindow(h)) { w.Arranged = true; arrange.Add(w); }
+                    if (Active && !w.Arranged && w.Session is not { Quitting: true } && (!w.Preexisting || h == fg && homeSeen) && DateTime.Now - w.FirstSeen > TimeSpan.FromMilliseconds(w.Session is { IsGame: false } ? 150 : OnItsOwn(w) ? 3000 : 500) && !Win32.IsHungAppWindow(h)) { w.Arranged = true; w.ArrangedAt = DateTime.Now; arrange.Add(w); }
                 }
                 var alive = now.ToHashSet();
                 foreach (var h in wins.Keys.Where(h => !alive.Contains(h) && !Win32.IsWindow(h)).ToList()) wins.Remove(h);
                 // Hidden (tray-minimised) windows drop off the switcher but keep their saved layout.
             }
-            homeSeen |= fg == Home; if (fg != 0 && fg == Home != front) { front = !front; FrontChanged?.Invoke(front); }
+            homeSeen |= fg == Home; if (fg != 0 && (fg == Home || curtain) != front) { front = !front; FrontChanged?.Invoke(front); }
             foreach (var w in arrange) Arrange(w);
             if (Active && Find(fg) is { Fill: true, Checks: < 4 } f && DateTime.Now - f.FilledAt > TimeSpan.FromSeconds(1)) { f.Checks++; f.FilledAt = DateTime.Now; if (!Covers(fg)) Fill(f); }
             if (beat % 12 == 0 && List().Any(w => w.Shot is null && w.Looks < 5) && Interlocked.Exchange(ref looking, 1) == 0) _ = Task.Run(() => { try { SnapshotMissing(); } finally { looking = 0; } });
             // The game is on screen but Universal still has the keyboard, as when a warning in front of it closes. The controller belongs to the game.
-            covered = Active && fg == Home && sessions.Count > 0 && Win32.Middle(Win32.MonitorRect(Home)) is var seen && seen != Home && Find(seen) is { Session.IsGame: true, Arranged: true } hides ? hides.Hwnd : 0;
+            covered = Active && fg == Home && sessions.Count > 0 && Win32.Middle(Win32.MonitorRect(Home)) is var seen && seen != Home && Find(seen) is { Session: { IsGame: true, Quitting: false }, Arranged: true } hides ? hides.Hwnd : 0;
             if (covered != 0) Win32.ForceForeground(covered);
-            FollowLaunch(); Tidy(); HoldBack(fg);
+            FollowLaunch(); if (curtain && Win32.Middle(Win32.MonitorRect(Home)) != Home) { OnTop(-2); OnTop(-1); } Tidy(); HoldBack(fg);
             foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
+            Emptied(); if (Active && fg != Home && Find(fg)?.Session is { Quitting: true } && now.Contains(fg)) Win32.ForceForeground(Home);
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
             if (Active && fg != Home) CheckForeground(fg);
             var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}{w.Icon}{w.Override}"));
             if (sig != lastSig) { lastSig = sig; Changed?.Invoke(); }
         }
         catch (Exception e) { Log.Error("window manager", e); }
-        finally { busy = 0; }
+        finally { if ((curtain ? 100 : 250) is var p && p != period) try { timer.Change(p, period = p); } catch (ObjectDisposedException) { } busy = 0; }
+    }
+    int period = 250;
+    void Emptied()
+    {
+        foreach (var s in Sessions.Where(s => s.IsGame && s.Shown))
+        {
+            bool up; lock (gate) up = wins.Values.Any(w => w.Session == s && Win32.IsWindow(w.Hwnd)); if (up) s.Bare = default; else if (s.Bare == default) s.Bare = DateTime.Now;
+            var closing = !up && DateTime.Now - s.Bare > TimeSpan.FromMilliseconds(400); if (closing != s.Closing && (closing || up)) { s.Closing = closing; SessionClosing?.Invoke(s, closing); }
+        }
     }
 
+    /// <summary>Universal's own emulators are told to fill the screen and do that themselves a moment after they open. Two at it at once leaves the window a bit too small.</summary>
+    static bool OnItsOwn(Win w) => w.Session is { Backend: not null } s && !Covers(w.Hwnd) && !Asks(w.Hwnd, s);
     string ExeOf(nint h) { lock (gate) if (wins.TryGetValue(h, out var w)) return w.Exe; return Win32.ProcessPath(Win32.Pid(h)) ?? ""; }
 
     /// <summary>
@@ -176,18 +199,43 @@ internal sealed class WindowManager : IDisposable
     /// so nobody is left looking at a launch screen with the game running behind it.
     /// </summary>
     Session? awaiting;
-    nint asking; DateTime askingSince; Session? toldFor; readonly Dictionary<nint, int> brought = [];
+    nint asking, elsewhere; DateTime askingSince, elsewhereSince; Session? toldFor; readonly Dictionary<nint, int> brought = [];
     public event Action<Session>? LauncherWaiting;
-    public void StopWaiting() => awaiting = null;
+    public void StopWaiting() => awaiting = null; public bool Waiting(Session s) => awaiting == s;
     /// <summary>The store app's windows that matter for this game: its own store's, and any other that came up since (a Steam game can want Ubisoft Connect).</summary>
     List<Win> StoreWindows(Session s) => [.. List().Where(w => w.Session != s && !Win32.IsIconic(w.Hwnd) && !IsBigPicture(w) && Around.StoreOf(w.Exe) is { } store && (store == s.Entry.Source || s.ViaSteam && store == "steam" || w.Up >= s.Started))];
+    /// <summary>
+    /// While something starts, the launch screen stays above everything, until the new window fills the display. Nobody has to watch it
+    /// being stretched. It lifts early for anything that wants an answer.
+    /// </summary>
+    volatile bool curtain; DateTime coversSince, curtainAt; public bool Curtained => curtain;
+    void Curtain(bool on)
+    {
+        if (on == curtain || Home == 0) return; curtain = on; coversSince = default; var fg = Win32.GetForegroundWindow(); if (on) curtainAt = DateTime.Now; else Log.Info($"launch screen lifted after {(DateTime.Now - curtainAt).TotalSeconds:0.0} s for '{Win32.Title(fg)}' ({Win32.ClassName(fg)})");
+        // Let go behind the window in front, or it would cover it after all.
+        var under = !on && fg != 0 && fg != Home && ((long)Win32.GetWindowLongPtr(fg, Win32.GWL_EXSTYLE) & 8) == 0 ? fg : on ? -1 : -2;
+        OnTop(under);
+    }
+    void OnTop(nint under) => Win32.SetWindowPos(Home, under, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
+    /// <summary>It fills the display and had a moment to draw. A window that's meant to stay small, or won't grow, doesn't keep anyone waiting for long.</summary>
+    bool Ready(Win w)
+    {
+        if (!curtain || DateTime.Now - w.Up > TimeSpan.FromSeconds(5)) return true; if (!w.Arranged) return false;
+        if (!(w.Session is { IsGame: true } g ? g.Entry.Borderless ?? settings.BorderlessGames : settings.FullscreenApps)) return DateTime.Now - w.ArrangedAt > TimeSpan.FromMilliseconds(400);
+        if (!Covers(w.Hwnd)) { coversSince = default; return false; } if (coversSince == default) coversSince = DateTime.Now; return DateTime.Now - coversSince > TimeSpan.FromMilliseconds(450);
+    }
     void FollowLaunch()
     {
-        if (awaiting is not { } s || !Active) return;
+        if (awaiting is { Quitting: true }) awaiting = null; if (awaiting is not { } s || !Active) { Curtain(false); return; }
         var theirs = StoreWindows(s); if (!s.Seen && theirs.Count > 0 && DateTime.Now - s.Started < TimeSpan.FromMinutes(30)) s.LastAlive = DateTime.Now; // signing in or updating takes as long as it takes
-        if (DateTime.Now - (s.LastAlive > s.Started && !s.Seen ? s.LastAlive : s.Started) > TimeSpan.FromSeconds(90) && theirs.Count == 0 || !Sessions.Contains(s)) { awaiting = null; return; }
+        if (DateTime.Now - (s.LastAlive > s.Started && !s.Seen ? s.LastAlive : s.Started) > TimeSpan.FromSeconds(90) && theirs.Count == 0 || !Sessions.Contains(s)) { awaiting = null; Curtain(false); return; }
         var mine = List().Where(w => w.Session == s && !Win32.IsIconic(w.Hwnd)).ToList(); var fg = Win32.GetForegroundWindow();
-        if (mine.Any(w => w.Hwnd == fg)) { if (Asks(fg, s) && DateTime.Now - s.Started < TimeSpan.FromMinutes(10)) return; /* a warning or a launcher first; the game itself is still to come */ awaiting = null; SessionWindow?.Invoke(s); return; }
+        if (mine.FirstOrDefault(w => w.Hwnd == fg) is { } up)
+        {
+            if (Asks(fg, s) && DateTime.Now - s.Started < TimeSpan.FromMinutes(10)) { if (up.Arranged && DateTime.Now - up.ArrangedAt > TimeSpan.FromMilliseconds(400)) Curtain(false); return; } // a warning or a launcher first; the game itself is still to come
+            if (!Ready(up)) return; awaiting = null; Curtain(false); SessionWindow?.Invoke(s); return;
+        }
+        if (fg != Home) { if (elsewhere != fg) { elsewhere = fg; elsewhereSince = DateTime.Now; } else if (DateTime.Now - elsewhereSince > TimeSpan.FromSeconds(1.5)) Curtain(false); } else { elsewhere = 0; if (mine.Count == 0) Curtain(true); }
         if ((fg == Home || theirs.Any(w => w.Hwnd == fg)) && mine.FirstOrDefault(w => w.Arranged && !Win32.IsHungAppWindow(w.Hwnd)) is { } next) { Win32.ForceForeground(next.Hwnd); return; }
         if (mine.Count > 0) return;
 
@@ -198,7 +246,7 @@ internal sealed class WindowManager : IDisposable
         {
             // One that came up for this game is shown right away. One that was open all along only when the game takes its time.
             var next2 = theirs.Where(w => brought.GetValueOrDefault(w.Hwnd) < 4 && !Win32.IsHungAppWindow(w.Hwnd) && DateTime.Now - (w.Up >= s.Started ? w.Up : s.Started) > TimeSpan.FromSeconds(w.Up >= s.Started ? 1.2 : 12)).OrderByDescending(w => w.Up >= s.Started).ThenByDescending(w => w.Up >= s.Started ? w.Up.Ticks : -Area(w)).FirstOrDefault();
-            if (next2 is null) return; brought[next2.Hwnd] = brought.GetValueOrDefault(next2.Hwnd) + 1; Point(next2.Hwnd); Log.Info($"showing the launcher: '{next2.Title}'"); Activate(next2.Hwnd);
+            if (next2 is null) return; brought[next2.Hwnd] = brought.GetValueOrDefault(next2.Hwnd) + 1; Point(next2.Hwnd); Curtain(false); Log.Info($"showing the launcher: '{next2.Title}'"); Activate(next2.Hwnd);
         }
     }
     // A question is usually in a small window of its own, not the launcher's main one.
@@ -214,15 +262,24 @@ internal sealed class WindowManager : IDisposable
         {
             // Not for a small window the game shows first, which can still lead back to the launcher.
             if (!List().Any(w => w.Session == s && w.Arranged && DateTime.Now - w.Up > TimeSpan.FromSeconds(5) && Win32.ClassName(w.Hwnd) != "#32770" && Win32.GetWindowRect(w.Hwnd, out var r) && Win32.MonitorRect(w.Hwnd) is var m && (long)r.W * r.H >= (long)m.W * m.H * 45 / 100)) continue;
-            s.Tidied = true; var through = s.Entry.Launch.Type is "uri" or "extension" || s.ViaSteam; var l = StoreWindows(s).Where(w => through || w.Up >= s.Started).ToList(); if (l.Count == 0) continue; Log.Info($"putting away {l.Count} launcher windows"); foreach (var w in l) Win32.PostMessage(w.Hwnd, Win32.WM_CLOSE, 0, 0);
+            s.Tidied = true; var through = s.Entry.Launch.Type is "uri" || s.ViaSteam; var l = StoreWindows(s).Where(w => through || w.Up >= s.Started).ToList(); if (l.Count == 0) continue; Log.Info($"putting away {l.Count} launcher windows"); foreach (var w in l) Win32.PostMessage(w.Hwnd, Win32.WM_CLOSE, 0, 0);
             _ = Task.Run(async () => { await Task.Delay(3000); foreach (var w in l) if (Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd) && !Win32.IsIconic(w.Hwnd) && Win32.GetForegroundWindow() != w.Hwnd) Win32.ShowWindowAsync(w.Hwnd, Win32.SW_MINIMIZE); });
         }
     }
 
+    /// <summary>The window with the keyboard can't be seen: it's hidden, or Universal is in front of it. Programs that close or go to the tray leave one behind, and the controller would keep working something nobody sees.</summary>
+    bool Lost(nint fg)
+    {
+        if (awaiting != null || fg == 0 || Win32.Pid(fg) == me || Find(fg)?.Session != null || Win32.ClassName(fg) is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+        var m = Win32.MonitorRect(Home); if (Win32.Middle(m) != Home) return false; if (!Win32.IsWindowVisible(fg) || Win32.IsIconic(fg) || Win32.Cloaked(fg)) return true;
+        return Win32.GetWindowRect(fg, out var r) && r.L + r.W / 2 is var x && r.T + r.H / 2 is var y && x >= m.L && x < m.R && y >= m.T && y < m.B && Win32.Middle(r) == Home;
+    }
+    nint lost; DateTime lostSince;
     DateTime strandedSince = DateTime.MaxValue;
     bool blankHandled; // no front window at all, as on the lock screen: go home once, not over and over
     void CheckForeground(nint fg)
     {
+        if (!Lost(fg)) lost = 0; else if (lost != fg) { lost = fg; lostSince = DateTime.Now; } else if (DateTime.Now - lostSince > TimeSpan.FromSeconds(0.8)) { lost = 0; Log.Info($"the keyboard was with '{Win32.Title(fg)}' ({Win32.ClassName(fg)}), out of sight"); Win32.ForceForeground(Home); return; }
         Win? w; lock (gate) wins.TryGetValue(fg, out w);
         if (w is { WarnedElevated: false } && Win32.IsElevated(w.Pid) && !Environment.IsPrivilegedProcess) { w.WarnedElevated = true; ElevatedWindow?.Invoke(w); }
         // The last app closed and Windows handed focus to the bare desktop: nobody wants to be there on a TV.
@@ -362,6 +419,37 @@ internal sealed class WindowManager : IDisposable
     }
     public void Close(nint h) { if (Find(h)?.Session is { } s) s.WasFront = false; Held.Release(); Win32.PostMessage(h, Win32.WM_CLOSE, 0, 0); }
 
+    /// <summary>How long a game gets to close by itself, which is also when many of them save.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(8), Latecomer = TimeSpan.FromSeconds(45);
+    /// <summary>
+    /// Ends a game. It's asked first, the way the X on a window does. Some games ignore that, or ask "are you sure?" somewhere nobody
+    /// sees, so after a while its programs are ended. One that was still starting is stopped as soon as it turns up.
+    /// </summary>
+    /// <returns>Whether it's gone.</returns>
+    public async Task<bool> Quit(Session s)
+    {
+        if (s.Quitting) return true; s.Quitting = true; s.WasFront = false; Held.Release(); if (awaiting == s) awaiting = null; var began = DateTime.Now; var tries = 0; var seen = s.Seen; var patience = s.Shown ? Patience : TimeSpan.FromSeconds(2); // nothing to save yet when it never came up
+        var asked = new HashSet<nint>();
+        while (Sessions.Contains(s))
+        {
+            TrackSessions(); List<uint> pids; List<nint> open; lock (gate) { pids = [.. s.Pids]; open = [.. wins.Values.Where(w => w.Session == s && Win32.IsWindowVisible(w.Hwnd)).Select(w => w.Hwnd)]; }
+            if (pids.Count == 0) { if (s.Seen && DateTime.Now - s.LastAlive > TimeSpan.FromSeconds(1) || !s.Seen && DateTime.Now - began > Latecomer) break; }
+            else
+            {
+                if (!seen) { seen = true; began = DateTime.Now; }
+                foreach (var h in open) if (asked.Add(h)) Win32.PostMessage(h, Win32.WM_CLOSE, 0, 0);
+                if (DateTime.Now - began > patience + TimeSpan.FromSeconds(tries * 2)) { if (tries++ == 4) { Log.Warn($"couldn't end {s.Entry.Name}"); s.Quitting = false; return false; } Log.Info($"{s.Entry.Name} didn't close when asked, ending {pids.Count} processes"); End(pids); }
+            }
+            await Task.Delay(300);
+        }
+        TrackSessions(); return true;
+    }
+    /// <summary>A store's own app can have been started by the game. It stays.</summary>
+    static void End(IEnumerable<uint> pids)
+    {
+        foreach (var id in pids) try { using var p = Process.GetProcessById((int)id); if (Around.StoreOf(p.ProcessName + ".exe") is null) p.Kill(); } catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { if (e is not ArgumentException) Log.Warn($"ending {id}: {e.Message}"); }
+    }
+
     /// <summary>Games from the Microsoft Store hear the controller wherever it's used, so they stop while Universal is in front. Any other window in front may be one they need, such as a sign-in.</summary>
     public void HoldBack(nint fg)
     {
@@ -436,7 +524,7 @@ internal sealed class WindowManager : IDisposable
     public Mode ModeNow()
     {
         var fg = Win32.GetForegroundWindow();
-        if (fg == Home) return covered != 0 ? Mode.Game : Mode.Ui;
+        if (curtain) return Mode.Ui; if (fg == Home) return covered != 0 ? Mode.Game : Mode.Ui;
         if (fg == 0) return modeFor == 0 ? Playing ? Mode.Game : Mode.Ui : modeCache; // nobody has focus for a moment while windows change hands
         if (Pages(fg)) return Mode.Ui;
         if (!Active) return Mode.Game; // on the desktop: hands off
@@ -445,15 +533,13 @@ internal sealed class WindowManager : IDisposable
         return modeCache = Decide(fg);
     }
     /// <summary>Programs that read the controller themselves, so a pointer would only be in the way.</summary>
-    static readonly HashSet<string> PadApps = new(StringComparer.OrdinalIgnoreCase) { "kodi.exe", "Plex HTPC.exe", "Playnite.FullscreenApp.exe", "BigBox.exe", "EmulationStation.exe", "ES-DE.exe", "retrobat.exe", "pegasus-fe.exe", "Moonlight.exe", "chiaki.exe", "chiaki-ng.exe", "GeForceNOW.exe", "retroarch.exe" };
+    static readonly HashSet<string> PadApps = new(StringComparer.OrdinalIgnoreCase) { "kodi.exe", "Plex HTPC.exe", "Playnite.FullscreenApp.exe", "BigBox.exe", "EmulationStation.exe", "ES-DE.exe", "retrobat.exe", "pegasus-fe.exe", "Moonlight.exe", "chiaki.exe", "chiaki-ng.exe", "GeForceNOW.exe", "retroarch.exe", "VacuumTube.exe" };
     public static bool IsBigPicture(Win w) => Path.GetFileName(w.Exe).StartsWith("steam", StringComparison.OrdinalIgnoreCase) && w.Title.Contains("Big Picture");
-    /// <summary>Windows of Playnite extensions, which are walked through with the controller instead of a pointer.</summary>
-    public readonly System.Collections.Concurrent.ConcurrentDictionary<nint, bool> Panes = new();
     public Mode ModeFor(nint h) => Decide(h);
     nint covered;
     bool Playing { get { lock (gate) return sessions.Any(s => s.IsGame && s.Shown); } }
     /// <summary>The game itself is in front, not a question or a launcher before it. Only the home button does anything of ours then.</summary>
-    public bool InGame() { var fg = Win32.GetForegroundWindow(); return SessionAt(fg) is { IsGame: true } s && !Asks(fg, s) && !Small(fg); }
+    public bool InGame() { if (curtain) return false; var fg = Win32.GetForegroundWindow(); return SessionAt(fg) is { IsGame: true } s && !Asks(fg, s) && !Small(fg); }
     /// <summary>A game is starting or running, and what's in front is something else that came with it: its launcher, a sign-in, a warning.</summary>
     public bool Beside() { var fg = Win32.GetForegroundWindow(); return fg != Home && Active && (awaiting != null || SessionAt(fg)?.IsGame == true) && !InGame(); }
     Session? SessionAt(nint h) { if (Find(h)?.Session is { } s) return s; var pid = Win32.Pid(h); lock (gate) return sessions.FirstOrDefault(s => s.Pids.Contains(pid)); }
@@ -477,7 +563,6 @@ internal sealed class WindowManager : IDisposable
     Mode Decide(nint fg)
     {
         var w = Find(fg);
-        if (Panes.ContainsKey(fg) && w?.Override != Mode.Mouse && !(settings.Pointer.TryGetValue("universal.playnite.exe", out var point) && point)) return Mode.Pane;
         if (w?.Override is { } o) return o;
         if (w is null && (SkipClass.Contains(Win32.ClassName(fg)) || SkipExe.Contains(Path.GetFileName(ExeOf(fg))))) return modeCache; // a notification or an overlay in passing
         var entry = w?.Session?.Entry ?? (w is null ? null : FindGameByExe(w.Exe));
@@ -497,7 +582,12 @@ internal sealed class WindowManager : IDisposable
     public Win? SetMouse(nint h, bool on) { if (Find(h) is not { } w) return null; w.Override = on ? Mode.Mouse : Mode.Game; modeFor = 0; return w; }
 
     // ---------- sessions ----------
-    public void Track(Session s) { lock (gate) sessions.Add(s); awaiting = s; TrackSessions(); }
+    public void Track(Session s)
+    {
+        // Started again before it had come up, or while it was being called off: that's one game, not two. An emulator with its own program is told apart by that.
+        lock (gate) foreach (var old in sessions.Where(o => o.Entry.Id == s.Entry.Id && (o.Quitting && !o.Seen || o.RootPid == 0 && !o.Shown)).ToList()) { sessions.Remove(old); s.HdrOn |= old.HdrOn; s.ClientWasOpen &= old.ClientWasOpen; }
+        lock (gate) sessions.Add(s); awaiting = s; if (Active && Win32.GetForegroundWindow() == Home) { Curtain(true); timer.Change(0, period = 100); } TrackSessions();
+    }
     public List<Session> Sessions { get { lock (gate) return [.. sessions]; } }
     static readonly string[] Helpers = ["crash", "gameoverlayui", "steamwebhelper", "easyanticheat", "beservice", "epicwebhelper", "reporter"];
 
@@ -523,9 +613,9 @@ internal sealed class WindowManager : IDisposable
             lock (gate) { s.Pids.Clear(); s.Pids.UnionWith(found); }
             if (found.Count > 0) { s.Seen = true; s.LastAlive = DateTime.Now; }
             var quiet = DateTime.Now - s.LastAlive;
-            if (s.Seen ? quiet > TimeSpan.FromSeconds(4) : quiet > TimeSpan.FromSeconds(120)) ended.Add(s);
+            if (s.Seen ? quiet > TimeSpan.FromSeconds(s.Quitting ? 0.9 : 4) : quiet > (s.Quitting ? Latecomer : TimeSpan.FromSeconds(120))) ended.Add(s);
         }
-        foreach (var s in ended) { lock (gate) sessions.Remove(s); SessionEnded?.Invoke(s); }
+        foreach (var s in ended) { lock (gate) if (!sessions.Remove(s)) continue; SessionEnded?.Invoke(s); }
     }
 
     public void Dispose() { timer.Dispose(); Held.Release(); Taskbar.Show(true); Win32.Animate(true); ClearShots(); }

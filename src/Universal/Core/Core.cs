@@ -24,12 +24,18 @@ internal static class Json
         return default;
     }
     /// <summary>Writes beside the target then swaps, keeping the previous file as .bak, so a crash can't leave half a library.</summary>
+    static readonly object saving = new();
+    /// <summary>One at a time: two downloads that end together both save the settings.</summary>
     public static void Save(string path, object o, bool pretty = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(o, pretty ? Pretty : Opt));
-        if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path);
+        lock (saving)
+        {
+            string text; for (var i = 0; ; i++) try { text = JsonSerializer.Serialize(o, pretty ? Pretty : Opt); break; } catch (InvalidOperationException) when (i < 5) { Thread.Sleep(20); } // a list was being added to
+            File.WriteAllText(tmp, text);
+            if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path);
+        }
     }
 }
 
@@ -130,6 +136,7 @@ internal sealed class Settings
     public bool SteamController { get; set; } = true;
     public bool StartInConsole { get; set; } = true;
     public double CursorSpeed { get; set; } = 1.0;
+    public double CursorSize { get; set; } = 1.0;
     /// <summary>Whether a program gets the pointer, by file name. Kept from when the player last chose in the quick menu.</summary>
     public Dictionary<string, bool> Pointer { get; set; } = [];
     /// <summary>Clashes with Steam or Windows the player has dealt with or doesn't mind.</summary>
@@ -141,8 +148,6 @@ internal sealed class Settings
     /// <summary>System id to "emulatorId" or "retroarch:core".</summary>
     public Dictionary<string, string> SystemEmulator { get; set; } = [];
     public bool SteamBridge { get; set; }
-    /// <summary>Use emulators installed through Universal ahead of ones that were already on the PC.</summary>
-    public bool PreferOwnEmulators { get; set; } = true;
     /// <summary>Save when a game closes and pick up there next time.</summary>
     public bool ResumeGames { get; set; } = true;
     /// <summary>What RetroArch does in every game. See RetroOptions.</summary>
@@ -187,6 +192,8 @@ internal sealed class Settings
     public bool Logos { get; set; } = true; public bool StartShow { get; set; } = true; public string LaunchVideo { get; set; } = "default"; public List<string> LaunchVideoSkip { get; set; } = [];
     /// <summary>The player's own SteamGridDB key, for artwork nothing else has.</summary>
     [JsonConverter(typeof(Sealed))] public string? GridKey { get; set; }
+    /// <summary>The player's own Twitch application, which IGDB answers to.</summary>
+    public string? IgdbId { get; set; } [JsonConverter(typeof(Sealed))] public string? IgdbSecret { get; set; }
     /// <summary>Shows friends on Discord what is being played, and the player's own Discord application if they use one.</summary>
     public bool DiscordStatus { get; set; } public string? DiscordApp { get; set; }
     /// <summary>Lets Moonlight on another device play from here while Universal is open.</summary>
@@ -207,6 +214,11 @@ internal sealed class Settings
     /// <summary>Shows what you unlock at the bottom of the screen, with a sound.</summary>
     public bool TrophyPopups { get; set; } = true; public bool TrophySound { get; set; } = true;
     /// <summary>The RetroAchievements account emulators sign in with. The token stands in for the password, which isn't kept.</summary>
+    /// <summary>Cloud storage with the player's own games in it.</summary>
+    public List<Store.CloudDrive> Clouds { get; set; } = [];
+    public List<Store.SearchSource> Sources { get; set; } = [];
+    public List<Store.Got> Fetched { get; set; } = [];
+    public bool CloudUnpack { get; set; } = true; public bool CloudTidy { get; set; } = true;
     public string? RaUser { get; set; } [JsonConverter(typeof(Sealed))] public string? RaToken { get; set; }
     /// <summary>Its strict mode: no going back to a save, and more recognition for it.</summary>
     public bool RaHardcore { get; set; }
@@ -251,7 +263,6 @@ internal sealed class Settings
     public string Backup { get; set; } = "daily";
     public string? BackupFolder { get; set; }
     public bool CheckUpdates { get; set; } = true;
-    public List<string> AddOns { get; set; } = [];
     public bool WelcomeDone { get; set; }
 
     static string FilePath => Path.Combine(Paths.Data, "settings.json");
@@ -265,6 +276,7 @@ internal sealed class Settings
         }
         // What used to be 80% is 100% now. Whoever had changed the size keeps the one they chose.
         else if (Look < 2 && TextSize != 1) TextSize = Math.Clamp(Math.Round(TextSize / .8 * 20) / 20, .5, 2.2);
+        if (Theme.StartsWith("addon:")) (Theme, Accent) = ("game", "theme"); // add-ons could bring themes once
         Look = 2; return this;
     }
     public void Save() => Json.Save(FilePath, this, true);

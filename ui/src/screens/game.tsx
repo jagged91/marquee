@@ -4,7 +4,7 @@ import { Achievements, type Goals } from "./trophies";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
 import { ago, Bulbs, Count, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
-import { about, addons, art, asking, gameOf, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
+import { about, art, asking, gameOf, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
 import { focusFirst } from "../nav";
 import { OtherLife } from "./recomps";
 import { Choose, inOrder } from "./editions";
@@ -14,11 +14,12 @@ import { story } from "./home";
 
 interface Link { name: string; url: string }
 export interface Action { name: string; type: "file" | "url" | "emulator" | "script"; target: string; args?: string | null; cwd?: string | null }
-export interface Page { about?: string; from?: string; links?: Link[]; notes?: string; sortName?: string; edited: string[]; actions?: Action[]; hooks?: Hooks; skipSharedHooks: boolean; hdr?: boolean | null; watch?: string; dir?: string; count: number; recent: { at: string; seconds: number }[]; manual?: string; canUninstall: boolean }
+export interface Page { about?: string; from?: string; links?: Link[]; notes?: string; sortName?: string; edited: string[]; actions?: Action[]; hooks?: Hooks; skipSharedHooks: boolean; hdr?: boolean | null; watch?: string; dir?: string; count: number; recent: { at: string; seconds: number }[]; manual?: string; canUninstall: boolean; igdb: boolean; facts: Entry["facts"] }
 export const loadPage = (id: string) => call<Page>("entry.page", { id });
 const date = (s?: string) => (!s ? "" : s.length < 7 ? s : new Date(s.length === 7 ? s + "-02" : s + "T12:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: s.length > 7 ? "numeric" : undefined }));
 export const statusPick = (e: Entry) => <Pick title="Status" value={e.status ?? ""} options={[["", "Not sorted"], ...settings.value.statuses.map((s) => [s, s] as [string, string])]} set={(status) => setEntry(e.id, { status })} />;
 
+const hours = (s?: number) => (!s ? "" : s < 5400 ? say("{0} minutes").replace("{0}", String(Math.max(5, Math.round(s / 300) * 5))) : say("{0} hours").replace("{0}", (Math.round((s / 3600) * 2) / 2).toLocaleString()));
 /** Everything about one game, readable from the sofa. */
 export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   const id = page.value!, e = gameOf(id); const [p, setP] = useState<Page | null>(null), [shots, setShots] = useState<string[] | null>(null), [big, setBig] = useState<number | null>(null), [status, setStatus] = useState(false), [goals, setGoals] = useState<Goals | null>(null), [all, setAll] = useState(false);
@@ -34,6 +35,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
   if (!e) return null;
   const f = e.facts, facts: [string, string | undefined][] = [["Released", f.released?.startsWith("1970") ? "" : date(f.released)], ["Developer", f.developers?.join(", ")], ["Publisher", f.publishers?.join(", ")], ["Genre", f.genres?.join(", ")], ["Series", f.series?.join(", ")], ["Features", f.features?.join(", ")], ["Tags", f.tags?.join(", ")], ["Region", f.regions?.join(", ")], ["Rated", f.age], ["Size on disk", e.installed && e.size ? size(e.size) : ""], ["Time played", playedFor(e.played).replace(" played", "")], ["Started", e.count ? `${e.count} ${e.count === 1 ? "time" : "times"}` : ""], ["Lists", e.lists?.join(", ")], ["Your score", typeof e.score === "number" ? String(e.score) : ""]];
   const bg = e.hero ?? shots?.[0], word = story(e), first = [f.released?.startsWith("1970") ? "" : f.released?.slice(0, 4), f.developers?.[0]].filter(Boolean).join(", "), liked = [f.community !== undefined && say("{0}% of players like it").replace("{0}", String(f.community)), f.critic !== undefined && say("{0} from critics").replace("{0}", String(f.critic))].filter(Boolean).join(", ");
+  const long: [string, string][] = ([["Main story", hours(p?.facts.story)], ["With extras", hours(p?.facts.extras)], ["Everything", hours(p?.facts.full)]] as [string, string][]).filter((x) => x[1]);
   return createPortal(<div class="gamepage" data-layer role="dialog" translate={false} aria-label={e.name}>
     <Behind src={settings.value.backgrounds ? art(bg ?? e.cover) : undefined} own={!!bg} dots={e.kind === "rom"} />
     <div class="scroll" data-scroll="y" onScroll={(ev) => { const d = ev.currentTarget; d.toggleAttribute("data-down", d.scrollTop > innerHeight * 0.1); }}>
@@ -44,10 +46,11 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
         {(p.about || p.notes) && <section class="reading" data-block>{p.about && <button class="say" data-f aria-label="Description" onClick={() => {}}>{p.about}{p.from && <small>From {p.from}</small>}</button>}{p.notes && <button class="say own" data-f onClick={() => onOptions(e)}><b>Your notes</b>{"\n" + p.notes}</button>}</section>}
         {shots && shots.length > 0 && <section class="row" data-block><h2>Pictures</h2><div class="track" data-row data-scroll="x">{shots.map((s, i) => <button key={s} class="card window" data-f onClick={() => setBig(i)}><span class="art"><img src={art(s)} alt="" /></span></button>)}<span class="end" /></div></section>}
         {goals && <section class="row" data-block><h2>Achievements<small>{say("{0} of {1}").replace("{0}", String(goals.got)).replace("{1}", String(goals.total))}</small></h2><div class="track" data-row data-scroll="x">{goals.list.slice(0, 10).map((g, i) => <button key={i} class={`trophy ${g.got ? "" : "todo"}`} data-f onClick={() => setAll(true)}>{g.pic ? <img src={art(g.pic)} alt="" /> : <span class="nopic"><i class="fi">{"\uE734"}</i></span>}<span><b>{g.secret ? say("Secret achievement") : g.name}</b><small>{g.secret ? say("Keep playing to find out") : g.about}</small></span></button>)}<span class="end" /></div></section>}
+        {long.length > 0 && <section data-block><h2>{say("How long it takes")}</h2><div class="factlist" data-f tabIndex={-1}>{long.map(([t, v]) => <span key={t}><small>{say(t)}</small>{v}</span>)}</div></section>}
         {e.eds && <section class="eds-of" data-block><h2>Editions</h2><div class="chips" data-row>{inOrder(e.eds).map((x) => <button key={x.id} class="chip ed" data-f onClick={() => { close(); launch(x); }}><From e={x} /><small>{!x.installed ? say("Not installed") : ago(x.last) || say("Not played yet")}</small></button>)}</div></section>}
         <OtherLife e={e} />
         <section class="factlist" data-block data-f tabIndex={-1}>{facts.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</section>
-        {(p.links?.length || p.manual) && <section data-block><div class="chips" data-row>{p.manual && <button class="chip" data-f onClick={() => call("entry.manual", { id }).catch(fail)}>Read the manual</button>}{p.links?.filter((l) => l.url !== p.manual).map((l) => <button key={l.url} class="chip" data-f onClick={() => { close(); call("browser", { url: l.url }).catch(fail); }}>{l.name}</button>)}</div></section>}
+        {<section data-block><div class="chips" data-row>{p.manual && <button class="chip" data-f onClick={() => call("entry.manual", { id }).catch(fail)}>Read the manual</button>}{p.links?.filter((l) => l.url !== p.manual).map((l) => <button key={l.url} class="chip" data-f onClick={() => { close(); call("browser", { url: l.url }).catch(fail); }}>{l.name}</button>)}{e.kind !== "app" && e.kind !== "tool" && <button class="chip" data-f onClick={() => { close(); call("browser", { url: "https://howlongtobeat.com/?q=" + encodeURIComponent(e.name) }).catch(fail); }}>HowLongToBeat</button>}</div></section>}
       </>}
     </div>
     <Hints items={big !== null ? [["b", "Close"]] : [["a", "Select"], ["x", "Options"], ["b", "Back"]]} />
@@ -159,15 +162,13 @@ export function Lists({ e, onClose }: { e: Entry; onClose: () => void }) {
 
 /** Everything that isn't needed every day. */
 export function More({ e, which, path, github, onFiles, onClose, onExit, onSub }: { e: Entry; which?: string; path?: string; github?: string; onFiles: () => void; onClose: () => void; onExit: () => void; onSub: (s: "match" | "edit" | "art" | "lists" | "gone" | "uninstall" | "join") => void }) {
-  const [p, setP] = useState<Page | null>(null), [ext, setExt] = useState<{ id: string; name: string; title: string }[]>([]); useEffect(() => { loadPage(e.id).then(setP).catch(() => {}); if (playable(e) && addons.value.some((a) => a.on && a.extension)) call("addons.menu", { id: e.id }).then(setExt).catch(() => {}); }, []); const acts = addons.value.filter((a) => a.on).flatMap((a) => a.actions.map((x, i) => ({ a, x, i }))).filter((x) => x.x.for === "game");
+  const [p, setP] = useState<Page | null>(null); useEffect(() => { loadPage(e.id).then(setP).catch(() => {}); }, []);
   return <Sheet key="more" label="More" side onClose={onClose}><h1>More</h1>{playable(e) && <Item title="Edit details" note="Name, description, genres, your notes and score" onClick={() => onSub("edit")} />}<Item title="Artwork" onClick={() => onSub("art")} />{playable(e) && <Item title="Your lists" note={e.lists?.join(", ") || undefined} value={e.lists?.length ? undefined : "None"} onClick={() => onSub("lists")} />}
     {!playable(e) && <EditName e={e} />}
     <Pick title="Shelf" value={e.kind} options={[["game", "Games"], ["port", "PC ports"], ["launcher", "Launchers"], ["emulator", "Emulators"], ["app", "Apps"], ["tool", "Everything else"], ...(e.kind === "rom" ? [["rom", "ROMs"] as ["rom", string]] : [])]} set={(kind) => setEntry(e.id, { kind })} />
     {playable(e) && !which && <Item title="Add an edition" note="When another entry is the same game" onClick={() => onSub("join")} />}
     {p?.manual && <Item title="Read the manual" onClick={() => call("entry.manual", { id: e.id }).catch(fail)} />}{path && <Item title="Show in Files" note={path} onClick={onFiles} />}
     {!e.none && e.installed && <Item title="Put a shortcut on the desktop" note="Starts it with Universal" onClick={() => call("entry.shortcut", { id: e.id }).then(() => toast("It's on your desktop")).catch(fail)} />}{playable(e) && e.kind !== "rom" && <Item title="Wrong game?" note="When the picture and description belong to another one" onClick={() => onSub("match")} />}{playable(e) && <Item title="Look up details again" onClick={() => { onExit(); call("entry.refresh", { id: e.id }).then(() => toast("Looking it up")).catch(fail); }} />}
-    {acts.map(({ a, x, i }) => <Item key={a.id + i} title={x.title} note={a.name} onClick={() => { onExit(); call("addons.do", { id: a.id, action: i, entry: e.id }).catch(fail); }} />)}
-    {ext.map((x) => <Item key={x.id + x.title} title={x.title} note={x.name === x.title ? "What it shows for this game" : x.name} onClick={() => { onExit(); call("addons.do", { id: x.id, title: x.title, entry: e.id }).catch(fail); }} />)}
     {which && !e.hidden && <Item title="Hide this edition" note={which} onClick={() => { setEntry(e.id, { hidden: true }, true); onExit(); }} />}<Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" note={which} onClick={() => onSub("gone")} />{(github || e.recomp || p?.canUninstall) && <Item danger title="Uninstall" note={which} onClick={() => onSub("uninstall")} />}</Sheet>;
 }
 function EditName({ e }: { e: Entry }) { const [on, setOn] = useState(false); return <><Item title="Rename" onClick={() => setOn(true)} />{on && <Write title="Rename" value={e.name} placeholder="Name" onClose={() => setOn(false)} onSave={(t) => setEntry(e.id, { name: t || e.name })} />}</>; }

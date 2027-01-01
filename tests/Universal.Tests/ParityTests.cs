@@ -8,7 +8,7 @@ using Xunit;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)] // the data folder is one per process
 
-/// <summary>Owned games, details, scripts, add-ons and backups. Everything runs on made-up files in a folder of its own.</summary>
+/// <summary>Owned games, details, scripts and backups. Everything runs on made-up files in a folder of its own.</summary>
 public class ParityTests : IDisposable
 {
     readonly string dir = Path.Combine(Path.GetTempPath(), "universal-parity-" + Guid.NewGuid().ToString("n")[..8]); readonly string before = Paths.Data;
@@ -146,20 +146,7 @@ public class ParityTests : IDisposable
     [InlineData(null, "--start", "nonsense")]
     public void Only_known_links_do_anything(string? want, params string[] args) => Assert.Equal(want, Host.ParseCommand(args));
 
-    // ---------- add-ons and backups ----------
-    [Fact]
-    public void Addons_give_games_and_stay_in_their_folder()
-    {
-        Put(@"data\addons\me.x\addon.json", """{"name":"X","theme":"../../settings.json","library":"g.ps1"}"""); Put(@"data\addons\me.x\g.ps1", """'[{"id":"1","name":"Pokémon","target":"https://x/","played":5},{"id":"","name":"no id"}]'"""); Put(@"data\settings.json", "{}");
-        var s = new Settings(); var a = new AddOns(s); Assert.Null(Assert.Single(a.All).Theme); Assert.Empty(a.Games()); s.AddOns.Add("me.x"); var g = Assert.Single(a.Games()); Assert.Equal(("Pokémon", "X", 5L), (g.Name, g.Source, g.StorePlay));
-        AddOns.Safe = true; try { Assert.Empty(a.Games()); } finally { AddOns.Safe = false; }
-    }
-    [Fact]
-    public void An_addon_is_named_after_its_project()
-    {
-        Put(@"zip\proj-main\addon.json", """{"name":"Y"}"""); Put(@"zip\proj-main\sub\f.txt", "1"); var a = new AddOns(new Settings()).Put("Me/Proj", Path.Combine(dir, "zip"));
-        Assert.Equal(("me.proj", "Me/Proj"), (a.Id, a.Repo)); Assert.True(File.Exists(Path.Combine(AddOns.Root, "me.proj", "sub", "f.txt"))); Directory.CreateDirectory(Path.Combine(dir, "none")); Assert.Throws<IOException>(() => new AddOns(new Settings()).Put("a/b", Path.Combine(dir, "none")));
-    }
+    // ---------- backups ----------
     [Fact]
     public void Backups_go_there_and_back()
     {

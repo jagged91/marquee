@@ -67,7 +67,10 @@ internal static class Upkeep
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(f, to, true);
             }
             // Left over from before the new name. Marquee.exe itself stays, for shortcuts that point at it.
-            foreach (var n in new[] { "Marquee.dll", "Marquee.deps.json", "Marquee.runtimeconfig.json", "Marquee.pdb", @"playnite\Marquee.Playnite.exe", @"playnite\Marquee.Playnite.exe.config" }) if (Path.Combine(target, n) is var gone && File.Exists(gone)) { var k = Path.Combine(keep, n); Directory.CreateDirectory(Path.GetDirectoryName(k)!); Retry(() => File.Move(gone, k, true)); moved.Add((k, gone)); }
+            // The playnite folder held the program that ran add-ons, up to 0.8.0.
+            var helper = Path.Combine(target, "playnite"); if (Directory.Exists(Path.Combine(from, "playnite")) || !Directory.Exists(helper) || !new[] { "Universal", "Marquee" }.Any(n => File.Exists(Path.Combine(helper, n + ".Playnite.exe")))) helper = null;
+            string[] parts = helper is null ? [] : [.. Directory.EnumerateFiles(helper, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(target, f))];
+            foreach (var n in parts.Concat(["Marquee.dll", "Marquee.deps.json", "Marquee.runtimeconfig.json", "Marquee.pdb"])) if (Path.Combine(target, n) is var gone && File.Exists(gone)) { var k = Path.Combine(keep, n); Directory.CreateDirectory(Path.GetDirectoryName(k)!); Retry(() => File.Move(gone, k, true)); moved.Add((k, gone)); }
             Log.Info("updated " + target);
         }
         catch (Exception e)
@@ -93,7 +96,7 @@ internal static class Upkeep
         using var z = ZipFile.Open(to, ZipArchiveMode.Create);
         void Text(string n, string t) { using var w = new StreamWriter(z.CreateEntry(n).Open()); w.Write(t.Replace($@"\Users\{user}", @"\Users\you", StringComparison.OrdinalIgnoreCase)); }
         foreach (var n in new[] { "universal.log", "universal.log.old", "marquee.log" }) if (File.Exists(Path.Combine(Paths.Data, n))) { using var r = new StreamReader(new FileStream(Path.Combine(Paths.Data, n), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); Text(n, r.ReadToEnd()); }
-        Text("summary.txt", $"Universal {version}\nWindows {Environment.OSVersion.Version}\n.NET {Environment.Version}\nScreens {System.Windows.SystemParameters.PrimaryScreenWidth}x{System.Windows.SystemParameters.PrimaryScreenHeight}\nTheme {s.Theme}\nAdd-ons {string.Join(", ", s.AddOns)}\n");
+        Text("summary.txt", $"Universal {version}\nWindows {Environment.OSVersion.Version}\n.NET {Environment.Version}\nScreens {System.Windows.SystemParameters.PrimaryScreenWidth}x{System.Windows.SystemParameters.PrimaryScreenHeight}\nTheme {s.Theme}\n");
         return to;
     }
 }

@@ -42,8 +42,8 @@ internal static partial class Win32
     public static nint GetForegroundWindow()
     {
         var real = RealForeground(); if (!testing || real != 0) return real;
-        nint top = 0; EnumWindows((h, _) => { if (!IsWindowVisible(h) || IsIconic(h) || ((long)GetWindowLongPtr(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0 || !GetWindowRect(h, out var r) || r.W < 50) return true; top = h; return false; }, 0);
-        return top;
+        nint top = 0, over = 0; EnumWindows((h, _) => { if (!IsWindowVisible(h) || IsIconic(h) || ((long)GetWindowLongPtr(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0 || !GetWindowRect(h, out var r) || r.W < 50) return true; if (((long)GetWindowLongPtr(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) { if (over == 0) over = h; return true; } top = h; return false; }, 0);
+        return top != 0 ? top : over;
     }
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint h);
     [DllImport("user32")] public static extern bool BringWindowToTop(nint h);
@@ -66,6 +66,7 @@ internal static partial class Win32
     [DllImport("user32")] static extern int GetSystemMetrics(int i);
     [DllImport("user32")] public static extern uint GetDpiForWindow(nint h);
     /// <summary>True when nobody draws a pointer: Windows holds it back until a mouse is used. An app that hides it on purpose doesn't count.</summary>
+    public static bool PointerShown() { var i = new CURSORINFO { Size = Marshal.SizeOf<CURSORINFO>() }; return GetCursorInfo(ref i) && (i.Flags & 1) != 0; }
     public static bool PointerMissing() { var i = new CURSORINFO { Size = Marshal.SizeOf<CURSORINFO>() }; return !GetCursorInfo(ref i) || (i.Flags & 2) != 0 || i.Flags == 0 && GetSystemMetrics(19) == 0; }
     [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
     [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(nint h, int a, out int v, int size);

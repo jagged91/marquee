@@ -42,7 +42,17 @@ public class ShopTests
     public void Loose_matches_are_left_out(string name, string q, bool want) => Assert.Equal(want, Shops.About(name, q));
     [Fact]
     public void Hardware_and_soundtracks_are_not_games() { using var s = JsonDocument.Parse("""{"success":1,"type":10,"appid":7,"name":"A Box","platforms":{"windows":true}}"""); Assert.Null(Shops.ReadSteam(s.RootElement)); }
+    static string Gift(string slug, int left, string from, string to) => $$$"""{"title":"Some Game","description":"Run.","keyImages":[{"type":"OfferImageWide","url":"https://cdn1.epicgames.com/w.jpg"}],"productSlug":"{{{slug}}}","catalogNs":{"mappings":null},"price":{"totalPrice":{"discountPrice":0,"originalPrice":1999}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{from}}}","endDate":"{{{to}}}","discountSetting":{"discountPercentage":{{{left}}}}}]}]}}""";
     [Theory]
-    [InlineData("steam", "7", true, "steam://store/7")] [InlineData("steam", "7", false, "https://store.steampowered.com/app/7")] [InlineData("xbox", null, true, "ms-windows-store://search/?query=A%26B%20C")]
+    [InlineData("some-game/home", 0, "2026-12-31T16:00:00.000Z", "2027-01-07T16:00:00.000Z", "epic:some-game")]
+    [InlineData("some-game", 0, "2027-01-07T16:00:00.000Z", "2027-01-14T16:00:00.000Z", null)]
+    [InlineData("some-game", 50, "2026-12-31T16:00:00.000Z", "2027-01-07T16:00:00.000Z", null)]
+    [InlineData("[]", 0, "2026-12-31T16:00:00.000Z", "2027-01-07T16:00:00.000Z", null)]
+    public void Only_what_epic_gives_away_right_now_is_listed(string slug, int left, string from, string to, string? want)
+    {
+        using var d = JsonDocument.Parse(Gift(slug, left, from, to)); var s = Shops.ReadEpic(d.RootElement, new(2027, 1, 2, 0, 0, 0, DateTimeKind.Utc)); Assert.Equal(want, s?.Id); if (s != null) { Assert.True(s.Offers[0].Free); Assert.EndsWith("w.jpg", s.Pic); }
+    }
+    [Theory]
+    [InlineData("steam", "7", true, "steam://store/7")] [InlineData("epic", "a-b", true, "com.epicgames.launcher://store/p/a-b")] [InlineData("epic", "a-b", false, "https://store.epicgames.com/p/a-b")] [InlineData("steam", "7", false, "https://store.steampowered.com/app/7")] [InlineData("xbox", null, true, "ms-windows-store://search/?query=A%26B%20C")]
     public void Opens_the_right_page(string shop, string? at, bool app, string want) => Assert.Equal(want, Shops.Address(shop, at, "A&B C", app));
 }

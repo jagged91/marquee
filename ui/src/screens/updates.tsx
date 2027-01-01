@@ -7,11 +7,11 @@ import { fail, jobs, settings, setSettings, type Job } from "../state";
 import { recompStage } from "./recomps";
 import { stageText } from "./store";
 
-type Kind = "universal" | "emulator" | "core" | "host" | "recomp" | "game" | "app" | "addon";
+type Kind = "universal" | "emulator" | "core" | "host" | "recomp" | "game" | "app";
 interface Part { key: string; job: string; kind: Kind; name: string; from?: string; to?: string; date?: string; notes?: string; size: number; setup: boolean; failed: boolean }
 /** Kept between visits, so the page opens with what it knew and refreshes behind that. */
 const parts = signal<{ at?: string; parts: Part[] } | null>(null);
-const KINDS: [string, Kind[]][] = [["Emulators", ["emulator", "core"]], ["Remote play", ["host"]], ["Games and apps", ["recomp", "game", "app"]], ["Add-ons", ["addon"]]];
+const KINDS: [string, Kind[]][] = [["Emulators", ["emulator", "core"]], ["Remote play", ["host"]], ["Games and apps", ["recomp", "game", "app"]]];
 const active = (j?: Job) => !!j && !j.error && j.stage !== "done";
 const said = (p: Part, j: Job) => (p.kind === "recomp" ? recompStage(j) : stageText(j));
 /** Release notes are written for a web page. This leaves the words. */

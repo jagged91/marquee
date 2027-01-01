@@ -115,10 +115,4 @@ public class UpdateTests : IDisposable
         Assert.Contains("Universal.exe", StoreService.Unfit(next, "v1.0")); Exe(next, "Universal.exe"); Exe(next, "Universal.dll"); Put(next, @"data\catalog.json", "[]"); Put(next, @"data\systems.json", "[]");
         Assert.Contains("not v0.0.1", StoreService.Unfit(next, "v0.0.1")); Exe(next, "Universal.dll", File.ReadAllBytes(typeof(StoreService).Assembly.Location)); Assert.Null(StoreService.Unfit(next, "v" + typeof(StoreService).Assembly.GetName().Version!.ToString(3)));
     }
-    [Fact]
-    public void An_addon_keeps_its_own_files_through_an_update()
-    {
-        var a = new AddOns(new Settings()); string Zip(string n, string v) { var z = Path.Combine(dir, n); Put(z, @"p\addon.json", $$"""{"name":"Y","version":"{{v}}"}"""); Put(z, @"p\run.ps1", v); return z; }
-        a.Put("me/p", Zip("z1", "1"), "v1"); var at = Path.Combine(AddOns.Root, "me.p"); Put(at, "cache.json", "mine"); Thread.Sleep(20); a.Put("me/p", Zip("z2", "2"), "v2"); Assert.Equal(("2", "mine"), (File.ReadAllText(Path.Combine(at, "run.ps1")), File.ReadAllText(Path.Combine(at, "cache.json")))); Assert.Equal(("v2", "2"), (a.All.Single().Tag, a.All.Single().Version));
-    }
 }

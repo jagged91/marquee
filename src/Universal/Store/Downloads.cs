@@ -31,7 +31,7 @@ internal sealed class Downloads : IDisposable
     void Tick()
     {
         try { Look(); } catch (Exception e) { Log.Error("store downloads", e); }
-        bool moving; lock (now) moving = now.Values.Any(x => x.L.Stage != "paused");
+        bool moving; lock (now) moving = now.Values.Any(x => x.L.Stage != "paused" || x.L.Key.StartsWith("steam:"));
         if (!gone) try { timer?.Change(Playing() ? 30_000 : moving ? 3000 : 10_000, Timeout.Infinite); } catch (ObjectDisposedException) { }
     }
 
@@ -84,9 +84,36 @@ internal sealed class Downloads : IDisposable
     }
     List<Load> Steam()
     {
-        var l = new List<Load>(); bool? up = Pretend != null ? true : null;
-        foreach (var dir in SteamApps().Where(Directory.Exists)) foreach (var f in Directory.EnumerateFiles(dir, "appmanifest_*.acf")) if (Text(f) is { } t && SteamLoad(t, true) is { } x) l.Add((up ??= Running("steam")) ? x : x with { Stage = "paused" });
+        var l = new List<Load>(); bool? up = Pretend != null ? true : null; SteamLog();
+        foreach (var dir in SteamApps().Where(Directory.Exists)) foreach (var f in Directory.EnumerateFiles(dir, "appmanifest_*.acf")) if (Text(f) is { } t && SteamLoad(t, true, steam) is { } x) l.Add((up ??= Running("steam")) ? x : x with { Stage = "paused" });
         return l;
+    }
+    /// <summary>What Steam last said about a game: it's working on it, it was paused, or it waits its turn.</summary>
+    internal enum Pace { Going, Paused, Waiting }
+    readonly Dictionary<string, Pace> steam = []; long steamRead; string steamRest = "";
+    /// <summary>
+    /// Steam's own diary. The files next to its games only change now and then: paused, they go on saying that a download has started, and
+    /// resumed, that it hasn't. This is read on from where it was left.
+    /// </summary>
+    void SteamLog()
+    {
+        var f = Pretend is { } p ? Path.Combine(p, "content_log.txt") : Stores.SteamDir is { } d ? Path.Combine(d, "logs", "content_log.txt") : null; if (f is null || !File.Exists(f)) return;
+        try
+        {
+            using var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (s.Length < steamRead) { steamRead = 0; steamRest = ""; } if (s.Length == steamRead) return;
+            if (steamRead == 0) steamRead = Math.Max(0, s.Length - 2_000_000); s.Position = steamRead; using var r = new StreamReader(s); var t = steamRest + r.ReadToEnd(); steamRead = s.Position;
+            var end = t.LastIndexOf('\n') + 1; steamRest = t[end..]; ReadLog(t[..end], steam);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+    static readonly Regex Diary = new(@"AppID (\d+) (?:(?:App|Workshop) update changed : (.*)|state changed : (.*)|scheduler finished : .*(result Suspended))", RegexOptions.Compiled);
+    internal static void ReadLog(string text, Dictionary<string, Pace> into)
+    {
+        foreach (Match m in Diary.Matches(text))
+        {
+            var id = m.Groups[1].Value; bool Has(int g, string w) => m.Groups[g].Success && m.Groups[g].Value.Contains(w);
+            into[id] = m.Groups[4].Success || Has(3, "(Suspended)") ? Pace.Paused : Has(2, "Running Update") && !Has(2, "Stopping") || Has(3, "Update Running") ? Pace.Going : m.Groups[2].Success && into.GetValueOrDefault(id, Pace.Waiting) == Pace.Paused ? Pace.Paused : Pace.Waiting;
+        }
     }
     static string? Value(string t, string k) => Regex.Match(t, $"\"{k}\"\\s+\"([^\"]*)\"", RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value : null;
     static long Number(string t, string k) => long.TryParse(Value(t, k), out var n) ? n : 0;
@@ -95,12 +122,13 @@ internal sealed class Downloads : IDisposable
     /// Steam's own state bits: 4 installed, 256 running, 512 paused, 1024 started, and one each from 2^20 for downloading, staging and committing.
     /// An installed game that only has an update planned for later isn't a download yet.
     /// </summary>
-    internal static Load? SteamLoad(string t, bool up)
+    internal static Load? SteamLoad(string t, bool up, Dictionary<string, Pace>? log = null)
     {
         if (Value(t, "appid") is not { Length: > 0 } id || Value(t, "name") is not { Length: > 0 } name || Stores.NotAGame(name)) return null;
         var f = SteamFlags(t); bool here = (f & 4) != 0, going = (f & (256 | 1024 | 1 << 20 | 1 << 21 | 1 << 22)) != 0; if (here && !going) return null; if (!here && (f & ~1L) == 0 && Number(t, "BytesToDownload") == 0) return null;
         long total = Number(t, "BytesToDownload"), done = Math.Min(Number(t, "BytesDownloaded"), total);
-        var stage = !up || (f & 512) != 0 ? "paused" : !going ? "queued" : total > 0 && done >= total ? "installing" : "downloading";
+        Pace? pace = log != null && log.TryGetValue(id, out var said) ? said : null; if (pace is Pace.Going) going = true;
+        var stage = !up || pace is Pace.Paused || pace is null && (f & 512) != 0 ? "paused" : !going || pace is Pace.Waiting ? "queued" : total > 0 && done >= total ? "installing" : "downloading";
         return new("steam:" + id, name, stage, done, total, !here);
     }
 

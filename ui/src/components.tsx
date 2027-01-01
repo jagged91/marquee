@@ -28,7 +28,7 @@ export function usePad(h: (b: Button, repeat: boolean) => boolean | void, deps: 
   (last ? useLayoutEffect : useEffect)(() => pushHandler((b, r) => ref.current(b, r)), deps);
 }
 
-const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", battlenet: "Battle.net", xbox: "Xbox", github: "Store", recomp: "Recomp", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
+const SOURCE: Record<string, string> = { steam: "Steam", epic: "Epic", gog: "GOG", ea: "EA", ubisoft: "Ubisoft", amazon: "Amazon Games", itch: "itch.io", humble: "Humble", rockstar: "Rockstar", riot: "Riot Games", legacy: "Legacy Games", battlenet: "Battle.net", xbox: "Xbox", github: "Store", recomp: "Recomp", rom: "ROM", pc: "PC", startmenu: "PC", msstore: "Microsoft Store" };
 export const storeName = (s: string) => SOURCE[s] ?? s;
 export const sourceName = (e: Entry) => (e.kind === "rom" ? sysById.value.get(e.system!)?.name ?? "ROM" : e.kind === "port" ? (e.origin && sysById.value.has(e.origin) ? `${sysById.value.get(e.origin)!.name}, rebuilt for PC` : "Rebuilt for PC") : SOURCE[e.source] ?? e.source);
 /** The name, as its own artwork when there is some. */
@@ -145,13 +145,13 @@ function arrive(label: string, side: boolean): "" | "next" | "back" {
   const back = trail.length > 1 && trail[trail.length - 2] === label; if (back) trail.pop(); else if (trail[trail.length - 1] !== label) trail.push(label); return !joined ? "" : back ? "back" : "next";
 }
 /** A layer that takes over the controller until closed. */
-export function Sheet({ children, onClose, side, label, hints, ask, page, behind, left, drawer, pad }: { /** Slides in from the right over part of the page. */ drawer?: boolean; pad?: (b: Button) => boolean; ask?: boolean; page?: boolean; behind?: ComponentChildren; left?: string; children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
+export function Sheet({ children, onClose, side, label, hints, ask, page, behind, left, drawer, pad }: { /** Slides in from the right, or the left, over part of the page. */ drawer?: boolean | "left"; pad?: (b: Button) => boolean; ask?: boolean; page?: boolean; behind?: ComponentChildren; left?: string; children: ComponentChildren; onClose: () => void; side?: boolean; label: string; hints?: HintSpec }) {
   const ref = useRef<HTMLDivElement>(null);
   const [how] = useState(() => arrive(label, !!side)), born = useRef(performance.now()); useLayoutEffect(() => { const off = pushFloor(); return () => { off(); closed = performance.now(); }; }, []);
   useLayoutEffect(() => { const back = document.activeElement as HTMLElement | null; focusFirst(ref.current!); return () => { setTimeout(() => { restore(back); }, 0); }; }, []);
   usePad((b) => { if (b === "b") { sfx.back(); onClose(); return true; } if (pad?.(b)) return true; return !["up", "down", "left", "right", "a"].includes(b); });
   // Rendered outside the page so scrolling and page transitions never clip it.
-  return createPortal(<div class={`scrim ${side ? "side" : ""} ${drawer ? "drawer" : ""} ${ask ? "ask" : ""} ${page ? "page-of" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
+  return createPortal(<div class={`scrim ${side ? "side" : ""} ${drawer ? "drawer" : ""} ${drawer === "left" ? "from-left" : ""} ${ask ? "ask" : ""} ${page ? "page-of" : ""} ${how && "calm " + how}`} data-layer ref={ref} onClick={(e) => { // Steam can turn a controller press into a click wherever the pointer was left. Only a mouse in use closes it.
     if (e.target === ref.current && document.body.classList.contains("mouse") && performance.now() - born.current > 500) onClose(); }} role="dialog" aria-label={label}>{behind}<div class="sheet"><div class="sheet-body" data-scroll="y" onScroll={page ? (ev) => { const d = ev.currentTarget; d.toggleAttribute("data-down", d.scrollTop > innerHeight * 0.1); } : undefined}>{children}</div><Hints left={left} items={hints ?? [["a", "Select"], ["b", "Back"]]} /></div></div>, document.getElementById("layers")!);
 }
 

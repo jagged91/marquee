@@ -1,6 +1,6 @@
 # Third-party work
 
-Universal's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite). The windows of Playnite extensions use its default theme and English texts (`src/Universal.Playnite/Look`). Both are used under the MIT license:
+Universal's emulator and system definitions (`data/emulators.json`, `data/systems.json`) are derived from [Playnite](https://github.com/JosefNemec/Playnite). They are used under the MIT license:
 
 ```
 MIT License
@@ -34,14 +34,13 @@ Libraries and fonts:
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | MIT |
 | [Microsoft WebView2 SDK](https://developer.microsoft.com/microsoft-edge/webview2/) | BSD-style |
 | [Preact](https://preactjs.com) and Signals | MIT |
-| [IcoFont](https://icofont.com), as shipped with Playnite | Font SIL OFL 1.1, icons CC BY 4.0 |
-| [Playnite SDK](https://www.nuget.org/packages/PlayniteSDK) | MIT |
-| [LiteDB](https://github.com/mbdavid/LiteDB), [Json.NET](https://github.com/JamesNK/Newtonsoft.Json), [YamlDotNet](https://github.com/aaubry/YamlDotNet) | MIT |
-| [SQLite](https://sqlite.org) through [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Public domain, Apache 2.0 |
+| [LiteDB](https://github.com/mbdavid/LiteDB) | MIT |
 | [Big Shoulders](https://github.com/xotypeco/big_shoulders), [Instrument Sans](https://github.com/Instrument/instrument-sans), and Bricolage Grotesque, Exo 2, Figtree, Fraunces, Geologica, Lexend, Nunito, Orbitron, Outfit, Pixelify Sans and Space Grotesk through [Fontsource](https://fontsource.org) | SIL OFL 1.1 |
 
-Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam, from the pictures linked in [RecompLauncher's catalog](https://recomplauncher.com), and from [SteamGridDB](https://www.steamgriddb.com) if you add your own key. None is included here. Store pictures come from each project's own repository; one, `data/store-freedoom.jpg`, is a screenshot of [Freedoom](https://freedoom.github.io) (Copyright © 2001-2027 Contributors to the Freedoom project, [BSD license](https://github.com/freedoom/freedoom/blob/master/COPYING.md)). Game details are fetched from Steam, GOG, Wikipedia (CC BY-SA) and [Wikidata](https://www.wikidata.org) (CC0).
+Box art is fetched at runtime from the [libretro thumbnail server](https://thumbnails.libretro.com) and Steam, from the pictures linked in [RecompLauncher's catalog](https://recomplauncher.com), and from [SteamGridDB](https://www.steamgriddb.com) if you add your own key. None is included here. Store pictures come from each project's own repository; one, `data/store-freedoom.jpg`, is a screenshot of [Freedoom](https://freedoom.github.io) (Copyright © 2001-2027 Contributors to the Freedoom project, [BSD license](https://github.com/freedoom/freedoom/blob/master/COPYING.md)). Game details are fetched from Steam, GOG, Wikipedia (CC BY-SA) and [Wikidata](https://www.wikidata.org) (CC0), and from [IGDB](https://www.igdb.com) if you add your own Twitch application. The time a game takes comes from IGDB too; nothing is read from HowLongToBeat.
 
 Steam Big Picture, Playnite, GameConsoleMode, CouchMode, RecompLauncher and AmericasLauncher were looked at for ideas. No code from them is included. The recomp list and its setup files are published by RecompLauncher for any launcher to use.
 
 The platform icons, start animations and launch video were made for Universal.
+
+Browsing and searching a debrid account's own library follows the idea of [Debrid Manager for PS5](https://gitlab.com/johninnld/debrid-manager-ps5) (MIT, Copyright (c) 2026 JohninNL and the Debrid Manager contributors). Universal's version is written from scratch against the services' own APIs; no code is copied.

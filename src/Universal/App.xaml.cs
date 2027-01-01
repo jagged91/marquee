@@ -25,7 +25,7 @@ public partial class App : Application
 
         if (int.TryParse(Arg("--wait-for"), out var prev)) try { using var old = System.Diagnostics.Process.GetProcessById(prev); await old.WaitForExitAsync(); } catch (ArgumentException) { }
         if (Arg("--update-to") is { } target) { await Task.Run(() => Upkeep.FinishUpdate(System.IO.Path.GetFullPath(target))); Shutdown(); return; }
-        Library.AddOns.Safe = e.Args.Contains("--safe"); var command = Host.ParseCommand(e.Args); var mail = System.IO.Path.Combine(Paths.Data, "command.txt");
+        var command = Host.ParseCommand(e.Args); var mail = System.IO.Path.Combine(Paths.Data, "command.txt");
         // Versions from before the new name use these too, so the two can't run on the same library at once.
         single = new Mutex(true, "Marquee.Instance." + Util.Hash(Paths.Data), out var first);
         var wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Marquee.Wake." + Util.Hash(Paths.Data));

@@ -15,7 +15,7 @@ internal sealed class ShellWindow : Window
 {
     /// <summary>Built-in apps, each in a window of its own. They hear about changes in the library, but only the one in front gets the controller.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<nint, AppWindow> Apps = new();
-    static readonly HashSet<string> Shared = ["library", "art", "scan", "job", "pads", "windows", "addons", "captured", "keyboard", "timer", "trophies"];
+    static readonly HashSet<string> Shared = ["library", "art", "scan", "job", "pads", "windows", "captured", "keyboard", "timer", "trophies"];
     const string Origin = "https://app.universal";
     readonly WebView2 view = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(11, 13, 23) };
     public nint Handle { get; private set; }
@@ -64,7 +64,6 @@ internal sealed class ShellWindow : Window
         s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.IsZoomControlEnabled = s.AreBrowserAcceleratorKeysEnabled = s.IsSwipeNavigationEnabled = false; s.AreDevToolsEnabled = debug; s.IsBuiltInErrorPageEnabled = false;
         Directory.CreateDirectory(Paths.Art);
         c.SetVirtualHostNameToFolderMapping("app.universal", Path.Combine(Paths.App, "ui"), CoreWebView2HostResourceAccessKind.DenyCors);
-        Directory.CreateDirectory(Library.AddOns.Root); c.SetVirtualHostNameToFolderMapping("addons.universal", Library.AddOns.Root, CoreWebView2HostResourceAccessKind.DenyCors);
         Directory.CreateDirectory(LaunchVideos.Mine); foreach (var (h, d) in LaunchVideos.Hosts()) if (Directory.Exists(d)) c.SetVirtualHostNameToFolderMapping(h, d, CoreWebView2HostResourceAccessKind.DenyCors);
         Directory.CreateDirectory(Captures.Folder); c.SetVirtualHostNameToFolderMapping("captures.universal", Captures.Folder, CoreWebView2HostResourceAccessKind.DenyCors);
         c.SetVirtualHostNameToFolderMapping("art.universal", Paths.Art, CoreWebView2HostResourceAccessKind.Allow);
@@ -87,7 +86,7 @@ internal sealed class ShellWindow : Window
         catch (Exception e)
         {
             if (e is not (IOException or Library.LaunchException)) Log.Error("rpc", e);
-            Post(new { id, e = e.Message, system = (e as Library.LaunchException)?.System, choose = (e as Library.LaunchException)?.Choose, setup = (e as Library.LaunchException)?.Setup }, from);
+            Post(new { id, e = e.Message, system = (e as Library.LaunchException)?.System, choose = (e as Library.LaunchException)?.Choose, setup = (e as Library.LaunchException)?.Setup, needs = (e as Library.LaunchException)?.Needs }, from);
         }
     }
     void Post(object o, WebView2 to) { var j = Json.Write(o); if (Dispatcher.CheckAccess()) Send(j, to); else Dispatcher.BeginInvoke(() => Send(j, to)); }

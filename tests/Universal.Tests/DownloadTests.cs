@@ -22,6 +22,16 @@ public sealed class DownloadTests
     }
     [Theory] [InlineData(4)] [InlineData(6)] [InlineData(0)] public void SteamHasNothingToDo(long flags) => Assert.Null(Downloads.SteamLoad(Acf(flags, 0, flags == 0 ? 0 : 200), true));
     [Fact] public void SteamsOwnPartsAreLeftOut() => Assert.Null(Downloads.SteamLoad(Acf(1026, 1, 2, "Steamworks Common Redistributables"), true));
+    [Theory]
+    [InlineData("App update changed : Running Update,Downloading,Staging,", "downloading")]
+    [InlineData("App update changed : Running Update,Downloading,Staging,|update canceled : Disabled (Suspended)|App update changed : Running Update,Stopping,|App update changed : None|state changed : Update Required,Fully Installed,Update Queued,Update Started, (Suspended)|scheduler finished : staying in schedule (result Suspended, state 0x4ae)", "paused")]
+    [InlineData("state changed : Update Required,Update Started, (Suspended)|state changed : Update Required,Update Queued,Update Running,Update Started,", "downloading")]
+    [InlineData("App update changed : None|state changed : Update Required,Update Queued,Update Started,", "queued")]
+    public void SteamsDiaryKnowsWhetherItIsPaused(string lines, string stage)
+    {
+        var log = new Dictionary<string, Downloads.Pace>(); foreach (var line in lines.Split('|')) Downloads.ReadLog($"[2026-12-31 17:07:44] AppID 620 {line}\n", log); var id = log.Values.Single();
+        foreach (var flags in new[] { 1026, 1026 + 512, 1030 }) { var acf = Acf(flags, 1, 200); log = new() { [System.Text.RegularExpressions.Regex.Match(acf, "\"appid\"\\s+\"(\\d+)\"").Groups[1].Value] = id }; Assert.Equal(stage, Downloads.SteamLoad(acf, true, log)!.Value.Stage); }
+    }
     [Fact] public void NothingMovesWhileSteamIsClosed() => Assert.Equal("paused", Downloads.SteamLoad(Acf(1026, 1, 2), false)!.Value.Stage);
 
     [Theory] [InlineData("2000000", "500000", 500000)] [InlineData("2000000", "25", 500000)] [InlineData("2000000", "0", 0)]

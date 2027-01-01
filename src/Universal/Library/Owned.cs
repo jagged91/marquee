@@ -23,7 +23,7 @@ internal static class Owned
     public static List<Entry> All(bool online)
     {
         var all = new List<Entry>();
-        foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", () => Steam(online)), ("epic", () => Epic(Path.Combine(Common, @"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin"))), ("gog", () => Gog(Path.Combine(Common, @"GOG.com\Galaxy\storage\galaxy-2.0.db"))), ("ubisoft", () => Ubisoft(UbisoftDir is { } u ? Path.Combine(u, @"cache\configuration\configurations") : "")), ("amazon", () => Amazon(Path.Combine(Local, @"Amazon Games\Data\Games\Sql"))), ("itch", () => Itch(Path.Combine(Roaming, @"itch\db\butler.db"))), ("humble", () => Humble(Path.Combine(Roaming, @"Humble App\config.json"))) })
+        foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", () => Steam(online)), ("epic", () => Epic(Path.Combine(Common, @"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin"))), ("gog", () => Gog(Path.Combine(Common, @"GOG.com\Galaxy\storage\galaxy-2.0.db"))), ("ubisoft", () => Ubisoft(UbisoftDir is { } u ? Path.Combine(u, @"cache\configuration\configurations") : "")), ("amazon", () => Amazon(Path.Combine(Local, @"Amazon Games\Data\Games\Sql"))), ("itch", () => Itch(Path.Combine(Roaming, @"itch\db\butler.db"))), ("humble", () => Humble(Path.Combine(Roaming, @"Humble App\config.json"))), ("legacy", () => Legacy(Path.Combine(Roaming, @"legacy-games-launcher\app-state.json"))) })
             try { var l = f().ToList(); if (l.Count > 0) Log.Info($"owned {n}: {l.Count}"); all.AddRange(l); }
             catch (Exception e) { Log.Error("owned " + n, e); }
         return all;
@@ -178,6 +178,20 @@ internal static class Owned
             Seeds[id] = new Meta { About = g.GetValueOrDefault("short_text"), Cover = g.GetValueOrDefault("cover_url"), Released = g.GetValueOrDefault("published_at") is { Length: >= 10 } p ? p[..10] : null, From = "itch.io" };
             yield return new Entry { Id = id, Name = Stores.Trim(g["title"]), Kind = Kind.Game, Source = "itch", Installed = c != null, InstallDir = Directory.Exists(at) ? at : null, StorePlay = long.TryParse(c?.GetValueOrDefault("secs"), out var s) ? s : 0, InstallUri = $"itch://install?game_id={g["id"]}", Launch = new() { Type = "uri", Target = c != null ? $"itch://caves/{c["cave"]}/launch" : "itch://games/" + g["id"] } };
         }
+    }
+    /// <summary>Games are in bundles, and the account lists which bundles it has. Its own app does the installing.</summary>
+    internal static IEnumerable<Entry> Legacy(string file, string? app = null)
+    {
+        if (!File.Exists(file)) yield break; app ??= Store.Clients.Exe("legacy"); if (app is null) yield break; using var doc = JsonDocument.Parse(File.ReadAllText(file));
+        static JsonElement? At(JsonElement? x, params string[] path) { foreach (var k in path) { if (x is not { ValueKind: JsonValueKind.Object } o || !o.TryGetProperty(k, out var v)) return null; x = v; } return x; } static IEnumerable<JsonElement> L(JsonElement? x) => x is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];
+        var r = doc.RootElement; var mine = L(At(r, "user", "giveawayDownloads")).Concat(L(At(r, "user", "profile", "downloads"))).Select(d => At(d, "product_id") is { } v ? v.ToString() : "").ToHashSet(); var seen = new HashSet<string>();
+        foreach (var b in L(At(r, "siteData", "catalog")).Concat(L(At(r, "siteData", "giveawayCatalog"))).Where(b => At(b, "id") is { } v && mine.Contains(v.ToString())))
+            foreach (var g in L(At(b, "games")))
+            {
+                string? S(string k) => At(g, k) is { ValueKind: JsonValueKind.String } v && v.GetString() is { Length: > 0 } s ? s : null; if (S("installer_uuid") is not { } uuid || S("game_name") is not { } name || !seen.Add(uuid)) continue; var id = Stores.LegacyId(uuid);
+                Seeds[id] = new Meta { About = S("game_description") is { } d ? SteamStore.Plain(d) : null, Cover = S("game_coverart"), From = "Legacy Games" };
+                yield return new Entry { Id = id, Name = Stores.Trim(name), Kind = Kind.Game, Source = "legacy", Installed = false, InstallUri = app, Launch = new() { Type = "uri", Target = app } };
+            }
     }
     internal static IEnumerable<Entry> Humble(string file)
     {

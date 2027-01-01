@@ -5,7 +5,7 @@ using Universal.Core;
 namespace Universal.Library;
 
 /// <summary>Carries a Playnite library over: play time, favourites, notes, lists, descriptions and pictures. Playnite's own files are only read.</summary>
-internal sealed class PlayniteImport(LibraryService lib, MetaService meta, ArtService art, Settings settings, PlayniteHost host)
+internal sealed class PlayniteImport(LibraryService lib, MetaService meta, ArtService art, Settings settings)
 {
     internal sealed class Game
     {
@@ -15,13 +15,13 @@ internal sealed class PlayniteImport(LibraryService lib, MetaService meta, ArtSe
     }
     internal sealed class Way { public string Name { get; set; } = ""; public string Type { get; set; } = "file"; public string Target { get; set; } = ""; public string? Args { get; set; } public string? Cwd { get; set; } public bool Play { get; set; } }
     internal const string Steam = "cb91dfc9-b977-43bf-8e70-55f46e410fab";
-    public static bool Here => PlayniteHost.Works && Directory.Exists(Path.Combine(PlayniteHost.Home, "library")) || File.Exists(Path.Combine(PlayniteHost.Home, "config.json"));
+    public static bool Here => Directory.Exists(Path.Combine(Playnite.Home, "library")) || File.Exists(Path.Combine(Playnite.Home, "config.json"));
 
     List<Game>? seen; DateTime seenAt;
     async Task<List<Game>> Read()
     {
-        if (seen != null && seenAt > DateTime.Now.AddMinutes(-10)) return seen; var r = await host.Once("read", new { dir = PlayniteHost.Home }, 120);
-        seen = r.GetProperty("games").Deserialize<List<Game>>(Json.Opt) ?? []; seenAt = DateTime.Now; Log.Info($"playnite library: {seen.Count} games"); return seen;
+        if (seen != null && seenAt > DateTime.Now.AddMinutes(-10)) return seen;
+        seen = await Task.Run(() => Playnite.Games(Playnite.Home)); seenAt = DateTime.Now; Log.Info($"playnite library: {seen.Count} games"); return seen;
     }
 
     /// <summary>Playnite's name for a status in Universal's words. Null when it says nothing.</summary>
@@ -66,7 +66,7 @@ internal sealed class PlayniteImport(LibraryService lib, MetaService meta, ArtSe
         var statuses = got.Select(x => Status(x.From.Status, settings.Statuses)).OfType<string>().Except(settings.Statuses).Distinct().ToList(); if (statuses.Count > 0) { settings.Statuses.AddRange(statuses); settings.Save(); }
         var by = got.GroupBy(x => x.To.Id).ToDictionary(g => g.Key, g => g.Select(x => x.From).ToList());
         lib.UpdateMany(by.Keys, e => { foreach (var g in by[e.Id]) Apply(e, g, settings.Statuses); });
-        meta.Fold(by.Select(x => (x.Key, x.Value.Select(g => PlayniteHost.Read(g.Facts, "Playnite")).OfType<Meta>().Aggregate((Meta?)null, (a, b) => a is null ? b : a.With(b)))).Where(x => x.Item2 != null).Select(x => (x.Key, x.Item2!)));
+        meta.Fold(by.Select(x => (x.Key, x.Value.Select(g => Playnite.Read(g.Facts, "Playnite")).OfType<Meta>().Aggregate((Meta?)null, (a, b) => a is null ? b : a.With(b)))).Where(x => x.Item2 != null).Select(x => (x.Key, x.Item2!)));
         if (pictures) _ = Task.Run(async () =>
         {
             foreach (var (id, l) in by) foreach (var what in new[] { "cover", "hero" }) if (l.Select(g => Cover(g, what)).FirstOrDefault(c => c != null) is { } f) try { await art.Use(id, what, f); } catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or TaskCanceledException) { Log.Warn($"playnite picture {f}: {e.Message}"); }

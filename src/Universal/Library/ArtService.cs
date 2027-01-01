@@ -45,6 +45,8 @@ internal sealed partial class ArtService
         _ = Task.Run(async () => { while (true) { await Task.Delay(5000); Flush(); } });
     }
     public Func<string, Meta?>? Meta;
+    /// <summary>One more place to ask when nothing else had a cover.</summary>
+    public Func<Entry, Task<Meta?>>? More;
     /// <summary>Cover, wide picture, logo and icon for a recomp, by its catalog id; and the same for a console game that has one.</summary>
     public Func<string, (string? Cover, string? Hero, string? Logo, string? Icon)?>? Recomp; public Func<string, string, (string? Cover, string? Hero, string? Logo, string? Icon)?>? Console;
     public const int Now = 3;
@@ -130,6 +132,7 @@ internal sealed partial class ArtService
                 {
                     var had = index.GetValueOrDefault(id); var a = new Art { Icon = Icon(e) ?? had?.Icon, Cover = had?.Cover, Hero = had?.Hero, Logo = had?.Logo, Round = Now };
                     try { await Find(e, a); } catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or JsonException or NotSupportedException) { Log.Warn($"art {e.Name}: {ex.Message}"); }
+                    if (a.Cover is null && More != null && await More(e) is { Cover: { } box } m) try { a.Cover = Store(id, "cover", await Get2(box), 720); if (m.Hero != null) a.Hero ??= Store(id, "hero", await Get2(m.Hero), 1920); } catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException) { Log.Warn($"art {e.Name}: {ex.Message}"); }
                     if (a.Cover is null) a.Missed = DateTime.Now;
                     index[id] = a; dirty = 1; Ready?.Invoke(id, a);
                 }

@@ -9,11 +9,10 @@ export type Kind = "game" | "rom" | "port" | "emulator" | "launcher" | "app" | "
 export interface Entry { id: string; name: string; kind: Kind; system?: string; source: string; fav: boolean; hidden: boolean; last?: string; played: number; added: string; input: "auto" | "pad" | "mouse"; borderless?: boolean; emulator?: string | null; versions?: string[]; cover?: string; hero?: string; icon?: string; logo?: string; arted?: boolean; origin?: string; recomp?: string; tile?: string; installed: boolean; status?: string; score?: number | null; lists?: string[]; sort?: string; size: number; count: number; modified?: string; only?: boolean; ways?: string[]; way?: number | null; manual: boolean; none: boolean; facts: Facts;
   /** Shared by every edition of one game. `eds` is only there on an entry that stands for all of them. */
   game?: string; picked?: string; real?: string; eds?: Entry[] }
-export interface Facts { genres?: string[]; tags?: string[]; features?: string[]; developers?: string[]; publishers?: string[]; series?: string[]; regions?: string[]; age?: string; released?: string; critic?: number; community?: number }
+export interface Facts { genres?: string[]; tags?: string[]; features?: string[]; developers?: string[]; publishers?: string[]; series?: string[]; regions?: string[]; age?: string; released?: string; critic?: number; community?: number; story?: number; extras?: number; full?: number }
 export interface Hooks { before?: string | null; started?: string | null; after?: string | null }
 export interface CustomEmulator { exe: string; name: string; args: string; systems: string[] }
 export interface Note { at: string; title: string; body?: string; do?: string; id?: string; read?: boolean }
-export interface AddOn { id: string; name: string; about?: string; author?: string; version?: string; repo?: string; on: boolean; theme?: string; runs: boolean; extension: boolean; mine: boolean; trouble?: string; known: boolean; settings: boolean; actions: { title: string; for: "game" | "app" }[] }
 export interface Sys { id: string; short: string; name: string; maker: string; year: number; color: string; classic?: boolean }
 export interface Win { hwnd: string; title: string; exe: string; entry?: string; shot?: string; icon?: string; game: boolean; pointer: boolean }
 export interface Clash { id: string; title: string; body: string; fix: "steam" | "steam-interface" | "gamebar" | "gaming" }
@@ -21,9 +20,9 @@ export interface Pad { key: string; name: string; family: "xbox" | "playstation"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; mediaApps: Record<string, boolean>; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; preferOwnEmulators: boolean; resumeGames: boolean; retro: Record<string, string>; graphics: string; consoles: Record<string, Record<string, string>>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean; trophyPopups: boolean; trophySound: boolean; raUser?: string | null; raHardcore: boolean;
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; cloudUnpack: boolean; cloudTidy: boolean; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; mediaApps: Record<string, boolean>; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; resumeGames: boolean; retro: Record<string, string>; graphics: string; consoles: Record<string, Record<string, string>>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean; trophyPopups: boolean; trophySound: boolean; raUser?: string | null; raHardcore: boolean;
   showUninstalled: boolean; installedOnly: boolean; perRow: number; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
-  homeLayout: "rows" | "one" | "flow" | "list"; contrast: boolean; airy: boolean; theme: string; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean; addOns: string[] }
+  homeLayout: "rows" | "one" | "flow" | "list"; contrast: boolean; airy: boolean; theme: string; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean }
 /** Null follows the setting for all games. */
 export interface PerGame { args: string; version: number; emulator: string | null; resume: boolean | null; retro: Record<string, string> | null; steamInput: boolean | null; setUpPads: boolean | null; wii?: string | null }
 export type Screen = { name: "home" | "games" | "systems" | "recomps" | "media" | "apps" | "store" | "files" | "settings" | "stats" | "captures" | "trophies" } | { name: "system"; id: string };
@@ -41,16 +40,14 @@ export const jobs = signal<Record<string, Job>>({});
 /** Clears what a job last said, before starting it again. */
 export const forget = (repo: string) => { const { [repo]: _, ...rest } = jobs.value; jobs.value = rest; };
 export const settings = signal<Settings>(null!);
-export const about = signal({ version: "", admin: false, safe: false, hibernate: false, hdr: null as boolean | null });
+export const about = signal({ version: "", admin: false, hibernate: false, hdr: null as boolean | null });
 export const notes = signal<Note[]>([]);
-export const addons = signal<AddOn[]>([]);
-export const loadAddons = () => call<AddOn[]>("addons").then((a) => { addons.value = a; apply(); });
 /** Several games are being marked, so the buttons do something else. */
 export const marking = signal(false);
 export const sleepAt = signal<string | null>(null);
 export interface Remote { state: "off" | "starting" | "ready" | "missing" | "failed"; streaming?: { name: string; width: number; height: number; fps: number } | null; connected: boolean }
 export const remote = signal<Remote>({ state: "off", connected: false });
-export type Cat = "achievements" | "stores" | "extras" | "remote" | "library" | "look" | "pads" | "games" | "emulators" | "consoles" | "addons" | "updates" | "upkeep" | "pc";
+export type Cat = "achievements" | "stores" | "extras" | "remote" | "library" | "look" | "pads" | "games" | "emulators" | "consoles" | "updates" | "upkeep" | "pc";
 export const settingsAt = signal<Cat>("library");
 export const screen = signal<Screen>({ name: "home" });
 export const hero = signal<Entry | null>(null);
@@ -60,6 +57,17 @@ export const scene = signal<string | null>(null);
 export const aside = signal("");
 export const useAside = (t?: string) => useEffect(() => { aside.value = t ?? ""; return () => { aside.value = ""; }; }, [t]);
 export const starting = signal<Entry | null>(null);
+/** The game that's running, as shown on the screen behind it. "closed" is a game that lost its window by itself. */
+export interface Now { e: Entry; s: "active" | "quitting" | "closed"; out?: boolean }
+export const now = signal<Now | null>(null);
+let waning = 0;
+/** What A does on a card already did its thing: this screen steps aside for the home screen. */
+export const fadeNow = () => { const n = now.value; if (!n || n.out) return; clearTimeout(waning); now.value = { ...n, out: true }; page.value = null; screen.value = { name: "home" }; setTimeout(() => { if (now.value?.out) now.value = null; }, 600); };
+/** It may take a while to save, but nobody is kept here for longer than this. */
+const endSoon = (ms: number) => { clearTimeout(waning); waning = window.setTimeout(() => { if (now.value && now.value.s !== "active") fadeNow(); }, ms); };
+export const quitGame = (e: Entry, hwnd?: string) => { sfx.select(); starting.value = null; now.value = { e, s: "quitting" }; endSoon(20_000); call("game.quit", { id: e.id, hwnd }).catch((x) => { now.value = null; fail(x); }); };
+export const resumeGame = (e: Entry) => { sfx.select(); call("game.show", { id: e.id }).catch((x) => { fadeNow(); fail(x); }); };
+export const cancelStart = () => { const e = starting.value; if (!e) return; sfx.back(); starting.value = null; call("launch.leave", { id: e.id }).catch(fail); };
 export const toasts = signal<{ id: number; text: string; bad?: boolean }[]>([]);
 export const asleep = signal(false);
 
@@ -108,6 +116,9 @@ export function toast(text: string, bad = false) {
 export const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
 
 /** Set by the Store screen's module; avoids an import cycle. */
+export interface Need { id: string; name: string; about: string; have: boolean }
+/** The game that can't start before some files from its console are here. */
+export const needing = signal<Entry | null>(null);
 export const noEmulator = signal<{ entry: Entry; system: string } | null>(null);
 
 /** The quick menu: which window it's about, and whether closing it goes back there. */
@@ -143,13 +154,13 @@ export async function launch(e: Entry, version = -1, slot?: number, way?: number
   if (!e.installed) { asking.value = { entry: e, about: "install" }; return; }
   if (e.only && e.ways?.length === 1) way ??= 0;
   if (e.ways?.length && way === undefined && (e.way === undefined || e.way === null) && slot === undefined && version < 0) { asking.value = { entry: e, about: "way" }; return; }
-  working.value = "";
+  if (version < 0 && slot === undefined && windows.value.some((w) => w.game && w.entry === e.id)) { now.value = { e, s: "active" }; resumeGame(e); return; }
+  working.value = ""; now.value = null;
   starting.value = e; const show = settings.value.startShow && !matchMedia("(prefers-reduced-motion: reduce)").matches; if (show) sfx.start(startSound(e)); else sfx.launch(); call("rumble");
   // The game's window covers this as soon as it opens, so the machine gets a moment to take the game first.
   if (show) { await new Promise((r) => setTimeout(r, 1150)); if (starting.value !== e) return; }
   try { await call("launch", { id: e.id, version, slot, way: way ?? null }); }
-  catch (x) { starting.value = null; if (x instanceof HostError && x.setup) { recompSetup.value = { id: x.setup, game: e.tile, then: e }; } else if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
-  setTimeout(() => { if (starting.value?.id === e.id) starting.value = null; }, 90_000);
+  catch (x) { starting.value = null; if (x instanceof HostError && x.needs) needing.value = e; else if (x instanceof HostError && x.setup) { recompSetup.value = { id: x.setup, game: e.tile, then: e }; } else if (x instanceof HostError && x.system) { (x.choose ? chooseEmulator : noEmulator).value = { entry: e, system: x.system }; } else fail(x); return; }
 }
 /** These belong to the game, so every edition gets them. */
 const SHARED = ["fav", "status", "score", "lists", "name", "sort", "hidden"];
@@ -164,8 +175,7 @@ export function reopen() { sessionStorage.setItem("at", settingsAt.value); locat
 function apply() {
   const s = settings.value, root = document.documentElement; sound.on = s.sounds; sound.volume = s.soundVolume; music.set(s.musicFolder ?? null, s.musicVolume);
   root.dataset.accent = s.accent; root.dataset.font = s.font; const near = (n: number) => String(Math.min(2.2, Math.max(0.5, n || 1))); root.style.setProperty("--scale", near(s.textSize)); if (s.textSize > 1.44) root.dataset.big = s.textSize > 1.81 ? "2" : "1"; else delete root.dataset.big; root.dataset.names = s.showNames ? "" : "off";
-  const extra = addons.value.find((a) => s.theme === "addon:" + a.id && a.on && a.theme)?.theme; root.dataset.theme = s.theme.startsWith("addon:") ? "midnight" : s.theme; root.toggleAttribute("data-contrast", s.contrast); root.toggleAttribute("data-airy", s.airy);
-  let l = document.getElementById("addon-theme") as HTMLLinkElement | null; if (extra && !l) { l = document.createElement("link"); l.id = "addon-theme"; l.rel = "stylesheet"; document.head.append(l); } if (l && l.href !== (extra ?? "")) { if (extra) l.href = extra; else l.remove(); }
+  root.dataset.theme = s.theme; root.toggleAttribute("data-contrast", s.contrast); root.toggleAttribute("data-airy", s.airy);
 }
 
 // Artwork is requested for what's on screen, in small batches.
@@ -194,27 +204,33 @@ async function reload() {
 
 export async function boot() {
   const b = await call("boot"); let first = false; try { first = !sessionStorage.getItem("opened"); sessionStorage.setItem("opened", "1"); } catch { /* play nothing twice */ }
-  speak(b.settings.language); settings.value = b.settings; systems.value = b.systems; pads.value = b.pads; status.value = b.status; windows.value = b.windows; scan.value = { running: b.scanning }; about.value = { version: b.version, admin: b.admin, safe: b.safe, hibernate: b.hibernate, hdr: b.hdr ?? null }; notes.value = b.notes; jobs.value = Object.fromEntries((b.loads as Job[]).map((j) => [j.repo, j]));
-  remote.value = b.remote; playing(b.media ?? null); await loadAddons().catch(() => {}); on("addons", () => { loadAddons().catch(() => {}); }); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
+  speak(b.settings.language); settings.value = b.settings; systems.value = b.systems; pads.value = b.pads; status.value = b.status; windows.value = b.windows; scan.value = { running: b.scanning }; about.value = { version: b.version, admin: b.admin, hibernate: b.hibernate, hdr: b.hdr ?? null }; notes.value = b.notes; jobs.value = Object.fromEntries((b.loads as Job[]).map((j) => [j.repo, j]));
+  remote.value = b.remote; playing(b.media ?? null); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
   apply(); if (first && b.intro && !APP) { opening.value = b.intro; } await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
-  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { sfx.done(); toast(`${j.name} is ready`); } });
-  on("started", (d) => { music.pause(); if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) starting.value = null; }, 400); });
+  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { if (j.note === "locked") toast(`${j.name} needs a password`, true); else { sfx.done(); toast(`${j.name} is ready`); } } });
+  on("started", (d) => {
+    music.pause(); const e = byId.value.get(d.id), up = () => { clearTimeout(waning); if (d.game && e && now.value?.s !== "quitting") now.value = { e, s: "active" }; if (starting.value?.id === d.id) starting.value = null; };
+    if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) up(); }, 400); else up();
+  });
+  on("closing", (d) => { const n = now.value; if (n?.e.id !== d.id || n!.out) return; if (d.gone && n!.s === "active") { now.value = { ...n!, s: "closed" }; endSoon(12_000); } else if (!d.gone && n!.s === "closed") { clearTimeout(waning); now.value = { ...n!, s: "active" }; } });
+  on("quitgame", (d) => { const e = byId.value.get(d.id); if (e) quitGame(e); });
+  on("stuck", (d) => { const e = byId.value.get(d.id); if (!e) return; if (now.value?.e.id === d.id) now.value = { e, s: "active" }; toast(`${e.name} is still running. Windows didn't let Universal close it.`, true); });
   on("media", playing); on("timer", (t: string | null) => { sleepAt.value = t; }); on("remote", (r: Remote) => { const was = remote.value.connected; remote.value = r; if (r.connected && !was) music.pause(); });
-  on("rehearse", (d) => { starting.value = byId.value.get(d.id) ?? d.entry ?? null; });
+  on("rehearse", (d) => { const e = byId.value.get(d.id) ?? d.entry ?? null; starting.value = d.state ? null : e; now.value = d.state && e ? { e, s: d.state } : null; });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
-  on("ended", (d) => { starting.value = null; if (quick.value?.id === d.id) quick.value = null; });
+  on("ended", (d) => { if (starting.value?.id === d.id) starting.value = null; if (now.value?.e.id === d.id) fadeNow(); if (quick.value?.id === d.id) quick.value = null; });
   on("working", (t: string) => { working.value = t; }); on("quick", async (d) => {
     if (!settings.value.welcomeDone) { call("quick.ready").catch(() => {}); return; } if (quick.value && !asleep.value) { sfx.back(); leaveQuick(); return; }
-    document.body.classList.remove("mouse"); starting.value = null; sfx.select(); clearTimeout(lifting); if (!d.from) { asleep.value = false; veil.value = null; quick.value = d; return; }
+    document.body.classList.remove("mouse"); sfx.select(); clearTimeout(lifting); if (!d.from) { asleep.value = false; veil.value = null; quick.value = d; return; }
     // Everything is drawn behind the game first. Only then does Universal come forward.
     veil.value = d.behind ? art(d.behind)! : "none"; quick.value = null; quick.value = d; if (d.behind) { const i = new Image(); i.src = art(d.behind)!; await i.decode().catch(() => {}); }
     requestAnimationFrame(() => requestAnimationFrame(() => { call("quick.ready").catch(() => {}); }));
   });
   // Windows can hand Universal the screen without anyone pressing home, for example when an app closes.
-  on("front", (yes: boolean | "own") => { asleep.value = yes !== true; if (APP) return; if (yes === true && !starting.value) music.play(); else if (!yes) { music.pause(); if (veil.value && !quick.value) liftVeil(300); } });
+  on("front", (yes: boolean | "own") => { asleep.value = yes !== true; if (APP) return; if (yes === true && !starting.value && !now.value) music.play(); else if (!yes) { music.pause(); if (veil.value && !quick.value) liftVeil(300); } });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
-  on("home", () => { asleep.value = false; document.body.classList.remove("mouse"); music.play(); starting.value = null; quick.value = null; liftVeil(0); });
+  on("home", (d) => { asleep.value = false; document.body.classList.remove("mouse"); const keep = d?.stay && (now.value || starting.value); if (!keep) { music.play(); starting.value = null; if (now.value && !now.value.out) now.value = null; } quick.value = null; liftVeil(0); });
   on("leaving", () => { asleep.value = true; music.pause(); quick.value = null; if (veil.value) liftVeil(2500); });
   setInterval(async () => { if (!asleep.value) status.value = await call("status"); }, 15_000);
 }

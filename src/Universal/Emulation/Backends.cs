@@ -15,17 +15,17 @@ internal sealed record Command(string Id, ushort[] Keys);
 internal sealed record SaveState(int Slot, DateTime At, string Path, string? Shot);
 
 /// <summary>
-/// Emulators that Universal runs itself: installed from the store into its own folder, configured before each launch,
-/// and driven from the quick menu. An emulator the player installed keeps its own settings; PadSetup only lines up its controllers.
+/// Emulators that Universal runs itself: installed into its own folder, configured before each launch,
+/// and driven from the quick menu. Copies the player installed aren't used, so their settings can't get in the way and aren't changed.
 ///
 /// Control goes through keyboard shortcuts. RetroArch's network commands would listen on every network interface,
 /// and its stdin commands don't work on Windows.
 ///
 /// There is deliberately no backend for Nintendo Switch emulators. See docs/EMULATORS.md.
 /// </summary>
-internal sealed class Backends(LibraryService lib, Settings settings)
+internal sealed partial class Backends(LibraryService lib, Settings settings)
 {
-    public static readonly string[] Supported = ["retroarch", "pcsx2"];
+    public static readonly string[] Supported = ["retroarch", "pcsx2", "dolphin", "cemu"];
     public static bool Owned(string exe) => Util.Under(exe, StoreService.AppsDir);
     public static bool Manages(string emulator, string exe) => Supported.Contains(emulator) && Owned(exe);
 
@@ -38,17 +38,18 @@ internal sealed class Backends(LibraryService lib, Settings settings)
 
     static readonly Command[] RetroArchKeys = [new("save", [0x71]), new("load", [0x73]), new("fast", [0x20]), new("reset", [0x48])];
     static readonly Command[] Pcsx2Keys = [new("save", [0x70]), new("load", [0x72]), new("fast", [0x09]), new("menu", [0x1B])];
-    public static Command[] Commands(string emulator, bool hardcore = false) { var all = emulator switch { "retroarch" => RetroArchKeys, "pcsx2" => Pcsx2Keys, _ => [] }; return hardcore ? [.. all.Where(c => c.Id != "load")] : all; }
+    static readonly Command[] DolphinKeys = [new("save", [0x10, 0x70]), new("load", [0x70])]; // its usual Shift+F1 and F1
+    public static Command[] Commands(string emulator, bool hardcore = false) { var all = emulator switch { "retroarch" => RetroArchKeys, "pcsx2" => Pcsx2Keys, "dolphin" => DolphinKeys, _ => [] }; return hardcore ? [.. all.Where(c => c.Id != "load")] : all; }
     /// <summary>RetroAchievements' strict mode doesn't allow going back to a save. Choosing one to start from leaves it off for that time.</summary>
     public bool Hardcore(int? slot) => settings.RaHardcore && settings.RaToken is { Length: > 0 } && slot is null;
 
     /// <summary>Gets everything in place for one launch: core, BIOS, folders, controller, shortcuts. Returns where it will keep its log, if that's wanted.</summary>
     public string? Prepare(LibraryService.EmuChoice c, int? slot, bool? resume = null, Dictionary<string, string>? retro = null, List<(string Key, string Value)>? chosen = null)
     {
-        var dir = Path.GetDirectoryName(c.Exe)!; Presets.Fastest(c.Exe);
-        var hard = Hardcore(slot); var logs = settings.RaToken is { Length: > 0 } ? Path.Combine(dir, "logs") : null;
+        var dir = Path.GetDirectoryName(c.Exe)!;
+        var hard = Hardcore(slot); var logs = c.EmulatorId is "retroarch" or "pcsx2" && settings.RaToken is { Length: > 0 } ? Path.Combine(dir, "logs") : null;
         if (logs != null) try { Directory.CreateDirectory(logs); File.Delete(Path.Combine(logs, c.EmulatorId == "pcsx2" ? "emulog.txt" : "retroarch.log")); } catch (IOException) { } // last time's
-        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames, retro, chosen ?? [], hard, logs); else if (c.EmulatorId == "pcsx2") Pcsx2(dir, chosen ?? [], hard);
+        if (c.EmulatorId == "retroarch") RetroArch(dir, c.Core!, slot, resume ?? settings.ResumeGames, retro, chosen ?? [], hard, logs); else if (c.EmulatorId == "pcsx2") Pcsx2(dir, chosen ?? [], hard); else if (c.EmulatorId == "dolphin") Dolphin(chosen ?? []);
         return logs;
     }
 
@@ -59,8 +60,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         EnsureCore(dir, core);
         var info = CoreInfo.Load(Path.Combine(dir, "info", core + "_libretro.info"));
         if (SystemFiles.TryGetValue(core, out var zip)) EnsureSystemFiles(zip);
-        var missing = PlaceFirmware(info);
-        if (missing.Count > 0) throw new LaunchException($"This system needs a BIOS from your own console: {string.Join(", ", missing.Take(3))}. Put it in a folder called \"bios\" next to your ROMs and try again.");
+        if (PlaceFirmware(info).Count > 0) throw new LaunchException("This game needs a file from your own console.") { Needs = Needs(info) };
         QuietGuideButton(dir);
 
         string saves = Saves("retroarch"), states = States("retroarch"); Directory.CreateDirectory(saves); Directory.CreateDirectory(states); Directory.CreateDirectory(Bios);
@@ -165,7 +165,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
     }
 
     /// <summary>Data files some cores need besides a BIOS. They're part of the open source emulators.</summary>
-    static readonly Dictionary<string, string> SystemFiles = new() { ["dolphin"] = "Dolphin", ["ppsspp"] = "PPSSPP", ["bluemsx"] = "blueMSX" };
+    static readonly Dictionary<string, string> SystemFiles = new() { ["ppsspp"] = "PPSSPP", ["bluemsx"] = "blueMSX" };
     void EnsureSystemFiles(string zip)
     {
         var mark = Path.Combine(Bios, ".have-" + zip); if (File.Exists(mark)) return;
@@ -202,6 +202,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
             for (var (p, i) = (d, 0); p != null && i < 4; p = Path.GetDirectoryName(p), i++) seen.Add(Path.Combine(p, "bios"));
         foreach (var e in all.Where(e => e.EmulatorId is { } id && !lib.Emulators.Any(x => x.Id == id && x.Profiles.Any(p => p.Systems.Contains("nintendo_switch"))))) foreach (var n in new[] { "bios", "system" }) seen.Add(Path.Combine(Path.GetDirectoryName(e.Launch.Target)!, n));
         foreach (var f in settings.ExtraFolders) { seen.Add(f); seen.Add(Path.Combine(f, "bios")); }
+        if (Universal.Core.Paths.Testing && Environment.GetEnvironmentVariable("UNIVERSAL_TEST_NOBIOS") == "1") return [];
         return seen.Where(Directory.Exists);
     }
     /// <summary>
@@ -229,7 +230,7 @@ internal sealed class Backends(LibraryService lib, Settings settings)
         var bios = Path.Combine(Bios, "pcsx2"); Directory.CreateDirectory(bios);
         if (!Directory.EnumerateFiles(bios).Any()) foreach (var f in Ps2Bios()) File.Copy(f, Path.Combine(bios, Path.GetFileName(f)), true);
         var pick = Directory.EnumerateFiles(bios).Where(IsPs2Bios).OrderByDescending(f => Regex.IsMatch(Path.GetFileName(f), "usa|scph-?(3900[1-9]|50001|7001[12]|77001|79001|90001)", RegexOptions.IgnoreCase)).ThenByDescending(f => Path.GetFileName(f)).FirstOrDefault()
-            ?? throw new LaunchException("PlayStation 2 games need a BIOS from your own console. Put it in a folder called \"bios\" next to your ROMs and try again.");
+            ?? throw new LaunchException("This game needs a file from your own console.") { Needs = [new("ps2", "PlayStation 2 BIOS", "About 4 MB, often called SCPH and a number", false)] };
         string saves = Saves("pcsx2"), states = States("pcsx2"); Directory.CreateDirectory(saves); Directory.CreateDirectory(states);
         var portable = Path.Combine(dir, "portable.txt"); if (!File.Exists(portable)) File.WriteAllText(portable, "");
         var path = Path.Combine(dir, "inis", "PCSX2.ini"); var ini = new Ini(File.Exists(path) ? File.ReadAllText(path) : "");
@@ -283,12 +284,16 @@ internal sealed class Backends(LibraryService lib, Settings settings)
     internal static (string? Stem, int Slot) ParseState(string file) =>
         Regex.Match(file, @"^(.+)\.state(\d*|\.auto)$") is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value switch { "" => 0, ".auto" => -1, var n => int.Parse(n) }) : (null, 0);
 
-    public static DateTime LastWrite(string emulator) { var d = States(emulator); return Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max() : default; }
+    public static DateTime LastWrite(string emulator) { var d = emulator == "dolphin" ? Path.Combine(DolphinUser, "StateSaves") : States(emulator); return Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max() : default; }
 }
 
 /// <summary>The parts of a RetroArch core's .info file that matter here.</summary>
 internal sealed record CoreInfo(List<(string Path, bool Optional)> Firmware, Dictionary<string, string> Md5)
 {
+    /// <summary>What the core says each file is.</summary>
+    public Dictionary<string, string> Said { get; init; } = [];
+    /// <summary>What RetroArch calls the folder a core's saves go into.</summary>
+    public static string? Folder(string file) => File.Exists(file) && Regex.Match(File.ReadAllText(file), @"^\s*corename\s*=\s*""(.+?)""", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : null;
     public static CoreInfo Load(string file) => File.Exists(file) ? Parse(File.ReadAllText(file)) : new([], []);
     public static CoreInfo Parse(string text)
     {
@@ -297,7 +302,8 @@ internal sealed record CoreInfo(List<(string Path, bool Optional)> Firmware, Dic
         for (var i = 0; i < 64; i++) if (kv.TryGetValue($"firmware{i}_path", out var p) && Path.HasExtension(p) && !p.EndsWith(".zim") && !p.EndsWith(".yaml") && !p.Contains("/Sys/")) fw.Add((p, kv.GetValueOrDefault($"firmware{i}_opt") == "true"));
         var md5 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in Regex.Matches(kv.GetValueOrDefault("notes") ?? "", @"([^\s|]+)\s*\(md5\):\s*([0-9a-fA-F]{32})")) md5.TryAdd(Path.GetFileName(m.Groups[1].Value), m.Groups[2].Value.ToLowerInvariant());
-        return new(fw, md5);
+        var said = new Dictionary<string, string>(); for (var i = 0; i < 64; i++) if (kv.TryGetValue($"firmware{i}_path", out var p) && kv.TryGetValue($"firmware{i}_desc", out var d)) said[p] = d;
+        return new(fw, md5) { Said = said };
     }
 }
 

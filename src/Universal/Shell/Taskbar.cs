@@ -24,7 +24,7 @@ internal static class Taskbar
     {
         try { using var p = Process.GetProcessById(pid); await p.WaitForExitAsync(); } catch (ArgumentException) { }
         // Restarting as administrator overlaps briefly; the new copy hides it again within a beat.
-        Show(true); Native.Win32.Animate(true); Held.ReleaseSaved();
+        Show(true); Native.Win32.Animate(true); Held.ReleaseSaved(); Input.SystemPointer.Show(true);
         WindowManager.RestoreSaved();
     }
 }

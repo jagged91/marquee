@@ -13,7 +13,7 @@ import { art, asleep, byId, fail, launch, page, playable, scene } from "../state
 export interface Offer { shop: string; ref: string; price?: string; was?: string; off: number; free: boolean; owned: boolean }
 export interface Sold { id: string; name: string; about?: string; pic?: string; hero?: string; shot?: string; pad: boolean; couch: boolean; by?: string; released?: string; offers: Offer[]; entry?: string }
 interface Place { shop: string; price?: string; was?: string; off: number; free: boolean; owned: boolean; here: boolean; search: boolean }
-export interface ShopFront { top: Sold[]; fresh: Sold[]; sale: Sold[]; couch: Sold[]; gog: Sold[] }
+export interface ShopFront { top: Sold[]; fresh: Sold[]; sale: Sold[]; couch: Sold[]; gog: Sold[]; free: Sold[]; freeCouch: Sold[]; gifts: Sold[]; freeGog: Sold[] }
 export const shopFront = signal<ShopFront | null | undefined>(undefined); const pics = signal<Record<string, string>>({}), seeing = signal<Sold | null>(null); const asked = new Set<string>();
 export const SHOP: Record<string, string> = { steam: "Steam", gog: "GOG", epic: "Epic Games", xbox: "Microsoft Store" };
 
@@ -38,6 +38,7 @@ export function useShops() {
 export const leaveShops = () => { looking.value = null; };
 const row = (title: string, l?: Sold[]): Shelf => ({ title, wide: true, spots: (l ?? []).map(soldSpot) });
 export const shopShelves = (f: ShopFront): Shelf[] => [row("Popular right now", f.top), row("On sale", f.sale), row("New and popular", f.fresh), row("Play together on the couch", f.couch), row("Popular on GOG", f.gog)];
+export const freeShelves = (f: ShopFront): Shelf[] => [row("Free to play", f.free), row("Free this week on Epic Games", f.gifts), row("Play together on the couch", f.freeCouch), row("Free on GOG", f.freeGog)];
 
 export function ShopDetail() { const s = seeing.value; return s ? <Detail key={s.id} s={s} /> : null; }
 function Detail({ s }: { s: Sold }) {

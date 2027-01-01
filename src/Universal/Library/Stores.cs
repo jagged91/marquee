@@ -13,12 +13,12 @@ namespace Universal.Library;
 /// <summary>Reads what each store says is installed. Every importer is independent: one failing never blocks the rest.</summary>
 internal static class Stores
 {
-    public static readonly string[] Names = ["steam", "epic", "gog", "ea", "ubisoft", "battlenet", "xbox", "rockstar", "amazon", "itch", "humble"];
+    public static readonly string[] Names = ["steam", "epic", "gog", "ea", "ubisoft", "battlenet", "xbox", "rockstar", "amazon", "itch", "humble", "riot", "legacy"];
     /// <param name="only">Leaves out the Start menu, which isn't a store.</param>
     public static List<Entry> All(bool only = false)
     {
         var all = new List<Entry>();
-        foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", Steam), ("epic", Epic), ("gog", Gog), ("ea", Ea), ("ubisoft", Ubisoft), ("battlenet", BattleNet), ("rockstar", Rockstar), ("xbox", XboxGames), ("apps", Packages), ("startmenu", StartMenu) })
+        foreach (var (n, f) in new (string, Func<IEnumerable<Entry>>)[] { ("steam", Steam), ("epic", Epic), ("gog", Gog), ("ea", Ea), ("ubisoft", Ubisoft), ("battlenet", BattleNet), ("rockstar", Rockstar), ("riot", () => Riot(RiotDir)), ("legacy", Legacy), ("xbox", XboxGames), ("apps", Packages), ("startmenu", StartMenu) })
             if (!only || n != "startmenu") try { var l = f().ToList(); if (!only) Log.Info($"importer {n}: {l.Count}"); all.AddRange(l); }
             catch (Exception e) { Log.Error("importer " + n, e); }
         return all;
@@ -133,6 +133,12 @@ internal static class Stores
         const string u = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         return Subs(RegistryHive.LocalMachine, u).Concat(Subs(RegistryHive.LocalMachine, u, RegistryView.Registry64)).Concat(Subs(RegistryHive.CurrentUser, u, RegistryView.Default));
     }
+    /// <summary>A program Windows lists as installed, by the start of its name.</summary>
+    public static string? Installed(string name, string exe)
+    {
+        foreach (var (_, k) in Installs()) if (k.GetValue("DisplayName")?.ToString()?.StartsWith(name, StringComparison.OrdinalIgnoreCase) == true) foreach (var d in new[] { k.GetValue("InstallLocation")?.ToString(), Path.GetDirectoryName((k.GetValue("DisplayIcon")?.ToString() ?? "").Split(',')[0].Trim('"')) }) if (d is { Length: > 3 } && File.Exists(Path.Combine(d, exe))) return Path.Combine(d, exe);
+        return null;
+    }
     static IEnumerable<Entry> Rockstar()
     {
         var seen = new HashSet<string>();
@@ -143,6 +149,37 @@ internal static class Stores
             yield return new Entry { Id = Util.Hash("rockstar:" + m.Groups[2].Value), Name = Trim(name), Kind = Kind.Game, Source = "rockstar", InstallDir = dir, Launch = new() { Target = m.Groups[1].Value, Args = $"-launchTitleInFolder \"{dir}\"" } };
         }
     }
+    // ---------- Riot ----------
+    static string RiotDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Riot Games");
+    static readonly Dictionary<string, string> RiotGames = new() { ["valorant"] = "VALORANT", ["league_of_legends"] = "League of Legends", ["bacon"] = "Legends of Runeterra", ["lion"] = "2XKO" };
+    /// <summary>The client that starts every Riot game.</summary>
+    public static string? RiotClient(string? dir = null)
+    {
+        var f = Path.Combine(dir ?? RiotDir, "RiotClientInstalls.json"); if (!File.Exists(f)) return null;
+        try { using var d = JsonDocument.Parse(File.ReadAllText(f)); foreach (var k in new[] { "rc_live", "rc_default" }) if (d.RootElement.TryGetProperty(k, out var v) && v.GetString() is { } p && File.Exists(p)) return p.Replace('/', '\\'); } catch (Exception e) when (e is JsonException or IOException) { }
+        return null;
+    }
+    internal static IEnumerable<Entry> Riot(string root)
+    {
+        var meta = Path.Combine(root, "Metadata"); if (RiotClient(root) is not { } client || !Directory.Exists(meta)) yield break;
+        foreach (var d in Directory.EnumerateDirectories(meta))
+        {
+            var id = Path.GetFileName(d); var dot = id.LastIndexOf('.'); if (dot < 1 || !RiotGames.TryGetValue(id[..dot], out var name)) continue; var line = id[(dot + 1)..]; if (!Regex.IsMatch(line, "^[a-z0-9_-]+$")) continue;
+            if (Directory.EnumerateFiles(d, "*.product_settings.yaml").FirstOrDefault() is not { } f || Regex.Match(File.ReadAllText(f), @"^\s*product_install_full_path:\s*""?(.+?)""?\s*$", RegexOptions.Multiline) is not { Success: true } m) continue;
+            var dir = Util.Norm(m.Groups[1].Value.Replace('/', '\\')); if (dir.Length < 4 || !Directory.Exists(dir)) continue;
+            yield return new Entry { Id = Util.Hash("riot:" + id), Name = line == "live" ? name : $"{name} ({line.ToUpperInvariant()})", Kind = Kind.Game, Source = "riot", InstallDir = dir, Launch = new() { Target = client, Args = $"--launch-product={id[..dot]} --launch-patchline={line}" } };
+        }
+    }
+    // ---------- Legacy Games ----------
+    static IEnumerable<Entry> Legacy()
+    {
+        foreach (var (_, k) in Subs(RegistryHive.CurrentUser, @"Software\Legacy Games", RegistryView.Default))
+        {
+            var dir = Util.Norm(k.GetValue("InstDir")?.ToString() ?? ""); var exe = k.GetValue("GameExe")?.ToString() ?? ""; var name = k.GetValue("ProductName")?.ToString() ?? ""; if (dir.Length < 4 || exe.Length == 0 || name.Length == 0 || !File.Exists(Path.Combine(dir, exe))) continue;
+            yield return new Entry { Id = LegacyId(k.GetValue("InstallerUUID")?.ToString() ?? name), Name = Trim(name), Kind = Kind.Game, Source = "legacy", InstallDir = dir, Launch = new() { Target = Path.Combine(dir, exe), Cwd = dir } };
+        }
+    }
+    internal static string LegacyId(string uuid) => Util.Hash("legacy:" + uuid.Trim('{', '}').ToLowerInvariant());
     /// <summary>The program's own uninstaller, as Windows lists it.</summary>
     public static string? Uninstaller(Entry e)
     {

@@ -4,7 +4,7 @@ import { Clock, From } from "./components";
 import { on } from "./bridge";
 import { pushHandler } from "./nav";
 import { level } from "./fx";
-import { art, asleep, opening, quick, settings, shown, starting, type Entry } from "./state";
+import { art, asleep, opening, now, quick, settings, shown, starting, type Entry } from "./state";
 
 /** Nobody has touched anything for a while: the room goes dark and the games take turns on the wall. Any button ends it. */
 export const resting = signal(false);
@@ -13,7 +13,7 @@ export function useRest() {
   useEffect(() => {
     const wake = () => { touch(); if (resting.value) resting.value = false; }, moved = (e: MouseEvent) => { if (e.movementX || e.movementY) wake(); };
     addEventListener("keydown", wake, true); addEventListener("mousemove", moved); addEventListener("mousedown", wake, true); const off = on("pad", wake);
-    const t = setInterval(() => { const n = settings.value.ambient; if (asleep.value || starting.value || opening.value || quick.value || !settings.value.welcomeDone || document.querySelector("video:not([muted])")) { touch(); return; } if (n > 0 && !resting.value && Date.now() - touched > n * 60000) resting.value = true; }, 2000);
+    const t = setInterval(() => { const n = settings.value.ambient; if (asleep.value || starting.value || now.value || opening.value || quick.value || !settings.value.welcomeDone || document.querySelector("video:not([muted])")) { touch(); return; } if (n > 0 && !resting.value && Date.now() - touched > n * 60000) resting.value = true; }, 2000);
     return () => { off(); clearInterval(t); removeEventListener("keydown", wake, true); removeEventListener("mousemove", moved); removeEventListener("mousedown", wake, true); };
   }, []);
 }

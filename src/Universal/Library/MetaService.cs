@@ -16,7 +16,6 @@ internal sealed class MetaService
     readonly LibraryService lib; readonly Settings settings; readonly ConcurrentDictionary<string, Meta> all; int filling;
     static string DbPath => Path.Combine(Paths.Data, "meta.json");
     public event Action? Changed;
-    public Func<Entry, Task<Meta?>>? Extra;
 
     public MetaService(LibraryService l, Settings s) { lib = l; settings = s; all = new(Json.Load<Dictionary<string, Meta>>(DbPath) ?? []); }
     void Save() { lock (DbPath) Json.Save(DbPath, new Dictionary<string, Meta>(all)); }
@@ -29,7 +28,6 @@ internal sealed class MetaService
     public void Fold(IEnumerable<(string Id, Meta M)> l) { foreach (var (id, m) in l) { var was = all.GetValueOrDefault(id) ?? new Meta { At = DateTime.Now }; all[id] = was.With(m); } Save(); Changed?.Invoke(); }
 
     /// <summary>A new source is here: ask again about games that still have no description.</summary>
-    public void Retry() { foreach (var (id, m) in all) if (m.About is null) { var n = m.With(null); n.At = null; n.Deep = false; all[id] = n; } }
 
     /// <summary>The player says which game this is.</summary>
     public void Put(string id, Meta m) { m.At = DateTime.Now; all[id] = m; Save(); Changed?.Invoke(); }
@@ -105,7 +103,6 @@ internal sealed class MetaService
         {
             var m = ids.TryGetValue(e.Id, out var a) && items.TryGetValue(a, out var it) ? await SteamStore.Read(a, it) : new Meta(); if (m.From != null) n++;
             if (Owned.Seeds.GetValueOrDefault(e.Id) is { } seed) m = m.With(seed); if (m.From is null) try { m = m.With(await Gog(e.CustomName ?? e.Name)); } catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("gog: " + x.Message); }
-            if (Extra is { } more && m.About is null) try { m = m.With(await more(e)); } catch (Exception x) { Log.Warn("add-on details: " + x.Message); }
             m.At = DateTime.Now; all[e.Id] = Kept(m, e.Id);
         }
         return n;
@@ -151,12 +148,25 @@ internal sealed class MetaService
     static readonly string[] Places = ["USA", "Europe", "Japan", "World", "Australia", "Korea", "Brazil", "France", "Germany", "Spain", "Italy", "China", "Asia", "Canada"];
     static List<string>? Region(string label) => Places.Where(p => Regex.IsMatch(label, $@"\b{p}\b")).ToList() is { Count: > 0 } r ? r : null;
 
+    public Igdb? More { get; init; } readonly HashSet<string> asked = [];
+    /// <summary>What IGDB knows, kept from then on. Asked about once, unless the player has since said it's another game.</summary>
+    public async Task<Meta?> FromIgdb(Entry e)
+    {
+        if (!settings.ArtOnline || More is not { On: true } || !Kind.Playable(e.EffectiveKind) || all.GetValueOrDefault(e.Id) is { Igdb: not null } had && (had.Igdb > 0 || had.At > DateTime.Now.AddDays(-30) || !asked.Add(e.Id))) return all.GetValueOrDefault(e.Id);
+        try
+        {
+            var found = await More.Find(e); var m = (all.GetValueOrDefault(e.Id) ?? new Meta { At = DateTime.Now }).With(found); m.Igdb = found?.Igdb ?? 0; asked.Add(e.Id); if (found?.Links is { } l && m.Links != null && !m.Links.Any(x => x.Name == "IGDB")) m.Links = [.. m.Links, .. l];
+            all[e.Id] = m; Save(); return m;
+        }
+        catch (Exception x) when (x is IOException or System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("igdb: " + x.Message); return all.GetValueOrDefault(e.Id); }
+    }
+
     /// <summary>Called when a game's page opens: look up a description if there isn't one yet.</summary>
     public async Task<Meta> Deep(Entry e)
     {
-        var m = all.GetValueOrDefault(e.Id) ?? new Meta();
+        await FromIgdb(e); var m = all.GetValueOrDefault(e.Id) ?? new Meta();
         if (settings.ArtOnline && m.About is null && !m.Deep && Kind.Playable(e.EffectiveKind))
-            try { if (e.Kind == Kind.Rom && Extra is { } more) m = m.With(await more(e)); if (await Wikipedia(e.CustomName ?? e.Name) is { } w) { m = m.With(w); } var next = m.With(null); next.Deep = m.SteamId is null; next.At ??= DateTime.Now; all[e.Id] = next; Save(); }
+            try { if (await Wikipedia(e.CustomName ?? e.Name) is { } w) { m = m.With(w); } var next = m.With(null); next.Deep = m.SteamId is null; next.At ??= DateTime.Now; all[e.Id] = next; Save(); }
             catch (Exception x) when (x is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException) { Log.Warn("wikipedia: " + x.Message); }
         return For(e);
     }

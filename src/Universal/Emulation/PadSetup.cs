@@ -67,7 +67,7 @@ internal sealed class PadSetup(string? data = null)
     /// <summary>Returns extra command line arguments. Failing here never stops a game from starting.</summary>
     public string Apply(string emulator, string exe, bool own, List<SeenPad> pads, string? system = null, string? layout = null, string? wii = null)
     {
-        if (!Supported.Contains(emulator) || pads.Count == 0 && !(own && emulator == "retroarch")) return "";
+        if (!Supported.Contains(emulator) || pads.Count == 0 && !(own && emulator is "retroarch" or "dolphin")) return "";
         try
         {
             var dir = Path.GetDirectoryName(exe)!;
@@ -79,8 +79,8 @@ internal sealed class PadSetup(string? data = null)
                     case "retroarch": return RetroArch(dir, exe, own, pads, Buttons.RetroArch(system, layout));
                     case "pcsx2": Sony(PcsxIni(dir), exe, own, pads, "DualShock2"); break;
                     case "duckstation": Sony(DuckIni(dir), exe, own, pads, "AnalogController"); break;
-                    case "dolphin": Dolphin(DolphinDir(dir), exe, own, pads, layout, wii); break;
-                    case "cemu": Cemu(Directory.Exists(Path.Combine(dir, "portable")) ? Path.Combine(dir, "portable") : File.Exists(Path.Combine(dir, "settings.xml")) ? dir : Path.Combine(Roaming, "Cemu"), exe, own, pads, layout); break;
+                    case "dolphin": if (own) OwnDolphin(Path.Combine(root, "saves", "dolphin", "Config"), pads, system, layout, wii); else Dolphin(DolphinDir(dir), exe, own, pads, layout, wii); break;
+                    case "cemu": Cemu(CemuRoot(dir), exe, own, pads, layout); break;
                     case "xemu": Xemu(File.Exists(Path.Combine(dir, "xemu.toml")) ? Path.Combine(dir, "xemu.toml") : Path.Combine(Roaming, "xemu", "xemu", "xemu.toml"), exe, own, pads); break;
                     case "rpcs3": Rpcs3(new[] { Path.Combine(dir, "portable"), dir }.Select(d => Path.Combine(d, "config", "input_configs", "global", "Default.yml")).FirstOrDefault(File.Exists), exe, own, pads); break;
                 }
@@ -93,13 +93,15 @@ internal sealed class PadSetup(string? data = null)
     static string Roaming => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     static string Docs => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     static bool Portable(string dir) => File.Exists(Path.Combine(dir, "portable.txt")) || File.Exists(Path.Combine(dir, "portable.ini"));
-    static string PcsxIni(string dir) => Portable(dir) ? Path.Combine(dir, "inis", "PCSX2.ini") : Path.Combine(Docs, "PCSX2", "inis", "PCSX2.ini");
+    internal static string PcsxIni(string dir) => Portable(dir) ? Path.Combine(dir, "inis", "PCSX2.ini") : Path.Combine(Docs, "PCSX2", "inis", "PCSX2.ini");
     static string DuckIni(string dir)
     {
         if (Portable(dir)) return Path.Combine(dir, "settings.ini");
         var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuckStation", "settings.ini"); return File.Exists(local) ? local : Path.Combine(Docs, "DuckStation", "settings.ini");
     }
-    static string DolphinDir(string dir) => Portable(dir) ? Path.Combine(dir, "User") : Directory.Exists(Path.Combine(Docs, "Dolphin Emulator")) ? Path.Combine(Docs, "Dolphin Emulator") : Path.Combine(Roaming, "Dolphin Emulator");
+    internal static string DolphinDir(string dir) => Portable(dir) ? Path.Combine(dir, "User") : Directory.Exists(Path.Combine(Docs, "Dolphin Emulator")) ? Path.Combine(Docs, "Dolphin Emulator") : Path.Combine(Roaming, "Dolphin Emulator");
+
+    internal static string CemuRoot(string dir) => Directory.Exists(Path.Combine(dir, "portable")) ? Path.Combine(dir, "portable") : File.Exists(Path.Combine(dir, "settings.xml")) ? dir : Path.Combine(Roaming, "Cemu");
 
     // ---------- RetroArch ----------
     /// <summary>SDL's standard layout, by position, so any controller SDL knows works without a RetroArch profile.</summary>
@@ -161,7 +163,8 @@ internal sealed class PadSetup(string? data = null)
             for (var i = 0; i < 2; i++)
             {
                 var s = $"Pad{i + 1}"; var n = i < used.Count ? used[i] : free;
-                if (ini.Lines(s).Any(l => l.Value.Contains("SDL-"))) ini.Map(s, (_, v) => Regex.Replace(v, @"SDL-\d+", $"SDL-{n}"));
+                if (own && i > 0 && ini.Lines("Pad1").Any(l => l.Value.Contains("SDL-"))) foreach (var (k, v) in ini.Lines("Pad1").ToList()) ini.Set(s, k, Regex.Replace(v, @"SDL-\d+", $"SDL-{n}")); // everyone plays with player 1's layout
+                else if (ini.Lines(s).Any(l => l.Value.Contains("SDL-"))) ini.Map(s, (_, v) => Regex.Replace(v, @"SDL-\d+", $"SDL-{n}"));
                 else if (own || i < pads.Count) foreach (var (k, v) in Backends.Pad) if (k != "Type") ini.Set(s, k, (type == "DualShock2" ? v : v.Replace("FaceSouth", "A").Replace("FaceEast", "B").Replace("FaceWest", "X").Replace("FaceNorth", "Y")).Replace("SDL-0", $"SDL-{n}"));
                 if ((own || i < pads.Count) && ini.Get(s, "Type") is null or "None" or "") ini.Set(s, "Type", type);
             }
@@ -221,6 +224,35 @@ internal sealed class PadSetup(string? data = null)
     static readonly Regex HeldSideways = new(@"new super mario bros|donkey kong country|return to dream ?land|dream collection|epic yarn|wario land|punch-?out|excite ?truck|excitebots|mario party [89]|super paper mario|klonoa|a boy and his blob|rayman origins|mega man (9|10)|castlevania.*rebirth|contra rebirth|bit\.? ?trip", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     /// <summary>What a Wii game is played with, going by its name. Most want a Nunchuk.</summary>
     internal static string WiiWay(string name) => TakesGameCube.IsMatch(name) ? "gamecube" : HeldSideways.IsMatch(name) ? "sideways" : "nunchuk";
+    /// <summary>
+    /// Universal's own Dolphin gets the same layout for every player, written afresh each time. All four GameCube controllers are there from the
+    /// start: Dolphin counts one as plugged in only while its controller is connected, so someone can join in the middle of a game.
+    /// </summary>
+    internal static void OwnDolphin(string cfg, List<SeenPad> pads, string? system, string? layout, string? wii)
+    {
+        Directory.CreateDirectory(cfg); var seats = pads.Take(4).Select(p => DolphinDevice(p, pads)).Concat(Free(pads).Select(n => $"XInput/{n}/Gamepad")).Take(4).ToList();
+        var remote = system == "nintendo_wii" && wii != null && WiiMaps.ContainsKey(wii) ? WiiMaps[wii] : null;
+        void Put(string name, Action<Ini> fill) { var f = Path.Combine(cfg, name); var ini = new Ini(name == "Dolphin.ini" && File.Exists(f) ? File.ReadAllText(f) : ""); fill(ini); File.WriteAllText(f, ini.ToString(), new UTF8Encoding(false)); }
+        Put("GCPadNew.ini", ini => { for (var i = 0; i < seats.Count; i++) { var s = $"GCPad{i + 1}"; ini.Set(s, "Device", seats[i]); foreach (var (k, v) in GameCube.Concat(Face(layout ?? "bottom"))) ini.Set(s, k, v); } });
+        // A Wii Remote counts as switched on whether or not anyone holds it, so there are only as many as there are players.
+        Put("WiimoteNew.ini", ini => { for (var i = 0; i < 4; i++) { var s = $"Wiimote{i + 1}"; var on = remote != null && i < Math.Clamp(pads.Count, 1, seats.Count); ini.Set(s, "Source", on ? "1" : "0"); if (!on) continue; ini.Set(s, "Device", seats[i]); foreach (var (k, v) in Remote.Concat(remote!)) ini.Set(s, k, v); } });
+        Put("Dolphin.ini", ini => { for (var i = 0; i < 4; i++) ini.Set("Core", $"SIDevice{i}", remote is null && i < seats.Count ? "6" : "0"); });
+    }
+    /// <summary>Xbox controller numbers nobody has yet. Windows hands out the lowest first.</summary>
+    static IEnumerable<int> Free(List<SeenPad> pads) => Enumerable.Range(0, 4).Except(pads.Select(XSlot).OfType<int>());
+
+    /// <summary>
+    /// Did somebody only join, on a seat that was kept ready for them? Everyone else has to be where they were, and the new controller has to
+    /// have the number the emulator was told to expect.
+    /// </summary>
+    internal static bool Joined(string emulator, List<SeenPad> was, List<SeenPad> now, int seats)
+    {
+        var fresh = now.Where(n => was.All(w => w.Path != n.Path)).ToList(); if (fresh.Count == 0 || fresh.Count != now.Count - was.Count || now.Count > seats) return false;
+        if (emulator == "dolphin") return fresh.Select(XSlot).Order().SequenceEqual(Free(was).Take(fresh.Count).Select(n => (int?)n));
+        Func<List<SeenPad>, List<int>> number = emulator == "retroarch" ? l => [.. l.Select(p => p.Index)] : Numbers; var before = number(was); var all = number([.. was.Select(w => now.First(n => n.Path == w.Path)), .. fresh]);
+        return all.Take(was.Count).SequenceEqual(before) && all.Skip(was.Count).Order().SequenceEqual(Enumerable.Range(0, 16).Except(before).Take(fresh.Count));
+    }
+
     void Dolphin(string user, string exe, bool own, List<SeenPad> pads, string? layout, string? wii)
     {
         var cfg = Path.Combine(user, "Config"); if (!Directory.Exists(cfg)) return;
@@ -271,10 +303,11 @@ internal sealed class PadSetup(string? data = null)
     void Cemu(string root, string exe, bool own, List<SeenPad> pads, string? layout)
     {
         var dir = Path.Combine(root, "controllerProfiles"); if (!Directory.Exists(root)) return; Directory.CreateDirectory(dir);
+        if (own) for (var i = pads.Count; i < 8; i++) File.Delete(Path.Combine(dir, $"controller{i}.xml")); // or the game would see players who aren't there
         for (var i = 0; i < Math.Min(4, pads.Count); i++)
         {
             var f = Path.Combine(dir, $"controller{i}.xml"); var old = File.Exists(f) ? File.ReadAllText(f) : null;
-            var now = CemuFace(CemuProfile(old ?? CemuDefault(i), pads[i], pads), layout); if (now is null || now == old) continue;
+            var now = CemuFace(CemuProfile(own ? CemuDefault(i) : old ?? CemuDefault(i), pads[i], pads), layout); if (now is null || now == old) continue;
             Whole(f, old, now, exe, own);
         }
     }

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -29,7 +30,26 @@ internal abstract class OverlayWindow : Window
     protected static SolidColorBrush Rgb(byte r, byte g, byte b, byte a = 255) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
 }
 
-/// <summary>Stands in for the Windows pointer, and only while Windows isn't drawing its own. The size follows the one chosen in Windows.</summary>
+/// <summary>
+/// Windows' own pointers, made see-through while Universal draws a bigger one in their place. Nothing is saved: Windows reads the
+/// player's own pointers again afterwards, and the guard sees to that if Universal stops halfway.
+/// </summary>
+internal static class SystemPointer
+{
+    [DllImport("user32")] static extern nint CreateCursor(nint inst, int hotX, int hotY, int w, int h, byte[] and, byte[] xor);
+    [DllImport("user32")] static extern bool SetSystemCursor(nint cursor, uint id);
+    [DllImport("user32")] static extern bool SystemParametersInfo(uint action, uint p, nint v, uint ini);
+    static readonly uint[] All = [32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650];
+    public static bool Hidden { get; private set; }
+    public static void Hide()
+    {
+        if (Hidden || Core.Paths.Testing) return; Hidden = true; var and = new byte[128]; Array.Fill(and, (byte)255);
+        foreach (var id in All) if (CreateCursor(0, 0, 0, 32, 32, and, new byte[128]) is var c && c != 0) SetSystemCursor(c, id);
+    }
+    public static void Show(bool sure = false) { if (!Hidden && !sure || Core.Paths.Testing) return; Hidden = false; SystemParametersInfo(0x57, 0, 0, 0); }
+}
+
+/// <summary>The pointer the controller moves. Its size follows the one chosen in Windows, times the player's own choice.</summary>
 internal sealed class CursorOverlay : OverlayWindow
 {
     const double Pad = 14;
@@ -47,16 +67,18 @@ internal sealed class CursorOverlay : OverlayWindow
         Canvas.SetLeft(arrow, Pad); Canvas.SetTop(arrow, Pad);
         Content = new Canvas { Children = { arrow } };
     }
-    public void ShowAt()
+    /// <param name="size">The player's choice, 1 being the usual.</param>
+    /// <param name="instead">Takes the place of Windows' own pointer, which has a size of its own.</param>
+    public void ShowAt(double size, bool instead)
     {
-        var size = Math.Clamp((Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Cursors", "CursorBaseSize", 32) as int? ?? 32) / 32.0, 1, 6) * 0.46;
+        if (instead) SystemPointer.Hide(); size = Math.Clamp(size, 0.5, 4) * Math.Clamp((Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Cursors", "CursorBaseSize", 32) as int? ?? 32) / 32.0, 1, 6) * 0.69;
         arrow.LayoutTransform = new ScaleTransform(size, size); Width = Height = 60 * size + 30; lastX = int.MinValue; Left = Top = -9000; Show(); Raise(); on = true;
     }
-    volatile bool on; public void Away() { on = false; Hide(); }
+    volatile bool on; public void Away() { on = false; Hide(); SystemPointer.Show(); }
     /// <summary>Called from the controller thread; moves without touching WPF layout.</summary>
     public void Track(int x, int y)
     {
-        var draw = Win32.PointerMissing(); if (!on || Handle == 0 || (x == lastX && y == lastY && draw == drawn)) return;
+        var draw = Win32.PointerMissing() || SystemPointer.Hidden && Win32.PointerShown(); if (!on || Handle == 0 || (x == lastX && y == lastY && draw == drawn)) return;
         lastX = x; lastY = y; drawn = draw;
         var off = (int)(Pad * dpi);
         Win32.SetWindowPos(Handle, -1, draw ? x - off : -9000, draw ? y - off : -9000, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_ASYNC);
@@ -175,10 +197,8 @@ internal sealed class KeyboardOverlay : OverlayWindow
             }
     }
 
-    /// <summary>Takes a text or a key instead of Windows, for windows Universal can type into directly.</summary>
-    public Func<string?, ushort, bool>? Into;
-    void Tap(ushort vk) { if (Into?.Invoke(null, vk) != true) Win32.Tap(vk); }
-    void Type(string text) { if (Into?.Invoke(text, 0) != true) Win32.TypeText(text); }
+    static void Tap(ushort vk) => Win32.Tap(vk);
+    static void Type(string text) => Win32.TypeText(text);
     static double Centre(int r, int c) => Rows[r].Take(c).Sum(k => k.Span) + Rows[r][c].Span / 2;
     public void Button(string b)
     {

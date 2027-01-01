@@ -3,11 +3,11 @@ using Universal.Native;
 
 namespace Universal.Input;
 
-internal enum Mode { Ui, Mouse, Game, Pane }
+internal enum Mode { Ui, Mouse, Game }
 
 /// <summary>
 /// Decides where controller input goes: to the Universal UI, to the on-screen keyboard, to a synthetic mouse
-/// (for windows that were never built for a pad), to the window of a Playnite extension, or nowhere (a game is reading the pad itself).
+/// (for windows that were never built for a pad), or nowhere (a game is reading the pad itself).
 /// </summary>
 internal sealed class Router
 {
@@ -21,12 +21,15 @@ internal sealed class Router
 
     public event Action<string, bool>? UiButton;       // button, isRepeat
     public event Action<string, bool>? KeyboardButton;
-    public event Action<string, bool>? PaneButton;     // a Playnite extension's window; also scrollup and scrolldown
     public event Action? Home;
     public event Action<Btn>? Chord;
     public event Action<bool>? MouseActive;
+    /// <summary>The pointer only went away for the on-screen keyboard, so it comes back where it was.</summary>
+    public bool SamePlace { get; private set; }
     public event Action? ToggleKeyboard;
     public event Action<int, int>? CursorMoved;
+    /// <summary>How far the right stick is pushed down, for scrolling Universal's own pages. Repeated while it's held.</summary>
+    public event Action<double>? UiStick; double stickY, stickIn;
     public event Func<Btn, bool>? AppButton;           // lets the built-in browser take B/LB/RB
 
     Btn prev, swallow, held;
@@ -51,18 +54,16 @@ internal sealed class Router
         prev = live;
 
         var showMouse = mode == Mode.Mouse && !kb;
-        if (showMouse != mouseShown) { mouseShown = showMouse; MouseActive?.Invoke(showMouse); }
+        if (showMouse != mouseShown) { mouseShown = showMouse; if (!showMouse) SamePlace = mode == Mode.Mouse; MouseActive?.Invoke(showMouse); } else if (!showMouse && mode != Mode.Mouse) SamePlace = false;
+
+        var y = mode == Mode.Ui && !kb ? s.RY : 0; stickIn -= dt;
+        if (Math.Abs(y - stickY) > 0.04 || y == 0 && stickY != 0 || y != 0 && stickIn <= 0) { stickY = y; stickIn = 0.2; UiStick?.Invoke(y); }
 
         if (HandleGuide(live, down, up, dt)) return;
 
         if (kb) Navigate(live, down, dt, KeyboardButton);
         else if (mode == Mode.Ui) Navigate(live, down, dt, UiButton);
         else if (mode == Mode.Mouse) DriveMouse(s, live, down, up, dt);
-        else if (mode == Mode.Pane)
-        {
-            Navigate(live, down, dt, PaneButton);
-            if (Math.Abs(s.RY) < 0.3) scrollIn = 0; else if ((scrollIn -= dt) <= 0) { scrollIn = 0.05; PaneButton?.Invoke(s.RY > 0 ? "scrollup" : "scrolldown", true); }
-        }
     }
 
     bool HandleGuide(Btn live, Btn down, Btn up, double dt)

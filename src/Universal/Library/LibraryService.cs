@@ -47,7 +47,6 @@ internal sealed class LibraryService
     public void Remove(string id) { lock (gate) entries.Remove(id); Touched(); }
     /// <summary>Takes something out of the library for good. Scans leave it out until it's put back in Settings.</summary>
     public void Banish(IEnumerable<string> ids) { lock (gate) foreach (var id in ids) if (entries.Remove(id, out var e)) { if (!e.Manual) settings.Removed[id] = e.CustomName ?? e.Name; if (Worth(e)) attic[id] = e; } settings.Save(); SaveAttic(); Touched(); }
-    public AddOns? AddOns;
     public Entry Add(Entry e)
     {
         lock (gate) { if (entries.TryGetValue(e.Id, out var old)) e.KeepUserData(old); if (e.Added == default) e.Added = DateTime.Now; entries[e.Id] = e; }
@@ -100,13 +99,12 @@ internal sealed class LibraryService
     /// <summary>What the stores say: what's installed, and what belongs to the player but isn't.</summary>
     (List<Entry> Here, List<Entry> Owned) FromStores(bool only = false)
     {
-        var stock = Stores.All(only); var plain = stock.Where(e => e.Kind == Kind.Game && e.Source != "startmenu").Select(e => Titles.Key(e.Name)).ToHashSet();
-        var extra = (AddOns?.Games() ?? []).Where(e => e.Ext is null || !plain.Contains(Titles.Key(e.Name))).ToList(); var store = Dedupe([.. stock, .. extra]);
+        var store = Dedupe(Stores.All(only));
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in store) if (e.Source == "steam" && e.SteamAppId != null && t.TryGetValue(e.SteamAppId, out var x)) (e.StorePlay, e.StoreLast) = (x.Seconds, ReallyPlayed(x.Last, e.Unplayed)); }
         // Games you own but haven't installed. A title is listed once for each store it's in; Editions brings those together.
         static string At(Entry e) => e.Source + "|" + Titles.Key(e.Name);
         var here = store.Where(e => e.Installed && e.Kind == Kind.Game && e.Source != "startmenu").Select(At).ToHashSet(); var ids = store.Select(e => e.Id).ToHashSet();
-        var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in extra.Concat(others.Where(e => e.Installed))) here.Add(At(e));
+        var others = Owned.All(settings.ArtOnline).Where(e => !ids.Contains(e.Id)).ToList(); foreach (var e in others.Where(e => e.Installed)) here.Add(At(e));
         if (settings.ImportPlaytime) { var t = Owned.SteamTimes(); foreach (var e in others) if (e.Source == "steam" && t.TryGetValue(e.SteamAppId!, out var x)) (e.StorePlay, e.StoreLast) = x; } else foreach (var e in others) e.StorePlay = 0;
         others = [.. others.Where(e => e.Installed || !here.Contains(At(e))).GroupBy(At).Select(g => g.OrderByDescending(e => e.Installed).First())];
         return (store, others);
@@ -118,7 +116,7 @@ internal sealed class LibraryService
         if (Scanning) return false;
         lock (refreshing)
         {
-            var (store, others) = FromStores(true); List<Entry> now = [.. store, .. others]; static bool Theirs(Entry e) => !e.Manual && e.Ext is null && Stores.Names.Contains(e.Source); now.RemoveAll(e => !Theirs(e));
+            var (store, others) = FromStores(true); List<Entry> now = [.. store, .. others]; static bool Theirs(Entry e) => !e.Manual && Stores.Names.Contains(e.Source); now.RemoveAll(e => !Theirs(e));
             lock (gate)
             {
                 if (Scanning) return false; var was = entries.Values.Where(Theirs).Select(e => (e.Id, e.Installed)).ToHashSet(); if (was.SetEquals(now.Where(e => !settings.Removed.ContainsKey(e.Id)).Select(e => (e.Id, e.Installed)))) return false;
@@ -224,7 +222,7 @@ internal sealed class LibraryService
             }
     }
 
-    static int Rank(string s) => s switch { "steam" => 0, "epic" => 1, "gog" => 1, "xbox" => 1, "ea" => 2, "ubisoft" => 2, "battlenet" => 2, "amazon" or "itch" or "humble" or "rockstar" => 2, "msstore" => 3, "startmenu" => 4, _ => 5 };
+    static int Rank(string s) => s switch { "steam" => 0, "epic" => 1, "gog" => 1, "xbox" => 1, "ea" => 2, "ubisoft" => 2, "battlenet" => 2, "amazon" or "itch" or "humble" or "rockstar" or "riot" or "legacy" => 2, "msstore" => 3, "startmenu" => 4, _ => 5 };
     static List<Entry> Dedupe(List<Entry> l)
     {
         var kept = new List<Entry>(); var ids = new HashSet<string>(); var exes = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var dirs = new List<string>(); var emus = new HashSet<string>();
@@ -293,15 +291,17 @@ internal sealed class LibraryService
     }
     static string Copy(string id, string exe) => $"{id}@{Util.Hash(exe.ToLowerInvariant())[..8]}";
 
-    /// <summary>Every installed way to run a system, best first.</summary>
+    /// <summary>Does Universal have an emulator of its own for this system? Then only that is used, so nobody else's settings get in the way.</summary>
+    public Func<string, bool> Supplied = _ => false;
+    /// <summary>Every way to run a system, best first.</summary>
     public List<EmuChoice> EmulatorsFor(string system)
     {
-        var def = Systems.FirstOrDefault(s => s.Id == system); var list = new List<(int Rank, EmuChoice C)>();
+        var def = Systems.FirstOrDefault(s => s.Id == system); var list = new List<(int Rank, EmuChoice C)>(); var own = Supplied(system);
         foreach (var e in All.Where(e => e.EffectiveKind == Kind.Emulator && e.EmulatorId != null && File.Exists(e.Launch.Target)))
         {
             var emu = Emulators.FirstOrDefault(x => x.Id == e.EmulatorId); if (emu is null) continue;
             var dir = Path.GetDirectoryName(e.Launch.Target)!; var pref = def?.Emulators.IndexOf(emu.Id) ?? -1; var rank = pref < 0 ? 50 : pref * 10;
-            var managed = Emulation.Backends.Manages(emu.Id, e.Launch.Target); if (managed) rank += settings.PreferOwnEmulators ? -1000 : 1000;
+            var managed = Emulation.Backends.Manages(emu.Id, e.Launch.Target); if (managed) rank -= 1000; else if (own && !Emulation.Backends.Owned(e.Launch.Target)) continue;
             if (emu.Id == "retroarch")
             {
                 var i = 0;
@@ -316,9 +316,9 @@ internal sealed class LibraryService
             var fn = Path.GetFileName(e.Launch.Target);
             var prof = emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase) && p.Files.All(f => File.Exists(Path.Combine(dir, f))))
                     ?? emu.Profiles.FirstOrDefault(p => p.Systems.Contains(system) && System.Text.RegularExpressions.Regex.IsMatch(fn, p.Exe, System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-            if (prof != null) list.Add((rank, new(managed ? "marquee:" + emu.Id : Copy(emu.Id, e.Launch.Target), managed ? emu.Name + " by Universal" : emu.Name, e.Launch.Target, managed && emu.Id == "pcsx2" ? prof with { Args = "-batch -nogui -fullscreen -fastboot -- \"{ImagePath}\"" } : prof, null, emu.Id, managed, emu.Id)));
+            if (prof != null) list.Add((rank, new(managed ? "marquee:" + emu.Id : Copy(emu.Id, e.Launch.Target), managed ? emu.Name + " by Universal" : emu.Name, e.Launch.Target, !managed ? prof : emu.Id switch { "pcsx2" => prof with { Args = "-batch -nogui -fullscreen -fastboot -- \"{ImagePath}\"" }, "dolphin" => prof with { Args = $"-u \"{Emulation.Backends.DolphinUser}\" " + prof.Args }, _ => prof }, null, emu.Id, managed, emu.Id)));
         }
-        foreach (var c in settings.CustomEmulators.Where(c => c.Systems.Contains(system) && File.Exists(c.Exe))) list.Add((40, new(Copy("own", c.Exe), c.Name, c.Exe, new(c.Name, "", c.Args, [system], [], [], null), null, "own")));
+        if (!own) foreach (var c in settings.CustomEmulators.Where(c => c.Systems.Contains(system) && File.Exists(c.Exe))) list.Add((40, new(Copy("own", c.Exe), c.Name, c.Exe, new(c.Name, "", c.Args, [system], [], [], null), null, "own")));
         return [.. list.OrderBy(x => x.Rank).ThenByDescending(x => x.C.Exe.Split('\\')[^2].Contains(x.C.Name, StringComparison.OrdinalIgnoreCase)).ThenByDescending(x => Stamp(x.C.Exe)).Select(x => x.C)];
     }
     static DateTime Stamp(string p) { try { return File.GetLastWriteTime(p); } catch { return default; } }

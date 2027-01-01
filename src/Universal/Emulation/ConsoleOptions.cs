@@ -24,12 +24,12 @@ internal static class ConsoleOptions
 
     static readonly Tweak[] Dolphin =
     [
-        Detail("dolphin_efb_scale", "1", Times),
-        Switch("wide", "Widescreen", "Shows more of the scene. Can cause glitches at the edges.", "dolphin_widescreen_hack", "disabled", "enabled"),
-        Many("edges3d", "Anti-aliasing", Faster, "dolphin_anti_aliasing", "off", [("off", "Off", "0"), ("2", "2×", "1"), ("4", "4×", "2"), ("8", "8×", "3")]),
-        Many("far", "Anisotropic filtering", "Keeps distant textures sharp", "dolphin_max_anisotropy", "off", [("off", "Off", "0"), ("4", "4×", "2"), ("8", "8×", "3"), ("16", "16×", "4")]),
-        Many("stutter", "Shader compilation", "Hybrid avoids stutter when something appears for the first time", "dolphin_shader_compilation_mode", "off", [("off", "Specialized", "0"), ("on", "Hybrid ubershaders", "2"), ("max", "Exclusive ubershaders", "1")]),
-        Switch("load", "Faster loading", null, "dolphin_fast_disc_speed", "disabled", "enabled"),
+        Detail("GFX.ini>Settings|InternalResolution", "1", Times),
+        Switch("wide", "Widescreen", "Shows more of the scene. Can cause glitches at the edges.", "GFX.ini>Settings|wideScreenHack", "False", "True"),
+        Many("edges3d", "Anti-aliasing", Faster, "GFX.ini>Settings|MSAA", "off", [("off", "Off", "1"), ("2", "2×", "2"), ("4", "4×", "4"), ("8", "8×", "8")]),
+        Many("far", "Anisotropic filtering", "Keeps distant textures sharp", "GFX.ini>Enhancements|MaxAnisotropy", "off", [("off", "Off", "0"), ("4", "4×", "2"), ("8", "8×", "3"), ("16", "16×", "4")]),
+        Many("stutter", "Shader compilation", "Hybrid avoids stutter when something appears for the first time", "GFX.ini>Settings|ShaderCompilationMode", "off", [("off", "Specialized", "0"), ("on", "Hybrid ubershaders", "2"), ("max", "Exclusive ubershaders", "1")]),
+        Switch("load", "Faster loading", null, "Dolphin.ini>Core|FastDiscSpeed", "False", "True"),
     ];
     static readonly Tweak[] Genesis =
     [

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../bridge";
 import { Item, Sheet } from "../components";
-import { asleep, clashes, fail, setSettings, settings, toast, type Clash } from "../state";
+import { asleep, clashes, fail, setSettings, settings, toast, windows, type Clash } from "../state";
 
 /** At startup only what's new; from Settings everything, dealt with or not. */
 export const lookForClashes = (all = false) => call<Clash[]>("conflicts", { all }).then((l) => { if (l.length) clashes.value = l; else if (all) toast("Nothing else is using the home button"); }).catch(all ? fail : () => {});
@@ -11,6 +11,7 @@ export function Clashes() {
   const l = clashes.value, [off, setOff] = useState<string[]>([]);
   // Coming back from Steam or Windows settings: see what's left.
   useEffect(() => { if (l && !asleep.value) call<Clash[]>("conflicts", { all: true }).then((now) => { if (clashes.value) setOff(l.filter((c) => !now.some((n) => n.id === c.id)).map((c) => c.id)); }).catch(() => {}); }, [asleep.value, l]);
+  const big = windows.value.some((w) => /^steam/i.test(w.exe) && w.title.includes("Big Picture")); useEffect(() => { if (l && !big && l.every((c) => c.id === "steam-bigpicture")) clashes.value = null; }, [big, l]);
   if (!l) return null;
   const close = () => { clashes.value = null; setOff([]); };
   const fix = (c: Clash) => {

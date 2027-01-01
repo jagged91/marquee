@@ -76,6 +76,16 @@ internal sealed class BrowserWindow : Window
         return "https://duckduckgo.com/?q=" + Uri.EscapeDataString(s);
     }
 
+    /// <summary>Goes somewhere in the tab that's open.</summary>
+    public void Show(string url) => Go(url);
+    /// <summary>Where the open tab is, and what a script finds there. The script only runs on a page the caller asked about.</summary>
+    public async Task<(Uri? At, List<string> Found)> Look(Func<Uri, bool> on, string script)
+    {
+        if (current?.View.CoreWebView2 is not { } c || !Uri.TryCreate(c.Source, UriKind.Absolute, out var at)) return (null, []); if (!on(at)) return (at, []);
+        try { return (at, System.Text.Json.JsonSerializer.Deserialize<List<string>>(await c.ExecuteScriptAsync(script)) ?? []); }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return (at, []); }
+    }
+
     /// <summary>Returns true if the browser used the button itself.</summary>
     public bool Pad(Input.Btn b)
     {

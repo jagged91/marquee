@@ -41,8 +41,13 @@ internal sealed partial class Shops(LibraryService lib, Settings settings)
     {
         if (!settings.ArtOnline) return null; var none = Task.FromResult<List<Sold>>([]);
         var top = Keep("top", () => Steam("filter=topsellers")); var fresh = Keep("new", () => Steam("filter=popularnew&sort_by=Released_DESC")); var sale = Keep("sale", () => Steam("specials=1&filter=topsellers")); var couch = Keep("couch", () => Steam("filter=topsellers&category3=24")); var gog = Keep("gog", () => Gog("order=desc:trending", 24));
-        await Task.WhenAll(top, fresh, sale, couch, gog); return new { top = Mine(top.Result), fresh = Mine(fresh.Result), sale = Mine(sale.Result), couch = Mine(couch.Result), gog = Mine(gog.Result) };
+        var free = Keep("free", async () => Free(await Steam("maxprice=free&filter=topsellers", 60))); var share = Keep("freecouch", async () => Free(await Steam("maxprice=free&category3=24", 60))); var gift = Keep("gift", Gifts); var gogFree = Keep("gogfree", async () => [.. Free(await Gog("order=desc:bestselling&price=between:0,0", 100)).Where(s => !Taster().IsMatch(s.Name)).Take(24)]);
+        await Task.WhenAll(top, fresh, sale, couch, gog, free, share, gift, gogFree); return new { free = Mine(free.Result), freeCouch = Mine(share.Result), gifts = Mine(gift.Result), freeGog = Mine(gogFree.Result), top = Mine(top.Result), fresh = Mine(fresh.Result), sale = Mine(sale.Result), couch = Mine(couch.Result), gog = Mine(gog.Result) };
     }
+
+    /// <summary>Stores list paid games among the free ones while they have a free weekend.</summary>
+    static List<Sold> Free(List<Sold> l) => [.. l.Where(s => s.Offers.Any(o => o.Free))];
+    [GeneratedRegex(@"\b(demo|prologue|playtest|soundtrack)\b", RegexOptions.IgnoreCase)] private static partial Regex Taster();
 
     public async Task<List<Sold>> Search(string q)
     {
@@ -73,7 +78,7 @@ internal sealed partial class Shops(LibraryService lib, Settings settings)
         if (!s.Offers.Any(o => o.Shop == "gog")) { var g = await Quiet(() => Gog("order=desc:score&query=like:" + Uri.EscapeDataString(s.Name), 6)); if (g.FirstOrDefault(x => Titles.Key(x.Name) == Titles.Key(s.Name)) is { } hit) s.Offers = [.. s.Offers, .. hit.Offers]; }
         else if (!s.Offers.Any(o => o.Shop == "steam")) { var l = await Search(s.Name); if (l.FirstOrDefault(x => Titles.Key(x.Name) == Titles.Key(s.Name))?.Offers.FirstOrDefault(o => o.Shop == "steam") is { } o) s.Offers = [o, .. s.Offers]; }
         Mine([s]); var places = s.Offers.Select(o => new { o.Shop, o.Price, o.Was, o.Off, o.Free, o.Owned, here = Here(o.Shop), search = false }).ToList();
-        foreach (var shop in new[] { "epic", "xbox" }) if (Here(shop)) places.Add(new { Shop = shop, Price = (string?)null, Was = (string?)null, Off = 0, Free = false, Owned = OwnedIn(s, shop), here = true, search = true });
+        foreach (var shop in new[] { "epic", "xbox" }) if (Here(shop) && s.Offers.All(o => o.Shop != shop)) places.Add(new { Shop = shop, Price = (string?)null, Was = (string?)null, Off = 0, Free = false, Owned = OwnedIn(s, shop), here = true, search = true });
         return new { item = s, places = places.OrderByDescending(p => p.here).ThenBy(p => p.search).ToList() };
     }
 
@@ -84,6 +89,7 @@ internal sealed partial class Shops(LibraryService lib, Settings settings)
     {
         ("steam", true) => "steam://store/" + at, ("steam", _) => "https://store.steampowered.com/app/" + at,
         ("gog", true) => "goggalaxy://openStoreUrl/embed.gog.com/game/" + at, ("gog", _) => "https://www.gog.com/en/game/" + at,
+        ("epic", true) when at != null => "com.epicgames.launcher://store/p/" + at, ("epic", false) when at != null => "https://store.epicgames.com/p/" + at,
         ("epic", true) => "com.epicgames.launcher://store/browse?q=" + Uri.EscapeDataString(Words(name)) + "&sortBy=relevancy&sortDir=DESC", ("epic", _) => "https://store.epicgames.com/browse?q=" + Uri.EscapeDataString(Words(name)) + "&sortBy=relevancy&sortDir=DESC",
         ("xbox", _) => "ms-windows-store://search/?query=" + Uri.EscapeDataString(name), _ => throw new IOException("Universal doesn't know that store."),
     };
@@ -122,7 +128,7 @@ internal sealed partial class Shops(LibraryService lib, Settings settings)
     [GeneratedRegex(@"data-ds-descids=""\[([\d,]*)\]""")] private static partial Regex Descriptors();
     /// <summary>The games on a page of Steam's search, in order. Only ones a controller can play, and nothing marked for adults only.</summary>
     internal static List<int> Listed(string html) => [.. html.Split("<a href=").Where(a => App().IsMatch(a) && !Descriptors().Match(a).Groups[1].Value.Split(',').Any(d => d is "3" or "4")).Select(a => int.Parse(App().Match(a).Groups[1].Value)).Distinct()];
-    static async Task<List<Sold>> Steam(string what) { using var d = await Get($"https://store.steampowered.com/search/results/?query&start=0&count=30&category1=998&category2=28&infinite=1&l=en&cc={Country}&{what}"); return await Items(Listed(d.RootElement.GetProperty("results_html").GetString() ?? "")); }
+    static async Task<List<Sold>> Steam(string what, int many = 30) { using var d = await Get($"https://store.steampowered.com/search/results/?query&start=0&count={many}&category1=998&category2=28&infinite=1&l=en&cc={Country}&{what}"); return await Items(Listed(d.RootElement.GetProperty("results_html").GetString() ?? "")); }
     static async Task<List<Sold>> Items(List<int> ids)
     {
         if (ids.Count == 0) return [];
@@ -147,6 +153,20 @@ internal sealed partial class Shops(LibraryService lib, Settings settings)
             By = P(info, "developers") is { ValueKind: JsonValueKind.Array } devs ? devs.EnumerateArray().Select(d => S(d, "name")).FirstOrDefault() : null, Released = N(at, "steam_release_date") is > 0 and var t ? DateTimeOffset.FromUnixTimeSeconds(t).ToString("yyyy-MM-dd") : null,
             Offers = [new("steam", id.ToString(), S(buy, "formatted_final_price"), off > 0 ? S(buy, "formatted_original_price") : null, off, free, false)],
         };
+    }
+
+    // ---------- Epic ----------
+    /// <summary>What Epic gives away this week. It's the only list Epic publishes.</summary>
+    static async Task<List<Sold>> Gifts() { using var d = await Get($"https://store-site-backend-static-ipv4.ak.epicgames.com/freeGamesPromotions?locale=en-US&country={Country}&allowCountries={Country}"); return [.. d.RootElement.GetProperty("data").GetProperty("Catalog").GetProperty("searchStore").GetProperty("elements").EnumerateArray().Select(e => ReadEpic(e, DateTime.UtcNow)).OfType<Sold>()]; }
+    internal static Sold? ReadEpic(JsonElement x, DateTime now)
+    {
+        static IEnumerable<JsonElement> L(JsonElement e, string k) => P(e, k) is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];
+        if (S(x, "title") is not { } name || N(P(P(x, "price"), "totalPrice"), "discountPrice") != 0) return null;
+        // The list also has next week's games, and ones that are only cheaper. An offer that leaves 0% of the price is a gift.
+        if (!L(P(x, "promotions"), "promotionalOffers").SelectMany(o => L(o, "promotionalOffers")).Any(o => P(P(o, "discountSetting"), "discountPercentage") is { ValueKind: JsonValueKind.Number } n && n.GetInt32() == 0 && DateTimeOffset.TryParse(S(o, "startDate"), out var from) && from <= now && DateTimeOffset.TryParse(S(o, "endDate"), out var to) && to > now)) return null;
+        var slug = L(x, "offerMappings").Concat(L(P(x, "catalogNs"), "mappings")).Select(m => S(m, "pageSlug")).Append(S(x, "productSlug")?.Split('/')[0]).FirstOrDefault(s => s != null && Regex.IsMatch(s, "^[a-z0-9-]+$")); if (slug is null) return null;
+        string? Pic(params string[] types) => types.Select(t => L(x, "keyImages").FirstOrDefault(i => S(i, "type") == t)).Select(i => S(i, "url")).FirstOrDefault(u => u?.StartsWith("https://") == true); var wide = Pic("OfferImageWide", "DieselStoreFrontWide", "featuredMedia", "Thumbnail"); var about = S(x, "description");
+        return new Sold { Id = "epic:" + slug, Name = name, About = about == name ? null : about, Pic = wide, Hero = wide, By = S(P(x, "seller"), "name") is { } by && !by.Contains("Epic Dev") ? by : null, Offers = [new("epic", slug, null, null, 0, true, false)] };
     }
 
     // ---------- GOG ----------

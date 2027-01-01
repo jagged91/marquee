@@ -44,6 +44,10 @@ internal sealed class Meta
     /// <summary>Where the text came from, shown with it.</summary>
     public string? From { get; set; }
     public string? SteamId { get; set; }
+    /// <summary>IGDB's number for the game. 0 when it was asked and doesn't have it.</summary>
+    public long? Igdb { get; set; }
+    /// <summary>Seconds it takes on average: straight through, with some extras, and everything there is.</summary>
+    public int? Story { get; set; } public int? Extras { get; set; } public int? Full { get; set; }
     public DateTime? At { get; set; }
     /// <summary>Set once the slower lookups (critic score, encyclopedia) have been tried.</summary>
     public bool Deep { get; set; }
@@ -106,9 +110,6 @@ internal sealed class Entry
     public string? Origin { get; set; }
     public string? Recomp { get; set; }
     public string? RecompGame { get; set; }
-    /// <summary>The Playnite extension that brought this game, and its own id for it.</summary>
-    public string? Ext { get; set; }
-    public string? ExtId { get; set; }
     /// <summary>Region or revision variants of the same ROM; the first is the default.</summary>
     public List<RomFile>? Files { get; set; }
 

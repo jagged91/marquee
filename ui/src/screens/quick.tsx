@@ -6,7 +6,7 @@ import { Ask, Clock, From, Glyph, Hints, Item, Sheet, sourceName, usePad, type H
 import { focus, restore } from "../nav";
 import { sfx } from "../sfx";
 import { sized } from "../deck";
-import { about as hostAbout, notes, art, asleep, byId, fail, leaveQuick, liftVeil, veil, media, pads, playable, quick, screen, settings, setSettings, sleepAt, status, windows, type Pad, type Win } from "../state";
+import { about as hostAbout, notes, art, asleep, byId, fail, leaveQuick, liftVeil, veil, media, now, quitGame, starting, pads, playable, quick, screen, settings, setSettings, sleepAt, status, windows, type Pad, type Win } from "../state";
 import { doing, face, loading, openJob, openNote, opens, seen } from "./news";
 import { Options } from "./library";
 
@@ -24,7 +24,7 @@ export function QuickMenu() {
   const [picked, setTab] = useState<Tab>(q.tab ?? tabs[0]); const tab = tabs.includes(picked) ? picked : tabs[0];
   const [sure, setSure] = useState<"" | "restart" | "shutdown" | "signout" | "quit" | "reset" | "rejoin">(""), [win, setWin] = useState<Win | null>(null), [pad, setPad] = useState<Pad | null>(null), [asking, setAsking] = useState(false), [timer, setTimer] = useState(false);
   const [game, setGame] = useState<Game | null>(null), [tune, setTune] = useState(false), [outs, setOuts] = useState<{ id: string; name: string; current: boolean }[]>([]);
-  const shut = () => { quick.value = null; liftVeil(900); }, stay = () => { liftVeil(0); quick.value = null; }, back = () => { liftVeil(900); leaveQuick(); }, home = () => { stay(); screen.value = { name: "home" }; }, others = windows.value.filter((x) => x.hwnd !== q.hwnd);
+  const shut = () => { quick.value = null; liftVeil(900); }, stay = () => { liftVeil(0); starting.value = null; now.value = null; quick.value = null; }, back = () => { liftVeil(900); leaveQuick(); }, home = () => { stay(); screen.value = { name: "home" }; }, others = windows.value.filter((x) => x.hwnd !== q.hwnd);
   const show = (x: Win) => { shut(); asleep.value = true; call("win.show", { hwnd: x.hwnd }).catch(fail); };
   const go = (d: number) => { sfx.tab(); setTab(tabs[(tabs.indexOf(tab) + d + tabs.length) % tabs.length]); };
 
@@ -59,7 +59,7 @@ export function QuickMenu() {
       <div class="acts" data-row data-scroll="x">
         {tab === "now" && <>
           <Act icon={"\uF5B0"} title={e && playable(e) ? "Keep playing" : "Go back to it"} onClick={() => { shut(); call("win.show", { hwnd: w!.hwnd }).catch(fail); }} />
-          <Act icon={"\uE8BB"} title={e && playable(e) ? "Close game" : "Close"} onClick={() => { shut(); call("win.close", { hwnd: w!.hwnd }).catch(fail); }} />
+          <Act icon={"\uE8BB"} title={e && playable(e) ? "Quit game" : "Close"} note={e && playable(e) ? "Save in it first" : undefined} onClick={() => { if (e && playable(e)) { quick.value = null; liftVeil(250); quitGame(e, w!.hwnd); } else { shut(); call("win.close", { hwnd: w!.hwnd }).catch(fail); } }} />
           <Act icon={"\uE80F"} title="Home" onClick={home} />
           {others.length > 0 && <Act icon={"\uE7C4"} title="Switch window" note={others.length === 1 ? (others[0].entry && byId.value.get(others[0].entry)?.name) || others[0].title : `${others.length} more open`} onClick={() => { sfx.tab(); setTab("open"); }} />}
           {can("save") && <Act icon={"\uE74E"} title="Save here" onClick={() => run("save")} />}

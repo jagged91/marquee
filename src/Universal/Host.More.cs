@@ -12,7 +12,7 @@ namespace Universal;
 /// <summary>The library side of the UI's calls: game pages, editing, statistics, add-ons, backups and updates.</summary>
 internal sealed partial class Host
 {
-    readonly MetaService meta; readonly AddOns addons; readonly Notes notes = new(Path.Combine(Paths.Data, "notes.json"));
+    readonly MetaService meta; readonly Notes notes = new(Path.Combine(Paths.Data, "notes.json"));
     /// <summary>Something worth reading later. Shown in the notifications panel.</summary>
     void Tell(string title, string? body = null, string? todo = null, string? id = null) => notes.Add(new(DateTime.Now, title, body, todo, id));
     /// <summary>New games in one message. A single one can be opened from it.</summary>
@@ -24,12 +24,14 @@ internal sealed partial class Host
     void Progress(Job j)
     {
         shell.Emit("job", j); if (j.Error == "Cancelled" || j.Error is null && j.Stage != "done") return; lock (told) { if (told.Count > 200) told.Clear(); if (!told.Add(j)) return; }
-        if (j.Error != null) Tell($"{j.Name} didn't install", j.Error); else if (j.EntryId != null) Tell($"{j.Name} is installed", null, null, j.EntryId);
+        if (j.Error is null && j.Note != null && j.Repo.StartsWith("cloud:")) { if (j.Note == "locked") Tell($"{j.Name} needs a password", "Enter it in Settings, Stores, Downloads from your storage."); else Tell($"{j.Name} didn't unpack", j.Note); return; }
+        if (j.Repo.StartsWith("cloud:unpack:")) { Tell(j.Error != null ? $"{j.Name} didn't unpack" : $"{j.Name} is unpacked", j.Error); return; }
+        if (j.Error != null) Tell(j.Repo.StartsWith("cloud:") ? $"{j.Name} didn't download" : $"{j.Name} didn't install", j.Error); else if (j.Repo.StartsWith("cloud:")) Tell($"{j.Name} is downloaded", null); else if (j.EntryId != null) Tell($"{j.Name} is installed", null, null, j.EntryId);
     }
 
     async Task Scan(bool full)
     {
-        var before = lib.All.Select(e => e.Id).ToHashSet(); await lib.Scan(full); settings.LastScan = DateTime.Now; settings.Save(); addons.Tell("libraryUpdated", []);
+        var before = lib.All.Select(e => e.Id).ToHashSet(); await lib.Scan(full); settings.LastScan = DateTime.Now; settings.Save();
         var fresh = lib.All.Where(e => e.Installed && Kind.Playable(e.EffectiveKind) && !before.Contains(e.Id) && !Told(e)).ToList();
         if (before.Count > 0 && fresh.Count > 0) { var (t, b, d, id) = Arrivals(fresh, $"{fresh.Count} new games in your library"); Tell(t, b, d, id); }
         _ = Task.Run(async () => { await meta.Recheck(art.Wrong); await meta.Fill(); }); _ = lib.Measure();
@@ -46,7 +48,7 @@ internal sealed partial class Host
     async Task Daily()
     {
         await Task.Delay(8000); Upkeep.BackupIfDue(settings); Upkeep.Tidy(); if (!settings.CheckUpdates) return;
-        try { if (await updater.News() is { Count: > 0 } l) Tell(l.Count == 1 ? $"{l[0].Name} {l[0].To} is ready" : $"{l.Count} updates are ready", l.Count == 1 ? "Update it in Settings, under Updates." : string.Join(", ", l.Select(x => x.Name).Take(6)), "update"); else if (updater.Waiting == 0) notes.Drop(n => n.Do == "update"); } catch (Exception e) { Log.Warn("update check: " + e.Message); }
+        try { if (await updater.News() is { Count: > 0 } l) Tell(l.Count == 1 ? $"{l[0].Name} {l[0].To} is ready" : $"{l.Count} updates are ready", l.Count == 1 ? "Update it in Settings, under This PC." : string.Join(", ", l.Select(x => x.Name).Take(6)), "update"); else if (updater.Waiting == 0) notes.Drop(n => n.Do == "update"); } catch (Exception e) { Log.Warn("update check: " + e.Message); }
     }
 
     /// <summary>From a shortcut, a link or the command line: "start 0123456789abcdef" or "show 0123456789abcdef".</summary>
@@ -67,10 +69,10 @@ internal sealed partial class Host
     void Stream(bool on, RemotePlay.Device who)
     {
         if (on) { remote.Began(who); Ui(shell.Cover); GoHome(); if (who.Game is { } id && lib.Get(id) is { } e && Running(id) is null) shell.Emit("start", new { id = e.Id }); else if (who.Game is { } back && Running(back) is { } r) Back(r.Hwnd); return; }
-        var was = remote.Finished(); if (was?.Game is { } g && Running(g) is { } open) { shell.Emit("leaving"); wm.Close(open.Hwnd); } Ui(shell.Cover);
+        var was = remote.Finished(); if (was?.Game is { } g && Running(g) is { } open) { shell.Emit("leaving"); _ = Task.Run(() => wm.Quit(open.S)); } Ui(shell.Cover);
     }
 
-    static object Facts(Meta m) => new { m.Genres, m.Tags, m.Features, m.Developers, m.Publishers, m.Series, m.Regions, m.Age, m.Released, m.Critic, m.Community };
+    static object Facts(Meta m) => new { m.Genres, m.Tags, m.Features, m.Developers, m.Publishers, m.Series, m.Regions, m.Age, m.Released, m.Critic, m.Community, m.Story, m.Extras, m.Full };
 
     static void SetFields(Entry e, JsonElement p, Settings settings, Func<string, bool>? just = null)
     {
@@ -119,56 +121,7 @@ internal sealed partial class Host
         static List<string>? Names(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).Distinct().ToList() is { Count: > 0 } l ? l : null : null;
     }
 
-    PlayniteImport? importer; PlayniteImport import => importer ??= new(lib, meta, art, settings, addons.Playnite);
-    /// <summary>An extension changed a game, wants one started, or put up a window.</summary>
-    void Heard(string ev, JsonElement p)
-    {
-        string? V(string k) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        if (ev == "window" && V("hwnd") is { } own && p.TryGetProperty("pad", out var pad) && pad.ValueKind == JsonValueKind.True) wm.Panes[nint.Parse(own)] = true;
-        switch (ev)
-        {
-            case "changed" when V("id") is { } id && lib.Get(id) != null: { var set = Changes(p.GetProperty("set"), settings); Set([id], set, false); break; }
-            case "import" when V("from") is var from && p.TryGetProperty("game", out var g): if (PlayniteHost.Entry(addons.Playnite.On.FirstOrDefault(a => a.Name == from)?.Id ?? PlayniteHost.Prefix, from ?? "Add-on", g, true) is { } made) lib.Add(made); break;
-            case "note" when V("title") is { } t: Tell(t); if (!wm.Sessions.Any(s => s.IsGame)) Say(t, null, 5); break;
-            case "play" when V("id") is { } id: GoHome(); shell.Emit("start", new { id }); break;
-            case "show" when V("id") is { } id: GoHome(); shell.Emit("show", new { id }); break;
-            case "scan": _ = Scan(false); break;
-            case "ready": shell.Emit("addons"); break;
-            case "keys": if (!keyboard.IsOpen) Ui(ToggleKeyboard); break;
-            case "window" when V("hwnd") is { } h && wm.Active && !wm.Sessions.Any(s => s.IsGame): _ = Task.Run(async () => { await Task.Delay(400); Back(nint.Parse(h)); }); break;
-        }
-    }
-    /// <summary>Playnite keeps facts and the player's own things side by side. Here corrections to facts go under "edits".</summary>
-    internal static JsonElement Changes(JsonElement set, Settings settings)
-    {
-        var top = new Dictionary<string, object?>(); var facts = new Dictionary<string, object?>();
-        foreach (var f in set.EnumerateObject())
-        {
-            var blank = f.Value.ValueKind == JsonValueKind.Null || f.Value.ValueKind == JsonValueKind.Array && f.Value.GetArrayLength() == 0; if (f.Name is "name" or "fav" or "hidden" or "notes" or "score" or "status" or "lists") top[f.Name] = f.Value; else if (!blank) facts[f.Name] = f.Name == "about" ? PlayniteHost.Plain(f.Value.GetString()) : f.Value;
-            if (f.Name == "status" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is { Length: > 0 } s) { var mine = PlayniteImport.Status(s, settings.Statuses); top["status"] = mine; if (mine != null && !settings.Statuses.Contains(mine)) { settings.Statuses.Add(mine); settings.Save(); } }
-        }
-        if (facts.Count > 0) top["edits"] = facts; return JsonSerializer.SerializeToElement(top, Json.Opt);
-    }
-
-    CancellationTokenSource? gridWait;
-    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-fA-F]{32}$")] private static partial System.Text.RegularExpressions.Regex GridKey();
-    async Task WaitForKey(CancellationToken stop)
-    {
-        var seen = Native.Win32.GetClipboardSequenceNumber(); var until = DateTime.Now.AddMinutes(20); // what was copied before this doesn't count
-        try
-        {
-            while (DateTime.Now < until)
-            {
-                await Task.Delay(400, stop); var now = Native.Win32.GetClipboardSequenceNumber(); if (now == seen) continue; seen = now;
-                var t = await shell.Dispatcher.InvokeAsync(() => { try { return System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText().Trim() : ""; } catch (System.Runtime.InteropServices.COMException) { return ""; } });
-                if (!GridKey().IsMatch(t)) continue; var ok = false; try { ok = await art.TryKey(t); } catch (IOException) { } if (!ok) { shell.Emit("grid", false); continue; }
-                settings.GridKey = t; settings.Save(); shell.Emit("grid", true); await shell.Dispatcher.InvokeAsync(() => browser?.Close()); return;
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception e) when (e is System.Net.Http.HttpRequestException) { Log.Warn("SteamGridDB: " + e.Message); shell.Emit("grid", false); }
-    }
-
+    PlayniteImport? importer; PlayniteImport import => importer ??= new(lib, meta, art, settings);
     static readonly object Unknown = new();
     async Task<object?> More(string m, JsonElement p)
     {
@@ -182,7 +135,7 @@ internal sealed partial class Host
             case "entry.page":
             {
                 var e = E(); var d = await meta.Deep(e); var plays = Around.Plays.Where(x => x.Id == e.Id).ToList();
-                return new { d.About, d.From, d.Links, facts = Facts(d), notes = e.Notes ?? SameGame(e.Id).Select(x => x.Notes).FirstOrDefault(x => x != null), e.SortName, edited = e.Edits is null ? [] : typeof(Meta).GetProperties().Where(x => x.GetValue(e.Edits) is not (null or false)).Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]), e.Actions, e.Hooks, e.SkipSharedHooks, e.Hdr, e.Watch, dir = e.InstallDir, count = e.PlayCount, recent = plays.TakeLast(5).Reverse(), manual = Manual(e), canUninstall = e.Installed && e.Kind != Kind.Rom && e.Source != "github" && (e.Ext != null || Stores.Uninstaller(e) != null) };
+                return new { d.About, d.From, d.Links, facts = Facts(d), notes = e.Notes ?? SameGame(e.Id).Select(x => x.Notes).FirstOrDefault(x => x != null), e.SortName, edited = e.Edits is null ? [] : typeof(Meta).GetProperties().Where(x => x.GetValue(e.Edits) is not (null or false)).Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]), e.Actions, e.Hooks, e.SkipSharedHooks, e.Hdr, e.Watch, dir = e.InstallDir, count = e.PlayCount, recent = plays.TakeLast(5).Reverse(), manual = Manual(e), igdb = igdb.On, canUninstall = e.Installed && e.Kind != Kind.Rom && e.Source != "github" && Stores.Uninstaller(e) != null };
             }
             case "entry.shots": return settings.ArtOnline ? (await ArtService.Local(meta.For(E()).Shots?.Take(8) ?? [])).OfType<string>().ToList() : [];
             case "entry.setmany": { var ids = L("ids"); Set(ids, p.GetProperty("set"), F("only")); return true; }
@@ -224,12 +177,6 @@ internal sealed partial class Host
             }
             case "art.use": await art.Use(E().Id, S("what"), S("from")); return true;
             case "art.count": { var (n, none) = await Task.Run(art.Count); return new { games = n, missing = none, key = settings.GridKey is { Length: > 0 } }; }
-            case "grid.open":
-            {
-                // The player signs in and copies their own key. Only something shaped like one is ever looked at, and only while this is open.
-                await OpenBrowser("https://www.steamgriddb.com/profile/preferences/api"); gridWait?.Cancel(); var stop = gridWait = new(); _ = Task.Run(() => WaitForKey(stop.Token)); return true;
-            }
-            case "grid.stop": gridWait?.Cancel(); return true;
             case "art.again": await Task.Run(art.Again); shell.Emit("library"); return true;
             case "art.missing": await Task.Run(art.Missing); return true;
             case "art.key": { var k = S("key").Trim(); if (k.Length > 0 && !await art.TryKey(k)) throw new IOException("SteamGridDB didn't accept that key."); settings.GridKey = k.Length > 0 ? k : null; settings.Save(); return true; }
@@ -252,20 +199,9 @@ internal sealed partial class Host
             }
             case "notes": if (F("clear")) notes.Drop(_ => true); else if (F("read")) notes.Read(); else if (O("drop") is { } gone) notes.Drop(n => n.Title == gone); return notes.All;
 
-            case "addons": return addons.Everything.Select(a => new { extension = a.Extension != null, a.Mine, a.Trouble, a.Known, settings = a.HasSettings, details = a.Extension == "MetadataProvider" || a.Details != null, a.Id, a.Name, a.About, a.Author, a.Version, a.Repo, on = settings.AddOns.Contains(a.Id), theme = AddOns.Safe ? null : a.Theme is null ? null : $"https://addons.universal/{Uri.EscapeDataString(a.Id)}/{a.Theme.Replace('\\', '/')}", runs = a.Extension != null || a.Library != null || a.Details != null || a.Events.Count > 0 || a.Actions.Count > 0, actions = a.Actions.Select(x => new { x.Title, x.For }) });
-            case "addons.set": { var id = S("id"); settings.AddOns.Remove(id); if (F("on")) settings.AddOns.Add(id); settings.Save(); if (id.StartsWith(PlayniteHost.Prefix)) { await addons.Playnite.Settle(); if (addons.Playnite.All().FirstOrDefault(a => a.Id == id) is { Extension: "MetadataProvider" } && F("on")) meta.Retry(); } _ = Scan(false); return true; }
-            case "addons.menu": { var e = E(); var l = new List<object>(); foreach (var a in addons.Playnite.On) try { foreach (var t in (await addons.Playnite.Ask(a.Id, "menu", addons.Describe(e), seconds: 8)).EnumerateArray()) l.Add(new { id = a.Id, name = a.Name, title = t.GetString() }); } catch (Exception x) when (x is IOException or InvalidOperationException) { Log.Warn($"playnite {a.Id}: {x.Message}"); } return l; }
-            case "addons.settings": return (await addons.Playnite.Ask(S("id"), "settings")).ValueKind == JsonValueKind.True;
-            case "addons.playnite": return (await PlayniteShelf.All()).Where(i => i.Type == S("type")).Select(i => new { i.Id, i.Name, i.About, i.Author });
-            case "addons.playnite.install": return await PlayniteShelf.Install(S("id"));
             case "playnite.here": return PlayniteImport.Here;
             case "playnite.look": return await import.Look();
             case "playnite.import": { var r = await import.Go(F("pictures"), F("add")); shell.Emit("library"); return r; }
-            case "addons.install": return (await store.FetchAddOn(S("repo"), addons)).Id;
-            case "addons.remove": { var a = addons.Everything.FirstOrDefault(x => x.Id == S("id")) ?? throw new IOException("That add-on is already gone."); if (!a.Mine) throw new IOException("This one belongs to Playnite. Remove it there."); settings.AddOns.Remove(a.Id); settings.Save(); if (a.Extension != null) await addons.Playnite.Settle(); FileServiceRecycle(a.Dir); _ = Scan(false); return true; }
-            case "addons.do" when S("id").StartsWith(PlayniteHost.Prefix): await addons.Playnite.Ask(S("id"), "do", O("entry") is { } eg && lib.Get(eg) is { } g ? addons.Describe(g) : null, new { title = S("title") }); return true;
-            case "addons.do": addons.Do(S("id"), p.GetProperty("action").GetInt32(), O("entry") is { } en ? lib.Get(en) : null); return true;
-
             case "backups": return Upkeep.List(settings).Select(f => new { name = f.Name, at = f.LastWriteTime, size = f.Length });
             case "backups.make": await Task.Run(() => Upkeep.Backup(settings)); return true;
             case "backups.restore": Upkeep.PlanRestore(settings, S("name")); Restart(""); return true;
@@ -277,7 +213,7 @@ internal sealed partial class Host
                 var r = await store.Newer() ?? throw new IOException("You already have the newest version."); var from = await store.FetchUpdate(r); Upkeep.Backup(settings);
                 Swap(Path.Combine(from, "Universal.exe"), $"--update-to \"{target}\" "); return true;
             }
-            case "restart": Restart(F("safe") ? "--safe " : ""); return true;
+            case "restart": Restart(""); return true;
             case "report": return await Task.Run(() => shell.Dispatcher.Invoke(() => Upkeep.Report(typeof(Host).Assembly.GetName().Version!.ToString(3), settings)));
             case "screens": return SystemControl.Screens();
             case "links": if (p.ValueKind == JsonValueKind.Object) SystemControl.LinksOn = F("on"); return SystemControl.LinksOn;

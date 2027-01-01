@@ -152,9 +152,7 @@
    "dolphin",
    "retroarch"
   ],
-  "cores": [
-   "dolphin"
-  ],
+  "cores": [],
   "color": "#6a5acd"
  },
  {
@@ -181,9 +179,7 @@
    "dolphin",
    "retroarch"
   ],
-  "cores": [
-   "dolphin"
-  ],
+  "cores": [],
   "color": "#38a9d6"
  },
  {

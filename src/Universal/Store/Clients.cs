@@ -34,6 +34,9 @@ internal sealed class Clients(LibraryService lib) : IDisposable
         new("amazon", "Amazon Games", "https://download.amazongames.com/AmazonGamesSetup.exe", "Amazon", null, false),
         new("itch", "itch", "https://itch.io/app/download?platform=windows", "itch corp", "--silent", false),
         new("rockstar", "Rockstar Games Launcher", "https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe", "Rockstar Games", null, true),
+        new("legacy", "Legacy Games", "https://legacygames.com/gameslauncher/", "Legacy Interactive", null, true),
+        // These only show up once they're here: Riot's setup comes with one of its games, and Humble doesn't offer its app at a fixed address.
+        new("riot", "Riot Games", null, "", null, false), new("humble", "Humble App", null, "", null, false),
     ];
     public static Client Find(string id) => All.FirstOrDefault(c => c.Id == id) ?? throw new IOException("Universal doesn't know that store.");
 
@@ -53,7 +56,7 @@ internal sealed class Clients(LibraryService lib) : IDisposable
             "ubisoft" => Reg(@"SOFTWARE\Ubisoft\Launcher", "InstallDir") is { } u ? Path.Combine(u, "UbisoftConnect.exe") : null,
             "battlenet" => Reg(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Battle.net", "InstallLocation") is { } b ? Path.Combine(b, "Battle.net Launcher.exe") : null,
             "amazon" => Path.Combine(Local, @"Amazon Games\App\Amazon Games.exe"), "itch" => Handler("itch"),
-            "rockstar" => Reg(@"SOFTWARE\Rockstar Games\Launcher", "InstallFolder") is { } r ? Path.Combine(r, "Launcher.exe") : null, _ => null,
+            "rockstar" => Reg(@"SOFTWARE\Rockstar Games\Launcher", "InstallFolder") is { } r ? Path.Combine(r, "Launcher.exe") : null, "riot" => Stores.RiotClient(), "humble" => Handler("humble"), "legacy" => Stores.Installed("Legacy Games Launcher", "Legacy Games Launcher.exe"), _ => null,
         };
         return File.Exists(f) ? f : null;
     }
@@ -66,7 +69,7 @@ internal sealed class Clients(LibraryService lib) : IDisposable
     public event Action<Client>? Arrived; public event Action<Client, List<Entry>>? Found;
     static string JobId(string id) => "client:" + id;
     int Count(string id, bool? here = null) => lib.All.Count(e => e.Source == id && Kind.Playable(e.EffectiveKind) && (here is null || e.Installed == here));
-    public object List() => All.Select(c => new { c.Id, c.Name, c.Admin, quiet = c.Quiet != null, here = Here(c.Id), games = Count(c.Id), installed = Count(c.Id, true), waiting = waiting == c.Id, job = jobs.GetValueOrDefault(c.Id) });
+    public object List() => All.Where(c => c.Url != null || c.Id == "xbox" || Here(c.Id)).Select(c => new { c.Id, c.Name, c.Admin, quiet = c.Quiet != null, here = Here(c.Id), games = Count(c.Id), installed = Count(c.Id, true), waiting = waiting == c.Id, job = jobs.GetValueOrDefault(c.Id) });
 
     // ---------- installing ----------
     public void Install(string id)
@@ -82,7 +85,7 @@ internal sealed class Clients(LibraryService lib) : IDisposable
             try
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir);
-                var url = id == "gog" ? GogSetup(await Net.Http.GetStringAsync(c.Url, stop.Token)) : c.Url; var f = Path.Combine(dir, "setup" + (url.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? ".msi" : ".exe"));
+                var url = id switch { "gog" => GogSetup(await Net.Http.GetStringAsync(c.Url, stop.Token)), "legacy" => LegacySetup(await Net.Http.GetStringAsync(c.Url, stop.Token)), _ => c.Url }; var f = Path.Combine(dir, "setup" + (url.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? ".msi" : ".exe"));
                 Stage("downloading"); await StoreService.Download(new(c.Name + " setup", url, 0, null), f, job, Changed, stop.Token);
                 Stage("verifying"); if (Signature.Of(f) is not { } by || !by.StartsWith(c.Signer, StringComparison.OrdinalIgnoreCase)) throw new IOException($"The setup isn't signed by {c.Signer}, so it was thrown away.");
                 if (Paths.Testing) throw new IOException("Setup programs are blocked while testing.");
@@ -104,6 +107,8 @@ internal sealed class Clients(LibraryService lib) : IDisposable
         using var d = JsonDocument.Parse(json); var u = d.RootElement.GetProperty("content").GetProperty("windows").GetProperty("downloadLink").GetString();
         return Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme == "https" && x.Host.EndsWith(".gog.com", StringComparison.Ordinal) ? u! : throw new IOException("GOG's setup has moved. Get it from gog.com/galaxy.");
     }
+    /// <summary>Legacy Games links to its current setup from its page. Who signed it is checked like any other.</summary>
+    internal static string LegacySetup(string html) => Regex.Match(html, @"https://legacy-games-desktop-launcher\.[a-z0-9]+\.cdn\.digitaloceanspaces\.com/legacy-games-launcher-setup-[\w.]+-x64-full\.exe") is { Success: true } m ? m.Value : throw new IOException("The setup has moved. Get it from legacygames.com.");
     static async Task Run(string file, string? quiet, CancellationToken ct)
     {
         var s = file.EndsWith(".msi") ? new ProcessStartInfo("msiexec", $"/i \"{file}\" {quiet}") : new ProcessStartInfo(file, quiet ?? ""); s.UseShellExecute = true;
@@ -143,7 +148,8 @@ internal sealed class Clients(LibraryService lib) : IDisposable
         yield return (Path.Combine(common, @"Epic\EpicGamesLauncher\Data\Manifests"), "*.item"); yield return (Path.Combine(common, @"Epic\EpicGamesLauncher\Data\Catalog"), "catcache.bin");
         yield return (Path.Combine(common, @"GOG.com\Galaxy\storage"), "galaxy-2.0.db*");
         if (Exe("ubisoft") is { } ub) yield return (Path.Combine(Path.GetDirectoryName(ub)!, @"cache\configuration"), "configurations");
-        yield return (Path.Combine(Local, @"Amazon Games\Data\Games\Sql"), "*.sqlite"); yield return (Path.Combine(roaming, @"itch\db"), "butler.db*");
+        yield return (Path.Combine(Local, @"Amazon Games\Data\Games\Sql"), "*.sqlite"); yield return (Path.Combine(roaming, @"itch\db"), "butler.db*"); yield return (Path.Combine(roaming, "Humble App"), "config.json"); yield return (Path.Combine(roaming, "legacy-games-launcher"), "app-state.json");
+        if (Directory.Exists(Path.Combine(common, @"Riot Games\Metadata"))) foreach (var d in Directory.GetDirectories(Path.Combine(common, @"Riot Games\Metadata"))) yield return (d, "*.yaml");
     }
     /// <summary>Looks in on the stores whenever their files change. Called again when a store arrives, since its folders are new.</summary>
     public void Watch()

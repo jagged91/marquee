@@ -20,13 +20,40 @@ internal readonly record struct PadState(Btn Buttons, float LX, float LY, float 
 /// <summary>Key identifies the controller across reconnects, Path the connection it has right now. The list they come in is the player order.</summary>
 internal sealed record PadInfo(string Key, string Path, string Name, string Family, int Battery, bool Wireless, bool Valve = false);
 
+/// <summary>
+/// A worn button or a weak connection lets go for a few milliseconds in the middle of a press, and one controller can be there twice when Steam
+/// passes it on. A press counts at once, letting go only once it lasts, so either way it stays one press.
+/// </summary>
+internal sealed class Steady
+{
+    readonly double[] up = new double[32]; Btn on; public Action<Btn, double>? Bounced;
+    public Btn Next(Btn raw, double seconds)
+    {
+        for (var i = 0; i < 32; i++)
+        {
+            var b = (Btn)(1 << i); if ((raw & b) != 0) { if (up[i] > 0) Bounced?.Invoke(b, seconds - up[i]); up[i] = 0; on |= b; continue; }
+            if ((on & b) == 0) continue; if (up[i] <= 0) up[i] = Math.Max(seconds, 1e-9); else if (seconds - up[i] >= (b == Btn.Guide ? 0.06 : 0.028)) { on &= ~b; up[i] = 0; }
+        }
+        return on;
+    }
+    /// <summary>The way a stick points. It has to come back further than it went out, and a small change of angle doesn't turn one way into another.</summary>
+    public static Btn Stick(Btn was, float x, float y)
+    {
+        const Btn all = Btn.SUp | Btn.SDown | Btn.SLeft | Btn.SRight; was &= all; float ax = Math.Abs(x), ay = Math.Abs(y);
+        var along = (was & (Btn.SUp | Btn.SDown)) != 0 ? ay : ax; var held = was != 0 && along > 0.4f && (was == Btn.SUp ? y < 0 : was == Btn.SDown ? y > 0 : was == Btn.SLeft ? x < 0 : x > 0);
+        if (held && Math.Max(ax, ay) < along + 0.2f) return was; if (Math.Max(ax, ay) < 0.55f) return 0;
+        return ay > ax ? y < 0 ? Btn.SUp : Btn.SDown : x < 0 ? Btn.SLeft : Btn.SRight;
+    }
+}
+
 /// <summary>Polls every controller through SDL3 on its own thread, including while other windows have focus.</summary>
 internal sealed unsafe class Controllers : IDisposable
 {
     sealed class Pad { public nint G; public string Key = "", Path = ""; public Btn Mute; public bool WasA; }
     readonly Dictionary<SDL_JoystickID, Pad> pads = [];
     volatile bool reorder; volatile List<string>? asking; string? last;
-    volatile bool stop;
+    volatile bool stop; Btn stick; bool ltDown, rtDown; double toldBounce = -60;
+    readonly Steady steady = new();
     Thread? thread;
     PadState injected;
     long injectUntil;
@@ -65,7 +92,7 @@ internal sealed unsafe class Controllers : IDisposable
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return; }
         Log.Info($"SDL {SDL_GetVersion()} ready, steam controller direct={SteamController}");
         if (UseVirtualPad) AttachVirtualPad();
-        var clock = Stopwatch.StartNew();
+        var clock = Stopwatch.StartNew(); steady.Bounced = (b, s) => { if (s < 0.012 || clock.Elapsed.TotalSeconds - toldBounce < 10) return; toldBounce = clock.Elapsed.TotalSeconds; Log.Info($"controller: {b} let go for {s * 1000:0} ms and came back, counted as one press"); };
         double last = 0, nextInfo = 0;
         while (!stop)
         {
@@ -81,7 +108,7 @@ internal sealed unsafe class Controllers : IDisposable
                 var now = clock.Elapsed.TotalSeconds;
                 if (reorder) { reorder = false; Refresh(); }
                 if (now > nextInfo) { nextInfo = now + 30; Refresh(); }
-                Tick?.Invoke(Read(), Math.Min(now - last, 0.05));
+                var s = Read(); Tick?.Invoke(s with { Buttons = steady.Next(s.Buttons, now) }, Math.Min(now - last, 0.05));
                 last = now;
             }
             catch (Exception ex) { Log.Error("controller loop", ex); Thread.Sleep(200); }
@@ -168,9 +195,9 @@ internal sealed unsafe class Controllers : IDisposable
             rx = Big(rx, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX)); ry = Big(ry, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY));
             lt = Big(lt, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)); rt = Big(rt, Ax(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
         }
-        if (lt > 0.5) b |= Btn.LT;
-        if (rt > 0.5) b |= Btn.RT;
-        if (ly < -0.55) b |= Btn.SUp; if (ly > 0.55) b |= Btn.SDown; if (lx < -0.55) b |= Btn.SLeft; if (lx > 0.55) b |= Btn.SRight;
+        if (ltDown = lt > (ltDown ? 0.3 : 0.5)) b |= Btn.LT;
+        if (rtDown = rt > (rtDown ? 0.3 : 0.5)) b |= Btn.RT;
+        b |= stick = Steady.Stick(stick, lx, ly);
         return new(b, lx, ly, rx, ry, lt, rt);
     }
 

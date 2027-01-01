@@ -9,7 +9,7 @@ using SharpCompress.Archives;
 namespace Universal.Library;
 
 /// <summary>System is set when the game needs an emulator: one has to be installed, or Choose says the player has to pick a copy.</summary>
-internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; /* the recomp that needs setting up */ public string? Setup { get; init; } }
+internal sealed class LaunchException(string message, string? system = null, bool choose = false) : Exception(message) { public string? System { get; } = system; public bool Choose { get; } = choose; /* the recomp that needs setting up */ public string? Setup { get; init; } /* files from the player's console that are missing */ public List<Emulation.Need>? Needs { get; init; } }
 
 /// <summary>What's needed to line up controllers right before an emulator starts. Players are controller paths, player 1 first.</summary>
 internal sealed record PadPlan(string Emulator, bool Own, List<string> Players, string? System = null, string? Layout = null, string? Wii = null)
@@ -37,7 +37,7 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
 {
     /// <summary>Is a Steam Controller connected? Only Steam can turn one into something every game understands, so games go through it by themselves then.</summary>
     public Func<bool> SteamPad = () => false;
-    public AddOns? AddOns; public Recomps.RecompService? Recomps;
+    public Recomps.RecompService? Recomps;
     /// <summary>Set when something was sent to its store to install or remove, so the library looks again soon.</summary>
     public DateTime Expecting;
     /// <summary>Controller paths in player order.</summary>
@@ -68,12 +68,12 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
                 s.RootPid = ActivateApp(e.Launch.Target, e.ExtraArgs);
                 break;
             case "rom": LaunchRom(e, variant, slot, s); break;
-            case "extension": Extension(e, s); break;
+            case "extension": throw new LaunchException("This game came from an add-on, and Universal no longer has those. Add it again in Settings, Library.");
             case "recomp": Recomps!.Start(e, s); break;
             default:
                 if (!File.Exists(e.Launch.Target)) throw new LaunchException($"{Path.GetFileName(e.Launch.Target)} is gone. It may have been moved or uninstalled.");
                 if (e.InstallDir != null && Kind.Playable(e.EffectiveKind)) s.Dirs.Add(e.InstallDir);
-                Run(s, e.Launch.Target, string.Join(' ', new[] { e.Launch.Args, Expand(e.ExtraArgs, e) }.Where(a => !string.IsNullOrWhiteSpace(a))), e.Launch.Cwd);
+                Run(s, e.Launch.Target, string.Join(' ', new[] { e.Launch.Args, FullScreen(e.Launch.Target, e.Launch.Args), Expand(e.ExtraArgs, e) }.Where(a => !string.IsNullOrWhiteSpace(a))), e.Launch.Cwd);
                 break;
         }
         }
@@ -84,6 +84,8 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         return s;
     }
 
+    /// <summary>Apps made for a TV that open in a window unless they're told.</summary>
+    static string? FullScreen(string exe, string? args) => Path.GetFileName(exe).ToLowerInvariant() is "vacuumtube.exe" && args?.Contains("--fullscreen") != true ? "--fullscreen" : null;
     IEnumerable<string?> Scripts(Entry e, string? emulator, Func<Hooks, string?> f)
     {
         if (!e.SkipSharedHooks) { yield return f(settings.Hooks); if (emulator != null && settings.EmulatorHooks.TryGetValue(emulator, out var h)) yield return f(h); }
@@ -93,25 +95,25 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
     void Before(Entry e, Session s, string? emulator)
     {
         if (emulator is null) return; var game = Kind.Playable(e.EffectiveKind); if (!game && e.Hooks is null) return;
-        s.Facts = Around.Facts(e, "before", null, emulator); if (AddOns?.Tell("gameStarting", s.Facts, s) == false) throw new LaunchException("An add-on stopped this game from starting."); if (AddOns?.On.Any(a => a.Events.ContainsKey("gameStarting")) == true) Thread.Sleep(300);
+        s.Facts = Around.Facts(e, "before", null, emulator);
         Around.Run(Scripts(e, emulator.Length > 0 ? emulator : null, h => h.Before), s.Facts, true);
         if (e.Hdr == true && Around.Hdr == false) { Around.SetHdr(true); s.HdrOn = true; Thread.Sleep(1200); }
     }
     /// <summary>The game's own window is up.</summary>
-    public void Began(Session s) { if (s.Facts is not { } f) return; f = new(f) { ["EVENT"] = "started" }; Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.Started), f, false); AddOns?.Tell("gameStarted", f, s); }
+    public void Began(Session s) { if (s.Facts is not { } f) return; f = new(f) { ["EVENT"] = "started" }; Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.Started), f, false); }
     public void Over(Session s, long seconds)
     {
         if (s.HdrOn) Around.SetHdr(false); if (s.Facts is not { } f) return; f = new(f) { ["EVENT"] = "after", ["SECONDS"] = seconds.ToString() };
-        Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.After), f, false); AddOns?.Tell("gameStopped", f, s, seconds);
+        Around.Run(Scripts(s.Entry, f["EMULATOR"] is { Length: > 0 } m ? m : null, h => h.After), f, false);
         if (settings.CloseLaunchers && !s.ClientWasOpen && seconds > 30) _ = Task.Run(async () => { await Task.Delay(8000); if (!wm.Sessions.Any(o => o.Entry.Source == s.Entry.Source)) Around.CloseClient(s.Entry.Source); }); // time to upload saves
     }
 
     /// <summary>Set UNIVERSAL_TEST_SAFE while testing on a real library: only ROMs and hand-added entries start, and stores are left alone.</summary>
     static void Guard(Entry e) { if (Paths.Testing && e.Kind != Kind.Rom && !e.Manual && !(e.Recomp != null && Paths.TestBuilds) && !(Paths.TestStore && Util.Under(e.Launch.Target, Store.StoreService.AppsDir))) { Log.Info($"test: would start '{e.Name}'"); throw new LaunchException("Blocked while testing."); } }
-    public void Install(Entry e) { Guard(e); if (e.Ext != null) Ask(e, "install"); else Open(e.InstallUri ?? throw new LaunchException("Universal doesn't know where to install this from.")); Expecting = DateTime.Now; Log.Info($"asked {e.Source} to install '{e.Name}'"); }
+    public void Install(Entry e) { Guard(e); Open(e.InstallUri ?? throw new LaunchException("Universal doesn't know where to install this from.")); Expecting = DateTime.Now; Log.Info($"asked {e.Source} to install '{e.Name}'"); }
     public void Uninstall(Entry e)
     {
-        Guard(e); if (e.Ext != null && Stores.Uninstaller(e) is null) { Ask(e, "uninstall"); Expecting = DateTime.Now; return; }
+        Guard(e);
         var u = Stores.Uninstaller(e) ?? throw new LaunchException("Windows doesn't list an uninstaller for this. You can delete its folder in Files."); Expecting = DateTime.Now; Log.Info($"uninstalling '{e.Name}'");
         if (Uri.TryCreate(u, UriKind.Absolute, out var link) && !link.IsFile) { Open(u); return; }
         var m = System.Text.RegularExpressions.Regex.Match(u, "^\"([^\"]+)\"\\s*(.*)$|^(.+?\\.exe)\\s*(.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase); if (!m.Success) throw new LaunchException("Its uninstaller can't be started from here.");
@@ -129,13 +131,6 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         foreach (var (k, v) in new (string, string?)[] { ("{InstallDir}", e.InstallDir), ("{InstallDirName}", e.InstallDir is null ? null : Path.GetFileName(e.InstallDir.TrimEnd('\\'))), ("{ImagePath}", rom), ("{ImageNameNoExt}", Path.GetFileNameWithoutExtension(rom)), ("{ImageName}", Path.GetFileName(rom)), ("{ImageDir}", Path.GetDirectoryName(rom)), ("{Name}", e.CustomName ?? e.Name), ("{Platform}", e.System ?? "pc_windows"), ("{GameId}", e.SteamAppId ?? e.Id), ("{DatabaseId}", e.Id), ("{UniversalDir}", Paths.App.TrimEnd('\\')), ("{MarqueeDir}", Paths.App.TrimEnd('\\')), ("{PlayniteDir}", Paths.App.TrimEnd('\\')), ("{EmulatorDir}", emulatorDir) }) t = t.Replace(k, v ?? "");
         return t;
     }
-    /// <summary>Its extension either says what to start, or starts the game itself.</summary>
-    void Extension(Entry e, Session s)
-    {
-        var r = Ask(e, "play"); string? V(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.GetString() is { Length: > 0 } t ? t : null; if (e.InstallDir != null) s.Dirs.Add(e.InstallDir); if (V("watch") is { } w && Directory.Exists(w)) s.Dirs.Add(w);
-        switch (V("type")) { case "url": Open(V("target") ?? ""); break; case "own": s.RootPid = r.TryGetProperty("pid", out var pid) ? (uint)Math.Max(0, pid.GetInt32()) : 0; break; default: Run(s, V("target") is { } t && File.Exists(t) ? t : throw new LaunchException("The add-on named a program that isn't there."), V("args") ?? "", V("dir")); break; }
-    }
-    System.Text.Json.JsonElement Ask(Entry e, string what) { try { return AddOns!.Playnite.Ask(e.Ext!, what, AddOns.Describe(e), seconds: 60).GetAwaiter().GetResult(); } catch (IOException x) { throw new LaunchException(x.Message); } }
     void Act(Entry e, PlayAction a, Session s)
     {
         if (e.InstallDir != null) s.Dirs.Add(e.InstallDir); var target = Expand(a.Target, e);
@@ -168,21 +163,22 @@ internal sealed class Launcher(LibraryService lib, WindowManager wm, Settings se
         var file = e.Files is not { Count: > 0 } f ? e.Launch.Target : variant >= 0 ? f[Math.Min(variant, f.Count - 1)].Path : f.FirstOrDefault(x => x.Path == e.Version)?.Path ?? f[0].Path;
         if (!File.Exists(file)) throw new LaunchException("That ROM file is gone. Rescan the library to refresh it.");
         var sys = lib.Systems.First(x => x.Id == e.System);
-        if (lib.Pick(e) is null) { backends.Say($"Looking for a {sys.Name} emulator"); lib.Hunt(sys.Id); }
+        if (lib.Pick(e) is null && !lib.Supplied(sys.Id)) { backends.Say($"Looking for a {sys.Name} emulator"); lib.Hunt(sys.Id); }
         if (lib.MustAsk(e)) throw new LaunchException($"There's more than one {sys.Name} emulator on this PC.", sys.Id, true);
         var emu = lib.Pick(e) ?? throw new LaunchException($"No emulator for {sys.Name} is installed yet.", sys.Id);
+        var ours = Emulation.Backends.Owned(emu.Exe); if (ours) backends.Settle(emu.EmulatorId, emu.Exe);
         Dictionary<string, string>? retro = null, own = settings.Consoles.GetValueOrDefault(sys.Id); if (emu.Managed) { retro = emu.EmulatorId == "retroarch" ? Emulation.RetroOptions.Merge(settings.Retro, own, e.Retro) : null; s.Hardcore = backends.Hardcore(slot); s.LogDir = backends.Prepare(emu, slot, e.Resume, retro, Emulation.ConsoleOptions.Chosen(emu.Core ?? emu.EmulatorId, sys.Id, own, e.Retro, Preset(emu.Core ?? emu.EmulatorId, sys.Id, own, e.Retro))); s.Backend = emu.EmulatorId; }
         Before(e, s, emu.EmulatorId);
         file = Unpack(file, emu.Profile, sys);
-        file = Playlist(e, file, emu.Profile);
+        file = Playlist(e, file, emu.Profile); if (emu is { Managed: true, EmulatorId: "retroarch" }) backends.BringCartridge(emu.Core!, emu.Folder, file);
         var args = Fill(emu.Profile.Args, file);
         if (emu.Managed && emu.EmulatorId == "retroarch" && slot is >= 0) args = $"-e {slot} " + args;
         if (retro != null && Emulation.RetroOptions.Shader(retro, Path.GetDirectoryName(emu.Exe)!) is { } look) args = $"--set-shader \"{look}\" " + args;
         if (!string.IsNullOrWhiteSpace(e.ExtraArgs)) args = e.ExtraArgs.Contains("{Image") ? Expand(e.ExtraArgs, e, file, emu.Folder) : args + " " + Expand(e.ExtraArgs, e, file, emu.Folder); // naming the file means "this is the whole command line"
         var layout = Store.Policy.HandsOff(e.System) ? null : Emulation.Buttons.For(e.System, settings.NintendoButtons);
-        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, emu.Managed, Players(), e.System, layout, e.System == "nintendo_wii" ? e.Wii ?? Emulation.PadSetup.WiiWay(e.CustomName ?? e.Name) : null) : layout != null && !Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, false, Players(), e.System, layout) : null;
+        var pads = (e.SetUpPads ?? settings.SetUpPads) && !Store.Policy.HandsOff(e.System) && Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, ours, Players(), e.System, layout, e.System == "nintendo_wii" ? e.Wii ?? Emulation.PadSetup.WiiWay(e.CustomName ?? e.Name) : null) : layout != null && !Emulation.PadSetup.Supported.Contains(emu.EmulatorId) ? new PadPlan(emu.EmulatorId, false, Players(), e.System, layout) : null;
         Log.Info($"emulator {emu.Key}: {args}");
-        var known = pads != null && Emulation.PadSetup.Supported.Contains(pads.Emulator); s.PadSetup = known && !pads!.Own; s.HasPads = known; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
+        var known = pads != null && Emulation.PadSetup.Supported.Contains(pads.Emulator); s.PadSetup = known && !pads!.Own; s.HasPads = known; s.Seats = !known || !emu.Managed ? 0 : emu.EmulatorId switch { "retroarch" => 4, "pcsx2" => 2, "dolphin" when pads!.Wii is null or "gamecube" => 4, _ => 0 }; s.Variant = variant; if (s.PadSetup) Starting = emu.Exe;
         try { Run(s, emu.Exe, args, Path.GetDirectoryName(emu.Exe), pads); } catch { if (s.PadSetup) { Starting = null; new Emulation.PadSetup().Restore(emu.Exe); } throw; }
     }
 

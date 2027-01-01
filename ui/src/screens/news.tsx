@@ -25,8 +25,8 @@ const part = (j: Job) => (j.total ? j.done / j.total : null);
 export const doing = (j: Job) => (j.repo.startsWith("recomp:") ? recompStage(j) : j.repo.startsWith("client:") ? clientStage(j) : stageText(j));
 /** Universal only stops what it started itself. A store's own download is the store's to stop. */
 const stops = (j: Job) => !shopOf(j) && j.stage !== "installing" && j.stage !== "setup";
-const stop = (j: Job) => { const [k, ...id] = j.repo.split(":"); (k === "recomp" ? call("recomp.cancel", { id: id.join(":") }) : k === "client" ? call("clients.cancel", { id: id.join(":") }) : call("store.cancel", { repo: j.repo })).catch(fail); };
-export const openJob = (j: Job) => { if (shopOf(j)) call("downloads.open", { repo: j.repo }).catch(fail); else screen.value = { name: j.repo.startsWith("recomp:") ? "recomps" : "store" }; };
+const stop = (j: Job) => { const [k, ...id] = j.repo.split(":"); (k === "recomp" ? call("recomp.cancel", { id: id.join(":") }) : k === "client" ? call("clients.cancel", { id: id.join(":") }) : k === "cloud" ? call("clouds.cancel", { repo: j.repo }) : call("store.cancel", { repo: j.repo })).catch(fail); };
+export const openJob = (j: Job) => { if (shopOf(j)) call("downloads.open", { repo: j.repo }).catch(fail); else if (j.repo.startsWith("cloud:")) { settingsAt.value = "stores"; screen.value = { name: "settings" }; } else screen.value = { name: j.repo.startsWith("recomp:") ? "recomps" : "store" }; };
 export const opens = (n: Note) => n.do === "update" || n.do === "games" || n.do === "trophies" || !!n.id && byId.value.has(n.id);
 export const openNote = (n: Note) => {
   if (n.do === "update") { settingsAt.value = "updates"; screen.value = { name: "settings" }; }
@@ -34,7 +34,7 @@ export const openNote = (n: Note) => {
   else if (n.id && byId.value.has(n.id)) page.value = n.id;
   else if (n.do === "trophies") screen.value = { name: "trophies" };
 };
-export const face = (n: Note) => (n.do === "update" ? "\uE895" : n.title.endsWith("didn't install") ? "\uE783" : n.do === "trophies" ? "\uE734" : n.do === "games" || n.id ? "\uE7FC" : "\uE946");
+export const face = (n: Note) => (n.do === "update" ? "\uE895" : /didn't (install|download)$/.test(n.title) ? "\uE783" : n.do === "trophies" ? "\uE734" : n.do === "games" || n.id ? "\uE7FC" : "\uE946");
 const when = (at: string) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
 
 /** Top right on every page. The ring fills as downloads go, and the number is what hasn't been read. */

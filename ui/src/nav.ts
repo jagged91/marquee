@@ -24,7 +24,7 @@ export const current = (): HTMLElement | null => { const a = document.activeElem
 
 export function focus(el: HTMLElement | null | undefined, instant = false) {
   if (!el) return false;
-  el.focus({ preventScroll: true });
+  el.focus({ preventScroll: true }); strayed = false;
   const row = el.closest("[data-row]"); if (row) rowMemory.set(row, el);
   const l = el.closest("[data-layer]"); if (l) layerMemory.set(l, el);
   reveal(el, instant);
@@ -68,7 +68,10 @@ export function move(dir: "up" | "down" | "left" | "right"): boolean {
   const from = current(); if (!from) return focusFirst();
   const row = from.closest<HTMLElement>("[data-row]"), a = from.getBoundingClientRect();
   const horizontal = dir === "left" || dir === "right";
-  const pool = all(horizontal && row ? row : layer()).filter((e) => e !== from && (horizontal || !row || !row.contains(e)));
+  // Up and down stay in the part they're in: a settings page never runs on into the list next to it.
+  const zone = horizontal ? null : from.closest<HTMLElement>("[data-zone]"), box = horizontal ? null : scroller(from);
+  if (box && strayed) { strayed = false; if (!inView(from, box)) { const seen = all(zone ?? box).filter((e) => inView(e, box)), to = dir === "down" ? seen[0] : seen[seen.length - 1]; if (to) return focus(to); return slide(box, dir); } }
+  const pool = all(horizontal && row ? row : zone ?? layer()).filter((e) => e !== from && (horizontal || !row || !row.contains(e)));
   let best: HTMLElement | null = null, score = Infinity;
   for (const e of pool) {
     const b = e.getBoundingClientRect(); let main: number, off: number;
@@ -85,10 +88,36 @@ export function move(dir: "up" | "down" | "left" | "right"): boolean {
     const s = main + off * (horizontal ? 3 : 0.9);
     if (s < score) { score = s; best = e; }
   }
-  if (!best) return false;
+  if (!best) return !!box && slide(box, dir);
   if (!horizontal) { const r = best.closest<HTMLElement>("[data-row]"), m = r && r !== row ? rowMemory.get(r) : null; if (m?.isConnected && visible(m)) best = m; }
   return focus(best);
 }
+
+// ---------- scrolling without moving the focus ----------
+/** The right stick can leave the focus off screen. The next press picks up from what's in view. */
+let strayed = false;
+const scrolls = (e: HTMLElement) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+const inView = (e: HTMLElement, box: HTMLElement) => { const c = box.getBoundingClientRect(), r = e.getBoundingClientRect(), pad = c.height * 0.08; return r.bottom > c.top + pad && r.top < c.bottom - pad; };
+/** What the right stick and leftover presses scroll: the page the focus is on, or the one beside a list. */
+function scroller(from: HTMLElement | null): HTMLElement | null {
+  for (let p = from?.parentElement; p; p = p.parentElement) if (p.dataset.scroll === "y" && !p.classList.contains("cats") && scrolls(p)) return p;
+  return [...layer().querySelectorAll<HTMLElement>('[data-scroll="y"]')].find((e) => !e.classList.contains("cats") && scrolls(e)) ?? null;
+}
+/** Nothing left to select this way, but there may be more to read. */
+function slide(box: HTMLElement, dir: string) {
+  const room = dir === "down" ? box.scrollHeight - box.clientHeight - box.scrollTop : box.scrollTop; if (room < 2) return false;
+  box.scrollBy({ top: (dir === "down" ? 1 : -1) * Math.min(room, box.clientHeight * 0.4), behavior: "smooth" }); return true;
+}
+let stick = 0, heard = 0, rolling = false, left = 0;
+on("stick", (d: { y: number }) => {
+  stick = d.y; heard = performance.now(); if (rolling || !stick) return; rolling = true; let was = heard; using.value = "pad"; document.body.classList.remove("mouse");
+  const step = (now: number) => {
+    if (!stick || now - heard > 600) { rolling = false; stick = 0; left = 0; return; } // a held stick is repeated, so silence means it's gone
+    const box = scroller(current()); if (box) { left += stick * Math.abs(stick) * box.clientHeight * 2.2 * Math.min(0.05, Math.max(0, now - was) / 1000); const whole = Math.trunc(left); if (whole) { left -= whole; box.scrollBy({ top: whole, behavior: "instant" }); strayed = true; } }
+    was = now; requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+});
 
 const isText = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type === "text";
 
@@ -105,7 +134,7 @@ export function press(b: Button, repeat = false) {
 const seen = { pad: new Map<Button, number>(), key: new Map<Button, number>() };
 function echo(from: "pad" | "key", b: Button, repeat: boolean) {
   const now = performance.now(), other = seen[from === "pad" ? "key" : "pad"].get(b) ?? -1e9;
-  if (now - other < (from === "key" && repeat ? 600 : 90)) return true;
+  if (now - other < (from === "key" && repeat ? 600 : 220)) return true;
   seen[from].set(b, now); return false;
 }
 

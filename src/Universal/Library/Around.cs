@@ -75,13 +75,13 @@ internal static class Around
     public static void SetHdr(bool on) { foreach (var (p, v) in Screens()) if ((v & 1) != 0 && ((v & 2) != 0) != on) { var s = new STATE { H = new() { Type = 10, Size = Marshal.SizeOf<STATE>(), Adapter = p.Adapter, Id = p.Id }, Enable = on ? 1u : 0 }; var rc = DisplayConfigSetDeviceInfo(ref s); Log.Info($"HDR {(on ? "on" : "off")}: {rc}"); } }
 
     // ---------- launchers ----------
-    static readonly Dictionary<string, string[]> Clients = new() { ["steam"] = ["steam"], ["epic"] = ["EpicGamesLauncher"], ["gog"] = ["GalaxyClient"], ["ubisoft"] = ["upc", "UbisoftConnect"], ["ea"] = ["EADesktop"], ["battlenet"] = ["Battle.net"], ["amazon"] = ["Amazon Games UI", "Amazon Games"], ["itch"] = ["itch"], ["humble"] = ["Humble App"], ["rockstar"] = ["Launcher", "RockstarService"] };
+    static readonly Dictionary<string, string[]> Clients = new() { ["steam"] = ["steam"], ["epic"] = ["EpicGamesLauncher"], ["gog"] = ["GalaxyClient"], ["ubisoft"] = ["upc", "UbisoftConnect"], ["ea"] = ["EADesktop"], ["battlenet"] = ["Battle.net"], ["amazon"] = ["Amazon Games UI", "Amazon Games"], ["itch"] = ["itch"], ["humble"] = ["Humble App"], ["riot"] = ["RiotClientServices"], ["legacy"] = ["Legacy Games Launcher"], ["rockstar"] = ["Launcher", "RockstarService"] };
     /// <summary>Programs whose windows belong to a store's own app: its main one, sign-in, updates.</summary>
     static readonly Dictionary<string, string> Windows = new(StringComparer.OrdinalIgnoreCase)
     {
         ["steam"] = "steam", ["steamwebhelper"] = "steam", ["EpicGamesLauncher"] = "epic", ["EpicWebHelper"] = "epic", ["GalaxyClient"] = "gog", ["GalaxyClient Helper"] = "gog", ["upc"] = "ubisoft", ["UbisoftConnect"] = "ubisoft", ["UplayWebCore"] = "ubisoft", ["UbisoftGameLauncher"] = "ubisoft", ["UbisoftGameLauncher64"] = "ubisoft",
         ["EADesktop"] = "ea", ["EALauncher"] = "ea", ["EALaunchHelper"] = "ea", ["Origin"] = "ea", ["Battle.net"] = "battlenet", ["Battle.net Launcher"] = "battlenet", ["Amazon Games UI"] = "amazon", ["Amazon Games"] = "amazon", ["itch"] = "itch", ["Humble App"] = "humble",
-        ["Launcher"] = "rockstar", ["LauncherPatcher"] = "rockstar", ["SocialClubHelper"] = "rockstar", ["XboxPcApp"] = "xbox", ["WinStore.App"] = "xbox", ["RiotClientServices"] = "riot", ["RiotClientUx"] = "riot", ["Riot Client"] = "riot"
+        ["Launcher"] = "rockstar", ["LauncherPatcher"] = "rockstar", ["SocialClubHelper"] = "rockstar", ["XboxPcApp"] = "xbox", ["WinStore.App"] = "xbox", ["RiotClientServices"] = "riot", ["RiotClientUx"] = "riot", ["Riot Client"] = "riot", ["Legacy Games Launcher"] = "legacy"
     };
     /// <summary>The store whose app this program is, or nothing.</summary>
     public static string? StoreOf(string exe) => Windows.TryGetValue(Path.GetFileNameWithoutExtension(exe), out var s) && (s != "rockstar" || exe.Contains("Rockstar", StringComparison.OrdinalIgnoreCase)) ? s : null;

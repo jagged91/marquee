@@ -1,6 +1,6 @@
 import { computed, effect, signal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { asleep, settings, starting } from "./state";
+import { asleep, now as running, settings, starting } from "./state";
 
 export type Level = "full" | "balanced" | "light";
 export const LEVELS: [string, string][] = [["auto", "Automatic"], ["full", "Everything"], ["balanced", "Balanced"], ["light", "Light"]];
@@ -30,7 +30,7 @@ export function keepSmooth() {
   let last = 0, slow = 0, n = 0, best = 50, warm = 0;
   const tick = (t: number) => {
     if (asleep.value) { whenAwake(() => requestAnimationFrame(tick)); return; } requestAnimationFrame(tick); const d = t - last; last = t;
-    if (asleep.value || starting.value || document.hidden || settings.value.effects !== "auto" || auto.value === "light") { warm = n = slow = 0; return; }
+    if (asleep.value || (starting.value || running.value) || document.hidden || settings.value.effects !== "auto" || auto.value === "light") { warm = n = slow = 0; return; }
     if (++warm < 240 || d > 400) return; // things settle first, and a long gap is the PC sleeping
     if (d > 4) best = Math.min(best, Math.max(d, 6)); n++; if (d > Math.max(best * 1.7, 21)) slow++;
     if (n < 360) return;
@@ -68,7 +68,7 @@ export function Air({ strength }: { strength: number }) {
     let stop = () => {}, raf = 0, last = 0, seen = "", room = [0, 0, 0], lamp = [0, 0, 0], at = [0, 0, 0], power = 0; const t0 = performance.now() - Math.random() * 1e5;
     const size = () => { const s = 0.5; cv.width = Math.round(innerWidth * devicePixelRatio * s); cv.height = Math.round(innerHeight * devicePixelRatio * s); gl.viewport(0, 0, cv.width, cv.height); }; size(); addEventListener("resize", size); gl.enable(gl.BLEND);
     const draw = (now: number) => {
-      if (asleep.value) { stop = whenAwake(() => { raf = requestAnimationFrame(draw); }); return; } raf = requestAnimationFrame(draw); if (starting.value || now - last < 30) return; last = now; const t = (now - t0) / 1000;
+      if (asleep.value) { stop = whenAwake(() => { raf = requestAnimationFrame(draw); }); return; } raf = requestAnimationFrame(draw); if ((starting.value || running.value) || now - last < 30) return; last = now; const t = (now - t0) / 1000;
       const cs = getComputedStyle(cv), a = cs.color + cs.borderTopColor; if (a !== seen) { seen = a; room = rgb(cs.color); lamp = rgb(cs.borderTopColor); }
       at = at.map((v, i) => v + (room[i] - v) * 0.04); power += (k.current - power) * 0.05; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(wash); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.bindAttribLocation(wash, 0, "p"); gl.vertexAttribPointer(gl.getAttribLocation(wash, "p"), 2, gl.FLOAT, false, 0, 0); gl.uniform2f(W.r, cv.width, cv.height); gl.uniform1f(W.t, t); gl.uniform3fv(W.c, at); gl.uniform3fv(W.d, lamp); gl.uniform1f(W.k, power); gl.drawArrays(gl.TRIANGLES, 0, 3);

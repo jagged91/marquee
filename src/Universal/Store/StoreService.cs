@@ -17,7 +17,8 @@ namespace Universal.Store;
 internal sealed class CatalogItem
 {
     public string Id { get; set; } = ""; public string Repo { get; set; } = ""; public string Name { get; set; } = ""; public string Kind { get; set; } = "game"; public string About { get; set; } = "";
-    public List<string>? Systems { get; set; } public string? Asset { get; set; } public string? Url { get; set; } public List<string>? Extra { get; set; } public string? Exe { get; set; }
+    public List<string>? Systems { get; set; } public string? Asset { get; set; } public string? Url { get; set; } /// <summary>For projects that announce versions on their own site instead of GitHub.</summary>
+    public string? Feed { get; set; } public List<string>? Extra { get; set; } public string? Exe { get; set; }
     public Dictionary<string, string>? Files { get; set; } public string? Needs { get; set; } public string? Args { get; set; } public string? Icon { get; set; } public string? Shot { get; set; } public int Players { get; set; } public bool Prerelease { get; set; } public bool Featured { get; set; }
     /// <summary>Homebrew is one file, pinned: its size, its Git checksum, who made it and the license that lets it be shared.</summary>
     public long Size { get; set; } public string? Blob { get; set; } public string? By { get; set; } public string? License { get; set; } public string? Page { get; set; }
@@ -68,7 +69,7 @@ internal sealed class StoreService
     public StoreService(LibraryService l, Launcher la, Settings s)
     {
         lib = l; launcher = la; settings = s;
-        own = Json.Load<List<CatalogItem>>(Paths.Bundled("catalog.json")) ?? []; Catalog = own; foreach (var f in new[] { Paths.Bundled("store.json"), ListPath }) if (File.Exists(f) && StoreList.Read(File.ReadAllText(f)) is { } x) Stock(x); installed = Json.Load<List<Installed>>(DbPath) ?? [];
+        l.Supplied = s => Best(s) != null; own = Json.Load<List<CatalogItem>>(Paths.Bundled("catalog.json")) ?? []; Catalog = own; foreach (var f in new[] { Paths.Bundled("store.json"), ListPath }) if (File.Exists(f) && StoreList.Read(File.ReadAllText(f)) is { } x) Stock(x); installed = Json.Load<List<Installed>>(DbPath) ?? [];
     }
 
     bool Stock(StoreList l) { if (l.Version <= listed || l.Items.Count == 0) return false; listed = l.Version; Catalog = [.. own, .. l.Items]; return true; }
@@ -126,9 +127,9 @@ internal sealed class StoreService
         var r = await Api("search/repositories?per_page=30&q=" + Uri.EscapeDataString(q + " in:name,description,topics archived:false"), TimeSpan.FromHours(1));
         return r.GetProperty("items").EnumerateArray().Where(Allowed).Select(Shape).ToList();
     }
-    static readonly Dictionary<string, string> Shelves = new() { ["addons"] = "topic:universal-addon", ["recomp"] = "topic:recompilation stars:>40", ["decomp"] = "topic:decompilation topic:game stars:>60", ["emulators"] = "topic:emulator topic:windows stars:>200", ["opengames"] = "topic:open-source-game stars:>150", ["engines"] = "topic:game-engine-recreation stars:>50" };
+    static readonly Dictionary<string, string> Shelves = new() { ["recomp"] = "topic:recompilation stars:>40", ["decomp"] = "topic:decompilation topic:game stars:>60", ["emulators"] = "topic:emulator topic:windows stars:>200", ["opengames"] = "topic:open-source-game stars:>150", ["engines"] = "topic:game-engine-recreation stars:>50" };
     async Task<IEnumerable<JsonElement>> Found(string q) => (await Api("search/repositories?sort=stars&per_page=30&q=" + Uri.EscapeDataString(q + " archived:false"), TimeSpan.FromHours(24))).GetProperty("items").EnumerateArray();
-    public async Task<object> Shelf(string id) => (id == "addons" ? (await Found(Shelves[id])).Concat(await Found("topic:marquee-addon")).DistinctBy(r => r.GetProperty("full_name").GetString()) : await Found(Shelves[id])).Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Where(Allowed).Select(Shape).ToList();
+    public async Task<object> Shelf(string id) => (await Found(Shelves[id])).Where(r => !r.GetProperty("name").GetString()!.StartsWith("awesome", StringComparison.OrdinalIgnoreCase)).Where(Allowed).Select(Shape).ToList();
     static string? About(JsonElement r) => r.TryGetProperty("description", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     /// <summary>Whether the recomp list knows a project as one that isn't offered, for names that don't say.</summary>
     public Func<string, bool>? Unlisted { get; set; }
@@ -144,6 +145,7 @@ internal sealed class StoreService
         [.. r.GetProperty("assets").EnumerateArray().Select(x => new Asset(x.GetProperty("name").GetString()!, x.GetProperty("browser_download_url").GetString()!, x.GetProperty("size").GetInt64(), x.TryGetProperty("digest", out var g) && g.ValueKind == JsonValueKind.String ? g.GetString() : null))], r.GetProperty("prerelease").GetBoolean());
     public async Task<Release?> Latest(string repo, bool prerelease = false)
     {
+        if (Item(repo)?.Feed is { } feed) return await Announced(feed);
         var a = await Api($"repos/{repo}/releases?per_page=8", TimeSpan.FromHours(3));
         var all = a.EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean()).Select(r => new Release(r.GetProperty("tag_name").GetString()!, r.GetProperty("name").GetString() ?? "", r.GetProperty("body").GetString() ?? "", (r.TryGetProperty("published_at", out var d) && d.ValueKind == JsonValueKind.String ? d.GetDateTime() : default),
             [.. r.GetProperty("assets").EnumerateArray().Select(x => new Asset(x.GetProperty("name").GetString()!, x.GetProperty("browser_download_url").GetString()!, x.GetProperty("size").GetInt64(), x.TryGetProperty("digest", out var g) && g.ValueKind == JsonValueKind.String ? g.GetString() : null))], r.GetProperty("prerelease").GetBoolean())).ToList();
@@ -151,6 +153,18 @@ internal sealed class StoreService
         else return stable;
         // Nothing but test versions lately. The finished one is further back, unless the project has never made one.
         try { return Read(await Api($"repos/{repo}/releases/latest", TimeSpan.FromHours(3))); } catch (IOException e) when (e.Message == NotThere) { return all[0]; }
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, Release R)> announced = new();
+    /// <summary>Dolphin's own list of versions, which its updater reads too.</summary>
+    static async Task<Release?> Announced(string feed)
+    {
+        if (announced.TryGetValue(feed, out var had) && DateTime.UtcNow - had.At < (askNow.Value ? TimeSpan.FromMinutes(1) : TimeSpan.FromHours(3))) return had.R;
+        var r = ReadFeed(await Net.Http.GetStringAsync(feed)); announced[feed] = (DateTime.UtcNow, r); return r;
+    }
+    internal static Release ReadFeed(string text)
+    {
+        var j = JsonDocument.Parse(text).RootElement; var v = j.GetProperty("shortrev").GetString()!;
+        return new(v, v, "", j.GetProperty("date").GetDateTime(), [.. j.GetProperty("artifacts").EnumerateArray().Select(a => a.GetProperty("url").GetString()!).Where(u => u.StartsWith("https://")).Select(u => new Asset(Path.GetFileName(new Uri(u).LocalPath), u, 0, null))], false);
     }
     const string NotThere = "GitHub has no public project with that name.";
 
@@ -242,17 +256,6 @@ internal sealed class StoreService
         foreach (var f in new[] { "Universal.exe", "Universal.dll", @"data\catalog.json", @"data\systems.json" }) if (!File.Exists(Path.Combine(dir, f))) return $"has no {Path.GetFileName(f)}";
         foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".exe" or ".dll")) if (Fit.Broken(f, Path.GetFileName(f) == "Universal.exe") is { } why) return $"is damaged: {Path.GetFileName(f)} {why}";
         var has = FileVersionInfo.GetVersionInfo(Path.Combine(dir, "Universal.dll")); return System.Version.TryParse(tag.TrimStart('v'), out var want) && (has.FileMajorPart, has.FileMinorPart, has.FileBuildPart) != (want.Major, want.Minor, Math.Max(0, want.Build)) ? $"says it's {has.FileMajorPart}.{has.FileMinorPart}.{has.FileBuildPart}, not {tag}" : null;
-    }
-    public async Task<AddOn> FetchAddOn(string text, AddOns addons)
-    {
-        var repo = ParseRepo(text) ?? throw new IOException("That isn't a GitHub project address."); Policy.Check(repo, null); var info = await Api("repos/" + repo, TimeSpan.FromHours(6)); Policy.Check(repo, About(info));
-        var tmp = Path.Combine(Paths.Cache, "install", Guid.NewGuid().ToString("n")[..10]); var to = Path.Combine(tmp, "files"); Directory.CreateDirectory(to);
-        try
-        {
-            var rel = await Latest(repo); var a = rel?.Assets.FirstOrDefault(x => x.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ?? new Asset("source.zip", $"https://api.github.com/repos/{repo}/zipball" + (rel is null ? "" : "/" + Uri.EscapeDataString(rel.Tag)), 0, null);
-            var f = Path.Combine(tmp, "addon.zip"); await Download(a, f, new Job { Repo = repo, Name = repo }, default); Extract(f, to, default); return addons.Put(repo, to, rel?.Tag);
-        }
-        finally { try { Directory.Delete(tmp, true); } catch { } }
     }
 
     // ---------- installing ----------
@@ -384,7 +387,7 @@ internal sealed class StoreService
     /// Windows' own unpacker. SharpCompress restarts a solid 7z from the top for every file, which turns RetroArch's 15,000 files
     /// from ten seconds into hours. Without -P, tar refuses absolute paths, "..", and writing through links.
     /// </summary>
-    static bool WindowsTar(string archive, string dest, CancellationToken ct)
+    internal static bool WindowsTar(string archive, string dest, CancellationToken ct)
     {
         var tar = Path.Combine(Environment.SystemDirectory, "tar.exe"); if (!File.Exists(tar)) return false;
         Directory.CreateDirectory(dest); var s = new ProcessStartInfo(tar) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
