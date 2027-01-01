@@ -6,17 +6,24 @@ using Universal.Store;
 
 namespace Universal;
 
-/// <summary>Files emulators need from a console, and games from the player's own cloud storage.</summary>
+/// <summary>Files emulators need from a console, and downloads that start in the built-in browser.</summary>
 internal sealed partial class Host
 {
-    /// <summary>Where games of a console usually go here: next to the ones that are there already, or a folder made for them.</summary>
-    string Home(string system)
+    // ---------- links from the browser ----------
+    string? offered;
+    string Downloads() => settings.TorrentFolder is { Length: > 0 } f ? f : Paths.Testing ? Path.Combine(Paths.Data, "Downloads") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Universal");
+    object Accounts() => settings.Clouds.Select(c => new { c.Id, c.Name, c.Kind });
+    /// <summary>A page led to a torrent. Universal comes forward and asks, and nothing is fetched before the player says yes. One question at a time, so a page can't pile them up.</summary>
+    void Offer(Func<Torrents.Offer> what)
     {
-        var has = lib.All.Where(e => e.System == system && e.Kind == Kind.Rom && e.Files is { Count: > 0 }).Select(e => Path.GetDirectoryName(e.Files![0].Path)!).GroupBy(d => d, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key; if (has != null && Directory.Exists(has)) return has;
-        var sys = lib.Systems.First(s => s.Id == system); var to = Path.Combine(OwnFolder(), sys.Folders.FirstOrDefault() ?? system); Directory.CreateDirectory(to); settings.Save(); return to;
+        if (offered != null) return; Torrents.Offer o; try { o = what(); } catch (Exception e) when (e is IOException or FormatException or ArgumentException) { Say("That link didn't work", e is IOException ? e.Message : null); return; }
+        offered = o.Id; GoHome(true); Ui(() => shell.Emit("torrent", new { o.Id, o.Name, o.Size, to = Downloads(), via = settings.Clouds.Any(c => c.Id == settings.TorrentVia) ? settings.TorrentVia : "", accounts = Accounts() }));
     }
+    void ToBrowser() { offered = null; if (browser is { } b) _ = Task.Run(() => Back(b.Handle)); }
+    /// <summary>Looks in a download's folder from now on. A whole drive isn't worth walking for one game, so then it's only the game's own folder.</summary>
+    void Landed(Got g) { var dir = Path.GetPathRoot(g.To) == g.To || TooMuch(g.To) ? g.At : g.To; Watch(dir); _ = Scan(false); }
+    void Watch(string dir) { lock (settings.ExtraFolders) if (!settings.ExtraFolders.Any(f => Util.Under(dir, f))) { settings.ExtraFolders.Add(dir); settings.Save(); } }
 
-    Sources? madeSources; Sources sources => madeSources ??= new(settings);
     CancellationTokenSource? signing; bool signedHere;
     /// <summary>Asks the service now and then whether the player has approved the code.</summary>
     async Task SignIn(Debrid.Code k, CancellationToken stop)
@@ -25,29 +32,37 @@ internal sealed partial class Host
         {
             while (DateTime.UtcNow < k.Until)
             {
-                await Task.Delay(k.Every * 1000, stop); CloudDrive? c; try { c = await cloud.Debrid.Approved(k, stop); } catch (IOException) { continue; } if (c is null) continue;
-                stop.ThrowIfCancellationRequested(); cloud.Keep(c); if (signedHere) await shell.Dispatcher.InvokeAsync(() => browser?.Close()); shell.Emit("cloud", true); return;
+                await Task.Delay(k.Every * 1000, stop); CloudDrive? c; try { c = await torrents.Debrid.Approved(k, stop); } catch (IOException) { continue; } if (c is null) continue;
+                stop.ThrowIfCancellationRequested(); torrents.Connect(c); if (signedHere) await shell.Dispatcher.InvokeAsync(() => browser?.Close()); shell.Emit("account", true); return;
             }
-            shell.Emit("cloud", false);
+            shell.Emit("account", false);
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) { Log.Error("cloud sign-in", e); shell.Emit("cloud", false); }
+        catch (Exception e) { Log.Error("account sign-in", e); shell.Emit("account", false); }
     }
 
     /// <summary>Arcade emulators want their games the way they came, in a ZIP.</summary>
-    static readonly string[] Zipped = ["arcade", "snk_neogeo_aes", "sega_naomi", "sega_model2", "sega_model3"];
-    /// <summary>Runs a setup the player chose. It's opened the way Explorer does, so Windows does its own checks and asks what it asks.</summary>
-    async Task RunSetup(string file)
+    /// <summary>Runs a setup the player chose. It's opened the way Explorer does, so Windows does its own checks and asks what it asks. What it installs turns up in the library by itself.</summary>
+    void RunSetup(string id, string name, string file)
     {
-        if (Paths.Testing) throw new IOException("Setup programs are blocked while testing."); Log.Info("running a setup the player chose");
+        if (Paths.Testing) throw new IOException("Setup programs are blocked while testing."); Log.Info("running a setup the player chose"); var before = Stores.InstalledIn();
         try
         {
-            var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(file) }); if (p is null) return;
-            _ = Task.Run(async () => { using (p) try { await p.WaitForExitAsync(); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { } await Task.Delay(1500); await Scan(false); });
+            var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(file) });
+            var job = new Job { Repo = "torrent:setup:" + id, Name = name, Stage = "setup" }; shell.Emit("job", job);
+            _ = Task.Run(async () =>
+            {
+                try { if (p != null) using (p) await p.WaitForExitAsync(); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+                // Many setups hand over to a second program and end. Windows' list of what's installed says when that one is done.
+                var found = false; for (var i = 0; i < 40 && !found; i++)
+                {
+                    await Task.Delay(i == 0 ? 1500 : 15_000); var fresh = Stores.InstalledIn().Except(before, StringComparer.OrdinalIgnoreCase).Where(d => Directory.Exists(d) && !TooMuch(d)).ToList();
+                    foreach (var d in fresh) Watch(d); if (found = fresh.Count > 0) await Task.Delay(3000); if (found || i is 0 or 4 or 39) await Scan(false); if (i == 0) { job.Stage = "done"; shell.Emit("job", job); }
+                }
+            });
         }
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { throw new IOException("Windows was told not to run it."); }
         catch (System.ComponentModel.Win32Exception e) { throw new IOException("Windows couldn't run that setup.", e); }
-        await Task.CompletedTask;
     }
     async Task<object?> FileCalls(string m, JsonElement p)
     {
@@ -60,38 +75,32 @@ internal sealed partial class Host
             case "needs.give": { var c = Runs(); return await Task.Run(() => { backends.Give(c, S("need"), S("path")); return Needs(c); }); }
             case "needs.look": { var c = Runs(); return await Task.Run(() => { var n = backends.Look(c, S("path")); return new { found = n, now = Needs(c) }; }); }
 
-            case "clouds": return settings.Clouds.Select(c => new { c.Id, c.Name, c.Kind, host = c.Kind != null ? null : Uri.TryCreate(c.Url, UriKind.Absolute, out var u) ? u.Host : c.Url });
-            case "clouds.add": { var c = await cloud.Add(S("name"), S("url"), S("user"), S("password")); return new { c.Id }; }
-            case "clouds.signin": { signing?.Cancel(); var stop = signing = new(); signedHere = false; var k = await cloud.Debrid.Start(S("kind"), stop.Token); _ = Task.Run(() => SignIn(k, stop.Token)); return new { code = k.Shown, page = k.Page, at = k.Short }; }
-            case "clouds.signin.page": signedHere = true; await OpenBrowser(S("url")); return true;
-            case "clouds.signin.stop": signing?.Cancel(); return true;
-            case "clouds.key": cloud.Keep(await cloud.Debrid.WithKey(S("kind"), S("key"))); return true;
-            case "clouds.search": { var (hits, failed, all) = await cloud.Search(S("q")); return new { hits, failed, all }; }
-            case "clouds.remove": cloud.Remove(S("id")); return true;
-            case "clouds.list": return await cloud.List(S("id"), S("path"), p.TryGetProperty("fresh", out var fr) && fr.ValueKind == JsonValueKind.True);
-            case "clouds.places":
+            case "torrents": return new { to = Downloads(), via = settings.TorrentVia ?? "", accounts = Accounts() };
+            case "torrents.to": { var to = Util.Norm(S("path")); if (TooMuch(to)) throw new IOException("Choose a folder outside of Windows' own."); settings.TorrentFolder = to; settings.Save(); return to; }
+            case "torrents.via": settings.TorrentVia = S("id"); settings.Save(); return true;
+            case "torrent.get":
             {
-                var used = lib.All.Where(e => e.Kind == Kind.Rom && e.System != null).GroupBy(e => e.System!).ToDictionary(g => g.Key, g => g.Count());
-                return lib.Systems.Where(s => !Policy.HandsOff(s.Id)).OrderByDescending(s => used.GetValueOrDefault(s.Id)).ThenBy(s => s.Name).Select(s => new { s.Id, s.Name });
+                var to = Util.Norm(S("to")); if (TooMuch(to)) throw new IOException("Choose a folder outside of Windows' own."); var via = S("drive"); await Task.Run(() => torrents.Start(S("id"), via.Length > 0 ? via : null, to));
+                settings.TorrentVia = via; if (to != Downloads()) settings.TorrentFolder = to; settings.Save(); ToBrowser(); return true;
             }
-            case "clouds.get":
-            {
-                var to = p.TryGetProperty("system", out var sys) && sys.GetString() is { } id ? Policy.HandsOff(id) ? throw new IOException("Universal doesn't fetch games for this console.") : Home(id) : S("to"); if (TooMuch(to)) throw new IOException("Choose a folder outside of Windows' own.");
-                cloud.Get(S("id"), new(S("path"), S("name"), p.GetProperty("dir").GetBoolean(), p.GetProperty("size").GetInt64()), to, p.TryGetProperty("unpack", out var up) && up.ValueKind == JsonValueKind.True && !(sys.ValueKind == JsonValueKind.String && Zipped.Contains(sys.GetString()!))); return to;
-            }
-            case "clouds.got": return await Task.Run(cloud.Shelf);
-            case "clouds.unpack": cloud.Unlock(S("id"), p.TryGetProperty("password", out var pw) ? pw.GetString() : null); return true;
-            case "clouds.drop": cloud.Drop(S("id")); return true;
-            case "clouds.recycle": { var l = await Task.Run(() => cloud.Mine(S("id"))); if (l.Count > 0) await Task.Run(() => Files.FileService.Recycle([.. l])); if (!l.Any(x => File.Exists(x) || Directory.Exists(x))) cloud.Drop(S("id")); _ = Scan(false); return true; }
-            case "clouds.setups": return await Task.Run(() => cloud.Setups(S("id")));
-            case "clouds.setup.by": { var f = S("path"); if (!cloud.Setups(S("id")).Any(s => s.Path == f)) throw new IOException("That file isn't part of this download."); return new { by = await Task.Run(() => Signature.Of(f)) }; }
-            case "clouds.setup": { var f = S("path"); if (!cloud.Setups(S("id")).Any(s => s.Path == f)) throw new IOException("That file isn't part of this download."); await RunSetup(f); return true; }
-            case "sources": return settings.Sources.Select(s => new { s.Id, s.Name, host = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Host : s.Url });
-            case "sources.add": await sources.Add(S("name"), S("url"), S("key")); return true;
-            case "sources.remove": sources.Remove(S("id")); return true;
-            case "sources.search": { var (offers, failed) = await sources.Search(S("q")); return new { offers, failed }; }
-            case "sources.get": { var c = settings.Clouds.FirstOrDefault(x => x.Id == S("drive") && x.Kind != null) ?? throw new IOException("That storage isn't connected any more."); await cloud.Debrid.Add(c, await sources.Magnet(S("id"))); return true; }
-            case "clouds.cancel": cloud.Cancel(S("repo")); return true;
+            case "torrent.leave": if (p.GetProperty("back").GetBoolean()) ToBrowser(); else offered = null; return true;
+            case "torrent.cancel": torrents.Cancel(S("repo")); return true;
+
+            case "accounts.signin": { signing?.Cancel(); var stop = signing = new(); signedHere = false; var k = await torrents.Debrid.Start(S("kind"), stop.Token); _ = Task.Run(() => SignIn(k, stop.Token)); return new { code = k.Shown, page = k.Page, at = k.Short }; }
+            case "accounts.signin.page": signedHere = true; await OpenBrowser(S("url")); return true;
+            case "accounts.signin.stop": signing?.Cancel(); return true;
+            case "accounts.key": torrents.Connect(await torrents.Debrid.WithKey(S("kind"), S("key"))); return true;
+            case "accounts.remove": torrents.Disconnect(S("id")); return true;
+
+            case "got": return await Task.Run(torrents.Shelf);
+            case "got.one": return torrents.One(S("id"));
+            case "got.unpack": torrents.Open(S("id"), p.TryGetProperty("password", out var pw) ? pw.GetString() : null); return true;
+            case "got.set": torrents.Done(S("id")); return true;
+            case "got.drop": torrents.Drop(S("id")); return true;
+            case "got.recycle": { var at = torrents.FolderOf(S("id")); if (Directory.Exists(at)) await Task.Run(() => Files.FileService.Recycle([at])); if (!Directory.Exists(at)) torrents.Drop(S("id")); _ = Scan(false); return true; }
+            case "got.setups": return await Task.Run(() => torrents.Setups(S("id")));
+            case "got.setup.by": { var f = S("path"); if (!torrents.Setups(S("id")).Any(s => s.Path == f)) throw new IOException("That file isn't part of this download."); return new { by = await Task.Run(() => Signature.Of(f)) }; }
+            case "got.setup": { var f = S("path"); if (!torrents.Setups(S("id")).Any(s => s.Path == f)) throw new IOException("That file isn't part of this download."); RunSetup(S("id"), S("name"), f); torrents.Done(S("id")); return true; }
             default: return Unknown;
         }
     }

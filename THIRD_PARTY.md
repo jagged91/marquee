@@ -32,6 +32,7 @@ Libraries and fonts:
 | --- | --- |
 | [SDL 3](https://libsdl.org) through [ppy.SDL3-CS](https://github.com/ppy/SDL3-CS) | zlib, MIT |
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress) | MIT |
+| [MonoTorrent](https://github.com/alanmcgovern/monotorrent), with [Mono.Nat](https://github.com/alanmcgovern/Mono.Nat) and [ReusableTasks](https://github.com/alanmcgovern/ReusableTasks) | MIT |
 | [Microsoft WebView2 SDK](https://developer.microsoft.com/microsoft-edge/webview2/) | BSD-style |
 | [Preact](https://preactjs.com) and Signals | MIT |
 | [LiteDB](https://github.com/mbdavid/LiteDB) | MIT |
@@ -43,4 +44,4 @@ Steam Big Picture, Playnite, GameConsoleMode, CouchMode, RecompLauncher and Amer
 
 The platform icons, start animations and launch video were made for Universal.
 
-Browsing and searching a debrid account's own library follows the idea of [Debrid Manager for PS5](https://gitlab.com/johninnld/debrid-manager-ps5) (MIT, Copyright (c) 2026 JohninNL and the Debrid Manager contributors). Universal's version is written from scratch against the services' own APIs; no code is copied.
+Signing in to debrid accounts and downloading through them follows the idea of [Debrid Manager for PS5](https://gitlab.com/johninnld/debrid-manager-ps5) (MIT, Copyright (c) 2026 JohninNL and the Debrid Manager contributors). Universal's version is written from scratch against the services' own APIs; no code is copied.

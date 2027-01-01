@@ -4,7 +4,7 @@ import { PlatformIcon, Rebuilt } from "./icons";
 import { useEffect } from "preact/hooks";
 import { usePad } from "./components";
 import { focusFirst } from "./nav";
-import { art, asleep, cancelStart, now, quick, quitGame, resumeGame, setStartSound, starting, sysById, working, type Entry } from "./state";
+import { art, asleep, cancelStart, now, quick, setStartSound, starting, sysById, working, type Entry } from "./state";
 
 /**
  * What plays while a game starts: the game goes into its own machine, on the medium it came on, with its own cover for a label.
@@ -77,14 +77,13 @@ function Remade({ e }: { e: Entry }) {
   const N = 8, M = 5, bits = Array.from({ length: N * M }, (_, i) => { const x = i % N, y = Math.floor(i / N); return <i key={i} style={{ left: `${(x / N) * 100}%`, top: `${(y / M) * 100}%`, width: 100 / N + .3 + "%", height: 100 / M + .3 + "%", "--x": `${((x * 37 + y * 53) % 17 - 8) * 1.1}rem`, "--y": `${((x * 29 + y * 41) % 13 - 6) * 1.2}rem`, "--w": `${((x + y) % 7) * 45}ms` }}><u style={{ left: `${-x * 100}%`, top: `${-y * 100}%`, backgroundImage: e.hero ? `url(${art(e.hero)})` : e.cover ? `url(${art(e.cover)})` : undefined }} /></i>; });
   return <div class="remade"><div class="old"><PlatformIcon id={e.origin ?? "other"} /></div><div class="screen"><div class="bits">{bits}</div></div><div class="foot" /></div>;
 }
-/** One screen from the moment a game is chosen until it's gone: starting, running behind its own window, and quitting. */
+/** What fills the screen while a game starts, and again while it closes. In between there's only the game and the quick menu. */
 export function GameScreen() {
   const s = starting.value, n = now.value, e = s ?? n!.e, state = s ? "starting" : n!.s, out = !s && n!.out, away = asleep.value || !!quick.value;
   useEffect(() => { if (!away) requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); }, [state, away]);
-  usePad((b) => { if (out) return true; if (state === "starting" && b === "b") { cancelStart(); return true; } return !(["up", "down", "left", "right", "a"].includes(b) || b === "menu" && state === "active"); });
-  return <Starting e={e} note={s ? working.value || "Starting" : state === "active" ? "Game active" : "Quitting"} state={state} out={out}>
-    {state === "starting" ? <><Bulbs /><div class="gos" data-row><button class="go" data-f data-auto onClick={cancelStart}>Cancel</button></div></> : state === "active" ? <div class="gos" data-row><button class="go main" data-f data-auto onClick={() => resumeGame(e)}><i class="fi">{"\uF5B0"}</i>Resume</button><button class="go" data-f onClick={() => quitGame(e)}><i class="fi">{"\uE8BB"}</i>Quit game</button></div> : <span class="wheel" role="status" aria-label="Quitting" />}
-    {state === "active" && <p class="save">Save in the game before you quit.</p>}</Starting>;
+  usePad((b) => { if (out) return true; if (state === "starting" && b === "b") { cancelStart(); return true; } return !["up", "down", "left", "right", "a"].includes(b); });
+  return <Starting e={e} note={s ? working.value || "Starting" : "Quitting"} state={state} out={out}>
+    {state === "starting" ? <><Bulbs /><div class="gos" data-row><button class="go" data-f data-auto onClick={cancelStart}>Cancel</button></div></> : <span class="wheel" role="status" aria-label="Quitting" />}</Starting>;
 }
 function Starting({ e, note, state, out, children }: { e: Entry; note?: string; state: string; out?: boolean; children: ComponentChildren }) {
   const on = machine(e), l = on ? lookOf(on) : LOOKS.pc, port = e.kind === "port" && !on, tint = port ? sysById.value.get(e.origin ?? "")?.color ?? "#4b5575" : on ? sysById.value.get(on)?.color ?? l.body : "#33407a", plain = !port && (l.k === "pc" || l.k === "ring");

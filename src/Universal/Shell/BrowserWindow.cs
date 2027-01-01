@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using Universal.Core;
 using Universal.Input;
+using Universal.Store;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -19,6 +20,8 @@ internal sealed class BrowserWindow : Window
     readonly Grid host = new(); readonly StackPanel strip = new() { Orientation = Orientation.Horizontal }; readonly TextBox address; readonly Grid bar;
     static SolidColorBrush B(string h) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(h)!; b.Freeze(); return b; }
     static readonly Brush Bg = B("#0F1220"), Raised = B("#1C2033"), Ink = B("#EEF1F9"), Dim = B("#9AA3BC"), Accent = B("#FFB84D");
+    /// <summary>A magnet link, or what's in a torrent file. These go to the download manager.</summary>
+    public event Action<object>? Torrent;
     public event Action? AddressFocused; public nint Handle { get; private set; }
 
     public BrowserWindow(CoreWebView2Environment e, Settings s, Window owner)
@@ -57,17 +60,31 @@ internal sealed class BrowserWindow : Window
         var tab = new Tab { View = view, Chip = chip, Label = label }; tabs.Add(tab); strip.Children.Add(chip); host.Children.Add(view); Select(tab);
         chip.MouseLeftButtonUp += (_, _) => Select(tab); x.MouseLeftButtonUp += (_, a) => { a.Handled = true; CloseTab(tab); };
         await view.EnsureCoreWebView2Async(env); var core = view.CoreWebView2;
-        core.Settings.IsStatusBarEnabled = false; core.NewWindowRequested += (_, a) => { a.Handled = true; _ = Open(a.Uri); };
+        core.Settings.IsStatusBarEnabled = false; core.NewWindowRequested += (_, a) => { a.Handled = true; if (Torrents.IsMagnet(a.Uri)) Torrent?.Invoke(a.Uri); else _ = Open(a.Uri); };
+        core.NavigationStarting += (_, a) => { if (Torrents.IsMagnet(a.Uri)) { a.Cancel = true; Torrent?.Invoke(a.Uri); } }; core.LaunchingExternalUriScheme += (_, a) => { if (Torrents.IsMagnet(a.Uri)) { a.Cancel = true; Torrent?.Invoke(a.Uri); } }; core.DownloadStarting += Downloading;
         core.DocumentTitleChanged += (_, _) => { tab.Title = label.Text = core.DocumentTitle; if (tab == current) Title = core.DocumentTitle.Length > 0 ? core.DocumentTitle : "Browser"; };
         core.SourceChanged += (_, _) => { if (tab == current && !address.IsKeyboardFocused) address.Text = core.Source; };
         core.ContainsFullScreenElementChanged += (_, _) => { var v = core.ContainsFullScreenElement ? Visibility.Collapsed : Visibility.Visible; bar.Visibility = v; ((UIElement)strip.Parent).Visibility = v; ((FrameworkElement)((FrameworkElement)strip.Parent).Parent).Visibility = v; };
         core.WindowCloseRequested += (_, _) => CloseTab(tab);
         view.ZoomFactor = 1.25; core.Navigate(Resolve(url)); view.Focus();
     }
+    /// <summary>A torrent file is read and thrown away, because the download it stands for is what the player wants. Every other download is the browser's.</summary>
+    void Downloading(object? _, CoreWebView2DownloadStartingEventArgs a)
+    {
+        var d = a.DownloadOperation; if (!d.MimeType.Equals("application/x-bittorrent", StringComparison.OrdinalIgnoreCase) && !a.ResultFilePath.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)) return;
+        var to = Path.Combine(Path.GetTempPath(), $"universal-{Guid.NewGuid():n}.torrent"); a.ResultFilePath = to; a.Handled = true;
+        d.StateChanged += (_, _) =>
+        {
+            if (d.State == CoreWebView2DownloadState.InProgress) return; byte[]? file = null;
+            try { if (d.State == CoreWebView2DownloadState.Completed && new FileInfo(to).Length < 50 << 20) file = File.ReadAllBytes(to); File.Delete(to); } catch (IOException e) { Log.Warn("torrent file: " + e.Message); }
+            if (file != null) Torrent?.Invoke(file);
+        };
+    }
     void Select(Tab t) { current = t; foreach (var o in tabs) { o.View.Visibility = o == t ? Visibility.Visible : Visibility.Collapsed; o.Chip.Background = o == t ? Raised : Bg; } address.Text = t.View.CoreWebView2?.Source ?? ""; if (t.Title.Length > 0) Title = t.Title; }
     void CloseTab(Tab t) { var i = tabs.IndexOf(t); if (i < 0) return; tabs.Remove(t); strip.Children.Remove(t.Chip); host.Children.Remove(t.View); t.View.Dispose(); if (tabs.Count == 0) Close(); else if (current == t) Select(tabs[Math.Min(i, tabs.Count - 1)]); }
     void Zoom(double d) { if (current != null) current.View.ZoomFactor = Math.Clamp(current.View.ZoomFactor + d, 0.5, 3); }
-    void Go(string s) => current?.View.CoreWebView2?.Navigate(Resolve(s));
+    void Go(string s) { if (Torrents.IsMagnet(s.Trim())) Torrent?.Invoke(s.Trim()); else Visit(s); }
+    void Visit(string s) => current?.View.CoreWebView2?.Navigate(Resolve(s));
 
     internal static string Resolve(string s)
     {

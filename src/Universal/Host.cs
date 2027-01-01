@@ -21,12 +21,12 @@ internal sealed partial class Host : IDisposable
     readonly Settings settings = Settings.Load(); readonly int testPort;
     readonly ShellWindow shell; readonly WindowManager wm; readonly LibraryService lib; readonly Launcher launcher; readonly ArtService art; readonly StoreService store; readonly Shops shops; readonly Backends backends;
     readonly Controllers pads; readonly Router router; readonly CursorOverlay cursor = new(); readonly HudOverlay hud = new(); readonly GuideOverlay guide = new(); readonly KeyboardOverlay keyboard = new();
-    readonly RemotePlay remote; readonly Updater updater; readonly Clients clients; readonly FtpServer ftp; readonly Igdb igdb; readonly Cloud cloud; BrowserWindow? browser; bool restored;
+    readonly RemotePlay remote; readonly Updater updater; readonly Clients clients; readonly FtpServer ftp; readonly Igdb igdb; readonly Torrents torrents; BrowserWindow? browser; bool restored;
 
     public Host(int port)
     {
         testPort = port; shell = new(); wm = new(settings); lib = new(settings); backends = new(lib, settings); launcher = new(lib, wm, settings, backends) { Players = Players, SteamPad = () => pads!.Connected.Any(p => p.Valve) }; art = new(lib, settings); shops = new(lib, settings); store = new(lib, launcher, settings); recomps = new(lib, settings); retro = new(settings); unlocks = new(wm, retro);
-        clients = new(lib) { Playing = () => wm.Sessions.Any(s => s.IsGame) }; loads = new() { Playing = clients.Playing }; ftp = new(FtpRules); igdb = new(settings); cloud = new(settings); meta = new(lib, settings) { More = igdb }; art.Meta = meta.Found; art.More = meta.FromIgdb; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
+        clients = new(lib) { Playing = () => wm.Sessions.Any(s => s.IsGame) }; loads = new() { Playing = clients.Playing }; ftp = new(FtpRules); igdb = new(settings); torrents = new(settings, Path.Combine(Paths.Data, "torrents")); meta = new(lib, settings) { More = igdb }; art.Meta = meta.Found; art.More = meta.FromIgdb; shell.Streaming = () => remote?.Streaming != null; shell.Screen = () => remote?.Streaming != null ? null : settings.Screen; remote = new(settings, lib, art); remote.Changed += () => shell.Emit("remote", remote.Brief);
         pads = new() { SwapAB = settings.SwapAB, SteamController = settings.SteamController, UseVirtualPad = port > 0, Order = settings.PadOrder };
         router = new() { Settings = settings, CurrentMode = wm.ModeNow, InGame = wm.InGame, KeyboardOpen = () => keyboard.IsOpen }; WireRecomps(); updater = new(store, recomps, remote!, settings); updater.Changed += Progress;
     }
@@ -78,7 +78,7 @@ internal sealed partial class Host : IDisposable
         var since = Environment.TickCount64 - homeAt; if (since < 400) { Log.Info($"home pressed again after {since} ms, ignored"); return; } homeAt = Environment.TickCount64;
         if (!wm.Active) GoHome(); else QuickMenu(); // from the desktop, home just means home
     }
-    /// <param name="stay">Nobody asked for the home screen, so the one for a running game stays up.</param>
+    /// <param name="stay">Nobody asked for the home screen, so the quick menu or a game that's starting or closing stays up.</param>
     public void GoHome(bool stay = false)
     {
         Ui(() =>
@@ -124,7 +124,7 @@ internal sealed partial class Host : IDisposable
         var w = (away ? wm.Find(fg) : null) ?? list.Where(x => x.LastActive != default || x.Session?.IsGame == true).OrderByDescending(x => x.Session?.IsGame == true).ThenByDescending(x => x.LastActive).FirstOrDefault();
         var behind = away && wm.Active ? wm.Snapshot(true) : null; opening = away; var ready = quickReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui(hud.Hide); pads.Rumble(0x2000, 0x3000, 40);
-        shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, behind, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : away ? null : "power" });
+        shell.Emit("windows", Windows()); shell.Emit("quick", new { hwnd = w?.Hwnd.ToString(), id = w is null ? null : w.Session?.Entry.Id ?? lib.GameByExe(w.Exe)?.Id, title = w?.Title, behind, from = away && w != null, tab = w?.Session is { } on && on.Id == padsStale ? "pads" : away || w?.Session?.IsGame == true ? null : "power" });
         if (!away) return;
         await Task.WhenAny(ready.Task, Task.Delay(700)); opening = false; if (w is null) { GoHome(); return; }
         Ui(() => { wm.StopWaiting(); keyboard.Dismiss(); wm.Active = true; restored = false; shell.SetBusy(false); Win32.ForceForeground(shell.Handle); shell.FocusView(); shell.Emit("front", true); wm.HoldBack(Win32.GetForegroundWindow()); });
@@ -273,7 +273,7 @@ internal sealed partial class Host : IDisposable
     {
         if (browser is null)
         {
-            browser = new BrowserWindow(shell.Env, settings, shell); browser.Closed += (_, _) => { browser = null; GoHome(); }; browser.AddressFocused += () => { if (router.CurrentMode() == Mode.Mouse && !keyboard.IsOpen && pads.Connected.Count > 0) keyboard.Open(); };
+            browser = new BrowserWindow(shell.Env, settings, shell); browser.Closed += (_, _) => { browser = null; GoHome(); }; browser.Torrent += x => Offer(() => x is byte[] file ? torrents.Found(file) : torrents.Found((string)x)); browser.AddressFocused += () => { if (router.CurrentMode() == Mode.Mouse && !keyboard.IsOpen && pads.Connected.Count > 0) keyboard.Open(); };
             browser.Show(); wm.RegisterOwn(browser.Handle);
         }
         Win32.ForceForeground(browser.Handle); await browser.Open(url);
@@ -486,5 +486,5 @@ internal sealed partial class Host : IDisposable
         }
     }
 
-    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); clients.Dispose(); loads.Dispose(); unlocks.Dispose(); ftp.Dispose(); remote.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
+    public void Dispose() { try { Around.Run([settings.OnExit], new() { ["EVENT"] = "appStopped" }, false); } catch (Exception e) { Log.Error("exit script", e); } discord?.Dispose(); clients.Dispose(); loads.Dispose(); unlocks.Dispose(); ftp.Dispose(); torrents.Dispose(); remote.Dispose(); RestoreDesktop(); art.Flush(); wm.Dispose(); pads.Dispose(); }
 }

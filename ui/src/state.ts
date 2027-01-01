@@ -20,7 +20,7 @@ export interface Pad { key: string; name: string; family: "xbox" | "playstation"
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
 export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; cloudUnpack: boolean; cloudTidy: boolean; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; mediaApps: Record<string, boolean>; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; resumeGames: boolean; retro: Record<string, string>; graphics: string; consoles: Record<string, Record<string, string>>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean; trophyPopups: boolean; trophySound: boolean; raUser?: string | null; raHardcore: boolean;
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; tidyArchives: boolean; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; mediaApps: Record<string, boolean>; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; resumeGames: boolean; retro: Record<string, string>; graphics: string; consoles: Record<string, Record<string, string>>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean; trophyPopups: boolean; trophySound: boolean; raUser?: string | null; raHardcore: boolean;
   showUninstalled: boolean; installedOnly: boolean; perRow: number; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   homeLayout: "rows" | "one" | "flow" | "list"; contrast: boolean; airy: boolean; theme: string; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean }
 /** Null follows the setting for all games. */
@@ -57,16 +57,19 @@ export const scene = signal<string | null>(null);
 export const aside = signal("");
 export const useAside = (t?: string) => useEffect(() => { aside.value = t ?? ""; return () => { aside.value = ""; }; }, [t]);
 export const starting = signal<Entry | null>(null);
-/** The game that's running, as shown on the screen behind it. "closed" is a game that lost its window by itself. */
-export interface Now { e: Entry; s: "active" | "quitting" | "closed"; out?: boolean }
+/** A game on its way out. "closed" is one that lost its window by itself. */
+export interface Now { e: Entry; s: "quitting" | "closed"; out?: boolean }
 export const now = signal<Now | null>(null);
+/** The game the player was last in, until they choose the home screen. Nothing shows it: a running game only has the quick menu. */
+let inGame: Entry | null = null;
+export const leftGame = () => { inGame = null; now.value = null; };
 let waning = 0;
 /** What A does on a card already did its thing: this screen steps aside for the home screen. */
 export const fadeNow = () => { const n = now.value; if (!n || n.out) return; clearTimeout(waning); now.value = { ...n, out: true }; page.value = null; screen.value = { name: "home" }; setTimeout(() => { if (now.value?.out) now.value = null; }, 600); };
 /** It may take a while to save, but nobody is kept here for longer than this. */
-const endSoon = (ms: number) => { clearTimeout(waning); waning = window.setTimeout(() => { if (now.value && now.value.s !== "active") fadeNow(); }, ms); };
+const endSoon = (ms: number) => { clearTimeout(waning); waning = window.setTimeout(() => { if (now.value) fadeNow(); }, ms); };
 export const quitGame = (e: Entry, hwnd?: string) => { sfx.select(); starting.value = null; now.value = { e, s: "quitting" }; endSoon(20_000); call("game.quit", { id: e.id, hwnd }).catch((x) => { now.value = null; fail(x); }); };
-export const resumeGame = (e: Entry) => { sfx.select(); call("game.show", { id: e.id }).catch((x) => { fadeNow(); fail(x); }); };
+export const resumeGame = (e: Entry) => { sfx.select(); call("game.show", { id: e.id }).catch(fail); };
 export const cancelStart = () => { const e = starting.value; if (!e) return; sfx.back(); starting.value = null; call("launch.leave", { id: e.id }).catch(fail); };
 export const toasts = signal<{ id: number; text: string; bad?: boolean }[]>([]);
 export const asleep = signal(false);
@@ -154,7 +157,7 @@ export async function launch(e: Entry, version = -1, slot?: number, way?: number
   if (!e.installed) { asking.value = { entry: e, about: "install" }; return; }
   if (e.only && e.ways?.length === 1) way ??= 0;
   if (e.ways?.length && way === undefined && (e.way === undefined || e.way === null) && slot === undefined && version < 0) { asking.value = { entry: e, about: "way" }; return; }
-  if (version < 0 && slot === undefined && windows.value.some((w) => w.game && w.entry === e.id)) { now.value = { e, s: "active" }; resumeGame(e); return; }
+  if (version < 0 && slot === undefined && windows.value.some((w) => w.game && w.entry === e.id)) { resumeGame(e); return; }
   working.value = ""; now.value = null;
   starting.value = e; const show = settings.value.startShow && !matchMedia("(prefers-reduced-motion: reduce)").matches; if (show) sfx.start(startSound(e)); else sfx.launch(); call("rumble");
   // The game's window covers this as soon as it opens, so the machine gets a moment to take the game first.
@@ -208,18 +211,18 @@ export async function boot() {
   remote.value = b.remote; playing(b.media ?? null); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
   apply(); if (first && b.intro && !APP) { opening.value = b.intro; } await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
-  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { if (j.note === "locked") toast(`${j.name} needs a password`, true); else { sfx.done(); toast(`${j.name} is ready`); } } });
+  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { if (!/^torrent:(unpack|setup):/.test(j.repo)) { sfx.done(); toast(`${j.name} is ready`); } } });
   on("started", (d) => {
-    music.pause(); const e = byId.value.get(d.id), up = () => { clearTimeout(waning); if (d.game && e && now.value?.s !== "quitting") now.value = { e, s: "active" }; if (starting.value?.id === d.id) starting.value = null; };
+    music.pause(); const e = byId.value.get(d.id), up = () => { clearTimeout(waning); if (d.game && e && now.value?.s !== "quitting") { inGame = e; now.value = null; } if (starting.value?.id === d.id) starting.value = null; };
     if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) up(); }, 400); else up();
   });
-  on("closing", (d) => { const n = now.value; if (n?.e.id !== d.id || n!.out) return; if (d.gone && n!.s === "active") { now.value = { ...n!, s: "closed" }; endSoon(12_000); } else if (!d.gone && n!.s === "closed") { clearTimeout(waning); now.value = { ...n!, s: "active" }; } });
+  on("closing", (d) => { const n = now.value; if (d.gone && !n && inGame?.id === d.id) { now.value = { e: inGame!, s: "closed" }; endSoon(12_000); } else if (!d.gone && n?.e.id === d.id && n!.s === "closed" && !n!.out) { clearTimeout(waning); now.value = null; } });
   on("quitgame", (d) => { const e = byId.value.get(d.id); if (e) quitGame(e); });
-  on("stuck", (d) => { const e = byId.value.get(d.id); if (!e) return; if (now.value?.e.id === d.id) now.value = { e, s: "active" }; toast(`${e.name} is still running. Windows didn't let Universal close it.`, true); });
+  on("stuck", (d) => { const e = byId.value.get(d.id); if (!e) return; if (now.value?.e.id === d.id) { clearTimeout(waning); now.value = null; } toast(`${e.name} is still running. Windows didn't let Universal close it.`, true); });
   on("media", playing); on("timer", (t: string | null) => { sleepAt.value = t; }); on("remote", (r: Remote) => { const was = remote.value.connected; remote.value = r; if (r.connected && !was) music.pause(); });
   on("rehearse", (d) => { const e = byId.value.get(d.id) ?? d.entry ?? null; starting.value = d.state ? null : e; now.value = d.state && e ? { e, s: d.state } : null; });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
-  on("ended", (d) => { if (starting.value?.id === d.id) starting.value = null; if (now.value?.e.id === d.id) fadeNow(); if (quick.value?.id === d.id) quick.value = null; });
+  on("ended", (d) => { if (inGame?.id === d.id) inGame = null; if (starting.value?.id === d.id) starting.value = null; if (now.value?.e.id === d.id) fadeNow(); if (quick.value?.id === d.id) quick.value = null; });
   on("working", (t: string) => { working.value = t; }); on("quick", async (d) => {
     if (!settings.value.welcomeDone) { call("quick.ready").catch(() => {}); return; } if (quick.value && !asleep.value) { sfx.back(); leaveQuick(); return; }
     document.body.classList.remove("mouse"); sfx.select(); clearTimeout(lifting); if (!d.from) { asleep.value = false; veil.value = null; quick.value = d; return; }
@@ -228,9 +231,10 @@ export async function boot() {
     requestAnimationFrame(() => requestAnimationFrame(() => { call("quick.ready").catch(() => {}); }));
   });
   // Windows can hand Universal the screen without anyone pressing home, for example when an app closes.
-  on("front", (yes: boolean | "own") => { asleep.value = yes !== true; if (APP) return; if (yes === true && !starting.value && !now.value) music.play(); else if (!yes) { music.pause(); if (veil.value && !quick.value) liftVeil(300); } });
+  on("front", (yes: boolean | "own") => { asleep.value = yes !== true; if (APP) return; if (yes === true && !starting.value && !now.value && !quick.value?.from) music.play(); else if (!yes) { music.pause(); if (veil.value && !quick.value) liftVeil(300); } });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
-  on("home", (d) => { asleep.value = false; document.body.classList.remove("mouse"); const keep = d?.stay && (now.value || starting.value); if (!keep) { music.play(); starting.value = null; if (now.value && !now.value.out) now.value = null; } quick.value = null; liftVeil(0); });
+  on("home", (d) => { asleep.value = false; document.body.classList.remove("mouse"); // Nobody asked for this one: what the player has open stays open.
+    if (d?.stay && quick.value) return; const keep = d?.stay && (now.value || starting.value); if (!keep) { music.play(); starting.value = null; inGame = null; if (now.value && !now.value.out) now.value = null; } quick.value = null; liftVeil(0); });
   on("leaving", () => { asleep.value = true; music.pause(); quick.value = null; if (veil.value) liftVeil(2500); });
   setInterval(async () => { if (!asleep.value) status.value = await call("status"); }, 15_000);
 }

@@ -444,8 +444,8 @@ h1.logo { line-height: 0; margin: .8rem 0 1.1rem; } h1.logo img { max-width: 36r
 .pick-game .boxed.sq .square { width: 100%; height: 100%; } .pick-game .boxed.sq .square img { width: 100%; height: 100%; object-fit: contain; }
 .signcode { margin: 1.2rem 0 2rem; } .signcode b { display: block; font-size: 5.2rem; font-weight: 600; letter-spacing: .14em; } .signcode small { font-size: 1.8rem; }
 /* From starting a game to leaving it. */
-.starting .below { margin-top: .5rem; display: grid; justify-items: center; gap: 1.2rem; min-height: 9.5rem; align-content: start; } .starting .save { margin: 0; font-size: 1.5rem; color: var(--dim); } .starting .below > * { animation: fade .35s; }
+.starting .below { margin-top: .5rem; display: grid; justify-items: center; gap: 1.2rem; min-height: 9.5rem; align-content: start; } .starting .below > * { animation: fade .35s; }
 .starting .wheel { width: 3.6rem; height: 3.6rem; margin-top: 1rem; border-radius: 50%; border: .38rem solid #ffffff2e; border-top-color: var(--lamp); animation: wheel .9s linear infinite; } @keyframes wheel { to { transform: rotate(1turn); } }
-.starting.is-active .spin, .starting.is-quitting .spin, .starting.is-closed .spin { animation-play-state: paused; } .starting.is-quitting .act-one, .starting.is-closed .act-one { opacity: .55; transform: scale(.94); } .starting .act-one { transition: opacity .6s, transform .6s var(--out); }
+.starting.is-quitting .spin, .starting.is-closed .spin { animation-play-state: paused; } .starting.is-quitting .act-one, .starting.is-closed .act-one { opacity: .55; transform: scale(.94); } .starting .act-one { transition: opacity .6s, transform .6s var(--out); }
 .starting.out { animation: s-out .6s ease-in-out forwards; pointer-events: none; } @keyframes s-out { to { opacity: 0; transform: scale(1.03); } } .asleep .starting *, .asleep .starting *::before, .asleep .starting *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { .starting.out { animation: fade .3s reverse forwards; } .starting .act-one { transition: none; } .starting .wheel { animation-duration: 2.4s; } }

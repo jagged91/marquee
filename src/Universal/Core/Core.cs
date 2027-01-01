@@ -44,9 +44,11 @@ internal static class Paths
     public static string Data { get; private set; } = Home();
     /// <summary>
     /// Universal used to be called Marquee. A PC that ran it then keeps that folder: installed games, emulator settings and
-    /// saves in there refer to each other by full path, so moving it would break them.
+    /// saves in there refer to each other by full path, so moving it would break them. One missing file mustn't make it look
+    /// like a PC that never had Universal, so any of the files that matter counts.
     /// </summary>
-    static string Home() { var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); var before = Path.Combine(root, "Marquee"); return File.Exists(Path.Combine(before, "settings.json")) ? before : Path.Combine(root, "Universal"); }
+    static string Home() => Home(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    internal static string Home(string root) { var before = Path.Combine(root, "Marquee"); return new[] { "settings.json", "settings.json.bak", "library.json" }.Any(f => File.Exists(Path.Combine(before, f))) ? before : Path.Combine(root, "Universal"); }
     public static string App => AppContext.BaseDirectory;
     public static string Exe => Path.Combine(App, "Universal.exe");
     /// <summary>Set while testing on a real PC: only ROMs and hand-added games start, and nothing outside is touched.</summary>
@@ -214,11 +216,11 @@ internal sealed class Settings
     /// <summary>Shows what you unlock at the bottom of the screen, with a sound.</summary>
     public bool TrophyPopups { get; set; } = true; public bool TrophySound { get; set; } = true;
     /// <summary>The RetroAchievements account emulators sign in with. The token stands in for the password, which isn't kept.</summary>
-    /// <summary>Cloud storage with the player's own games in it.</summary>
+    /// <summary>Accounts that can fetch a torrent, and the one that does unless the player says otherwise.</summary>
     public List<Store.CloudDrive> Clouds { get; set; } = [];
-    public List<Store.SearchSource> Sources { get; set; } = [];
+    public string? TorrentVia { get; set; } public string? TorrentFolder { get; set; } public List<Store.Transfer> Transfers { get; set; } = [];
     public List<Store.Got> Fetched { get; set; } = [];
-    public bool CloudUnpack { get; set; } = true; public bool CloudTidy { get; set; } = true;
+    public bool TidyArchives { get; set; } = true;
     public string? RaUser { get; set; } [JsonConverter(typeof(Sealed))] public string? RaToken { get; set; }
     /// <summary>Its strict mode: no going back to a save, and more recognition for it.</summary>
     public bool RaHardcore { get; set; }
@@ -277,6 +279,7 @@ internal sealed class Settings
         // What used to be 80% is 100% now. Whoever had changed the size keeps the one they chose.
         else if (Look < 2 && TextSize != 1) TextSize = Math.Clamp(Math.Round(TextSize / .8 * 20) / 20, .5, 2.2);
         if (Theme.StartsWith("addon:")) (Theme, Accent) = ("game", "theme"); // add-ons could bring themes once
+        Clouds.RemoveAll(c => c.Kind is null); // WebDAV storage, in 0.9.0 only
         Look = 2; return this;
     }
     public void Save() => Json.Save(FilePath, this, true);

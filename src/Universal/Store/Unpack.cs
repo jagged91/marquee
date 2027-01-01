@@ -9,7 +9,7 @@ namespace Universal.Store;
 /// <summary>The archive is locked. The player has to give its password.</summary>
 internal sealed class LockedException(string message) : IOException(message);
 
-/// <summary>Unpacks archives a player copied from their own storage: ZIP, 7z and RAR, in one part or several, with or without a password.</summary>
+/// <summary>Unpacks archives a player downloaded: ZIP, 7z and RAR, in one part or several, with or without a password.</summary>
 internal static class Unpack
 {
     static readonly Regex Part = new(@"\.part0*(\d+)\.rar$", RegexOptions.IgnoreCase | RegexOptions.Compiled), Numbered = new(@"\.(7z|zip|rar)\.(\d{3})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -18,6 +18,8 @@ internal static class Unpack
     /// <summary>Any part of an archive.</summary>
     public static bool Is(string path) => First(path) || Part.IsMatch(path) || Numbered.IsMatch(path) || Regex.IsMatch(path, @"\.[rsz]\d\d$", RegexOptions.IgnoreCase);
     public static string Stem(string path) { var n = Path.GetFileName(path); n = Part.Replace(Numbered.Replace(n, ""), ""); return First(path) && n == Path.GetFileName(path) ? Path.GetFileNameWithoutExtension(n) : n; }
+    /// <summary>A name Windows can use.</summary>
+    internal static string Safe(string n) { n = string.Concat(n.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).TrimEnd('.', ' '); return n.Length == 0 || Regex.IsMatch(n, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", RegexOptions.IgnoreCase) ? "_" + n : n; }
     /// <summary>Every file that belongs to this archive.</summary>
     public static List<string> Parts(string first)
     {
@@ -43,7 +45,7 @@ internal static class Unpack
         }
         finally { try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("unpacking: " + e.Message); } }
     }
-    static string Free(string p) { if (!File.Exists(p) && !Directory.Exists(p)) return p; var ext = Directory.Exists(p) ? "" : Path.GetExtension(p); var stem = p[..^ext.Length]; for (var i = 2; ; i++) if ($"{stem} ({i}){ext}" is var x && !File.Exists(x) && !Directory.Exists(x)) return x; }
+    internal static string Free(string p) { if (!File.Exists(p) && !Directory.Exists(p)) return p; var ext = Directory.Exists(p) ? "" : Path.GetExtension(p); var stem = p[..^ext.Length]; for (var i = 2; ; i++) if ($"{stem} ({i}){ext}" is var x && !File.Exists(x) && !Directory.Exists(x)) return x; }
 
     static void Into(string first, string dest, string? password, CancellationToken ct, Action<long, long>? told)
     {
@@ -56,7 +58,7 @@ internal static class Unpack
             var root = Path.GetFullPath(dest) + "\\"; var zip = a.Type == SharpCompress.Common.ArchiveType.Zip; var buf = new byte[1 << 17]; long done = 0, last = 0;
             void Write(SharpCompress.Common.IEntry e, Func<Stream> open)
             {
-                if (e.IsDirectory || e.Key is null) return; var p = Path.GetFullPath(Path.Combine(dest, string.Join('\\', e.Key.Split('/', '\\').Where(x => x.Length > 0).Select(x => x is "." or ".." ? throw new IOException("The archive tries to write outside its folder, so it was rejected.") : Cloud.Safe(x)))));
+                if (e.IsDirectory || e.Key is null) return; var p = Path.GetFullPath(Path.Combine(dest, string.Join('\\', e.Key.Split('/', '\\').Where(x => x.Length > 0).Select(x => x is "." or ".." ? throw new IOException("The archive tries to write outside its folder, so it was rejected.") : Safe(x)))));
                 if (!p.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("The archive tries to write outside its folder, so it was rejected."); Directory.CreateDirectory(Path.GetDirectoryName(p)!); long size = 0; var crc = 0xFFFFFFFFu;
                 using (var o = File.Create(p)) using (var i = open()) for (int n; (n = i.Read(buf)) > 0;) { ct.ThrowIfCancellationRequested(); o.Write(buf, 0, n); size += n; done += n; if (zip) crc = Util.CrcMore(crc, buf.AsSpan(0, n)); if (Environment.TickCount64 - last > 200) { last = Environment.TickCount64; told?.Invoke(done, total); } }
                 // The newer way of locking a ZIP leaves the checksum out, because it has one of its own.

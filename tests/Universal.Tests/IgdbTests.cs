@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Universal.Tests;
 
-public class CloudAndIgdbTests : IDisposable
+public class IgdbTests : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("universal-cloud").FullName;
     public void Dispose() => Directory.Delete(dir, true);
@@ -33,33 +33,8 @@ public class CloudAndIgdbTests : IDisposable
     }
 
     [Theory]
-    [InlineData("cloud.example.com/dav", "https://cloud.example.com/dav/")]
-    [InlineData("http://192.168.1.4:5005/", "http://192.168.1.4:5005/")]
-    [InlineData("http://nas.local/webdav", "http://nas.local/webdav/")]
-    public void Cloud_addresses(string typed, string used) => Assert.Equal(used, Cloud.Address(typed).AbsoluteUri);
-    [Theory]
-    [InlineData("http://cloud.example.com/dav")] [InlineData("http://8.8.8.8/")] [InlineData("ftp://nas.local")] [InlineData("https://me:pw@example.com/")] [InlineData("http://172.32.0.1/")]
-    public void Cloud_refuses_open_or_odd_addresses(string typed) => Assert.Throws<IOException>(() => Cloud.Address(typed));
-
-    static string Listing(params (string Href, bool Dir, long Size)[] l) => "<d:multistatus xmlns:d=\"DAV:\">" + string.Concat(l.Select(x => $"<d:response><d:href>{x.Href}</d:href><d:propstat><d:prop><d:resourcetype>{(x.Dir ? "<d:collection/>" : "")}</d:resourcetype><d:getcontentlength>{x.Size}</d:getcontentlength></d:prop></d:propstat></d:response>")) + "</d:multistatus>";
-    [Fact]
-    public void Cloud_reads_a_folder_and_nothing_above_it()
-    {
-        var root = new Uri("https://c.example/dav/"); var l = Cloud.Parse(Listing(("/dav/", true, 0), ("/dav/b%20c.zip", false, 9), ("https://c.example/dav/Games/", true, 0), ("/other/x.zip", false, 1), ("/dav/../secret", false, 1)), root, root);
-        Assert.Equal([("Games", true, 0L), ("b c.zip", false, 9L)], l.Select(f => (f.Path, f.Dir, f.Size)));
-        Assert.Throws<System.Xml.XmlException>(() => Cloud.Parse("<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///c:/windows/win.ini\">]><a>&x;</a>", root, root));
-    }
-    [Theory]
     [InlineData("a:b?.zip", "a_b_.zip")] [InlineData("CON.txt", "_CON.txt")] [InlineData("dots...", "dots")] [InlineData("..", "_")]
-    public void Cloud_file_names_are_safe(string had, string used) => Assert.Equal(used, Cloud.Safe(had));
-
-    sealed class Wire(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler { public readonly List<(string At, bool Signed)> Seen = []; protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct) { Seen.Add((q.RequestUri!.AbsoluteUri, q.Headers.Authorization != null)); return Task.FromResult(answer(q)); } }
-    [Fact]
-    public async Task Cloud_keeps_the_password_from_other_servers()
-    {
-        var w = new Wire(q => q.RequestUri!.Host == "c.example" ? new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://elsewhere.example/f") } } : new(HttpStatusCode.OK) { Content = new StringContent("<a/>") });
-        await new Cloud(new Settings(), w).List(new CloudDrive { Url = "https://c.example/dav", User = "u", Password = "p" }, ""); Assert.Equal([("https://c.example/dav/", true), ("https://elsewhere.example/f", false)], w.Seen);
-    }
+    public void File_names_are_safe(string had, string used) => Assert.Equal(used, Unpack.Safe(had));
 
     [Fact]
     public void Riot_games_are_found()

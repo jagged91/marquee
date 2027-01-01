@@ -24,9 +24,8 @@ internal sealed partial class Host
     void Progress(Job j)
     {
         shell.Emit("job", j); if (j.Error == "Cancelled" || j.Error is null && j.Stage != "done") return; lock (told) { if (told.Count > 200) told.Clear(); if (!told.Add(j)) return; }
-        if (j.Error is null && j.Note != null && j.Repo.StartsWith("cloud:")) { if (j.Note == "locked") Tell($"{j.Name} needs a password", "Enter it in Settings, Stores, Downloads from your storage."); else Tell($"{j.Name} didn't unpack", j.Note); return; }
-        if (j.Repo.StartsWith("cloud:unpack:")) { Tell(j.Error != null ? $"{j.Name} didn't unpack" : $"{j.Name} is unpacked", j.Error); return; }
-        if (j.Error != null) Tell(j.Repo.StartsWith("cloud:") ? $"{j.Name} didn't download" : $"{j.Name} didn't install", j.Error); else if (j.Repo.StartsWith("cloud:")) Tell($"{j.Name} is downloaded", null); else if (j.EntryId != null) Tell($"{j.Name} is installed", null, null, j.EntryId);
+        if (j.Repo.StartsWith("torrent:unpack:")) return; var got = j.Repo.StartsWith("torrent:");
+        if (j.Error != null) Tell(got ? $"{j.Name} didn't download" : $"{j.Name} didn't install", j.Error); else if (got) Tell($"{j.Name} is downloaded", "Set it up when you're ready.", "setup", j.Repo["torrent:".Length..]); else if (j.EntryId != null) Tell($"{j.Name} is installed", null, null, j.EntryId);
     }
 
     async Task Scan(bool full)

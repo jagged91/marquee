@@ -173,7 +173,8 @@ internal sealed class WindowManager : IDisposable
             foreach (var s in Sessions.ToList()) if (!s.Shown && List().Any(w => w.Session == s && w.Arranged)) { s.Shown = true; SessionShown?.Invoke(s); }
             Emptied(); if (Active && fg != Home && Find(fg)?.Session is { Quitting: true } && now.Contains(fg)) Win32.ForceForeground(Home);
             if (Active) Taskbar.Show(false); // Explorer brings it back after a restart or a notification
-            if (Active && fg != Home) CheckForeground(fg);
+            // With Universal in front nothing is missing. Counting on from before would take the blank moment of the next switch for an empty screen.
+            if (fg == Home) { strandedSince = DateTime.MaxValue; blankHandled = false; } else if (Active) CheckForeground(fg);
             var sig = string.Join('|', List().Select(w => $"{w.Hwnd}{w.Title}{w.Session?.Id}{w.Shot}{w.Icon}{w.Override}"));
             if (sig != lastSig) { lastSig = sig; Changed?.Invoke(); }
         }

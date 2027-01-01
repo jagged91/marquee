@@ -15,7 +15,7 @@ internal sealed partial class Host
     readonly Downloads loads;
     void WireExtras()
     {
-        cloud.Changed += Progress; cloud.Landed += dir => { var root = new[] { dir }.Concat(settings.ExtraFolders); if (!settings.ExtraFolders.Any(f => Util.Under(dir, f))) { settings.ExtraFolders.Add(dir); settings.Save(); } _ = Scan(false); };
+        torrents.Changed += Progress; torrents.Landed += Landed; _ = Task.Run(async () => { await Task.Delay(5000); torrents.Resume(); });
         clients.Changed += Progress; notes.Changed += l => shell.Emit("notes", l);
         // The library hears about it a little later by itself. Looking now means the message can open the game.
         loads.Changed += j => shell.Emit("job", j); loads.Finished += j => { Tell($"{j.Name} is installed", null, null, j.EntryId); _ = clients.Now(); }; loads.Start();

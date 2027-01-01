@@ -85,8 +85,6 @@ public sealed class UnpackTests : IDisposable
     public void A_damaged_one_is_refused() { var z = Zip(("game.iso", Data)); z[60] ^= 0xFF; File.WriteAllBytes(At("d.zip"), z); Assert.Throws<IOException>(() => Unpack.Run(At("d.zip"), null, default)); }
     [Fact]
     public void Saving_from_several_places_at_once() { var l = new List<int> { 1 }; var f = At("s.json"); Parallel.For(0, 60, i => { lock (l) l.Add(i); Json.Save(f, l.ToArray()); }); Assert.NotEmpty(Json.Load<List<int>>(f)!); }
-    [Theory, InlineData("a.part2.rar", 'a'), InlineData("setup.exe", 'p'), InlineData("Game (USA).iso", 'd'), InlineData("read.txt", ' ')]
-    public void Sorts_files_by_what_they_are(string name, char kind) => Assert.Equal(kind, Debrid.Sort(name));
     [Fact]
     public void Setups_likeliest_first()
     {

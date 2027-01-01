@@ -5,14 +5,21 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Universal.Core;
 
 namespace Universal.Store;
 
+/// <summary>An account the player connected. Its key is only readable by this Windows account.</summary>
+internal sealed class CloudDrive { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string User { get; set; } = ""; [JsonConverter(typeof(Sealed))] public string? Password { get; set; }
+    /// <summary>One of the services in <see cref="Debrid"/>.</summary>
+    public string? Kind { get; set; } [JsonConverter(typeof(Sealed))] public string? Refresh { get; set; } [JsonConverter(typeof(Sealed))] public string? Secret { get; set; } public DateTime Until { get; set; }
+}
+
 /// <summary>
-/// The library of a TorBox, Real-Debrid, Premiumize or AllDebrid account, after the idea of Debrid Manager for PS5. It reads what is
-/// already in the account and gets a link when something is downloaded. It only adds something to an account when the player picks it from a search source of their own.
+/// Lets a TorBox, Real-Debrid, Premiumize or AllDebrid account fetch a torrent, after the idea of Debrid Manager for PS5: the service gets it, and this PC
+/// downloads the result from the service. It only touches what the player sent there from Universal, and never removes anything.
 /// </summary>
 internal sealed class Debrid(Settings settings, HttpClient http)
 {
@@ -22,17 +29,8 @@ internal sealed class Debrid(Settings settings, HttpClient http)
     const string Tb = "https://api.torbox.app/v1/api/", Rd = "https://api.real-debrid.com/", Pm = "https://www.premiumize.me/api/", Ad = "https://api.alldebrid.com/";
 
     /// <summary>A file or folder in an account. Folders that take another question to read are read when they're opened.</summary>
-    internal sealed class Node { public string Name = ""; public bool Dir; public long Size; public string Ref = ""; public DateTime? When; public List<Node>? Kids;
-        public CloudFile At(string path) => new(path, Name, Dir, Size > 0 ? Size : Sum(), When, !Dir ? Sort(Name).ToString().Trim() : Kids != null ? string.Concat(Under().Select(Sort).Where(c => c != ' ').Distinct()) : null);
-        long Sum() => Kids?.Sum(k => k.Size > 0 ? k.Size : k.Sum()) ?? 0; IEnumerable<string> Under() => (Kids ?? []).SelectMany(k => k.Dir ? k.Under() : [k.Name]);
-    }
-    /// <summary>a for archives, p for programs, d for discs and cartridges.</summary>
-    internal static char Sort(string name) => Unpack.Is(name) ? 'a' : Path.GetExtension(name).ToLowerInvariant() is ".exe" or ".msi" ? 'p' : Regex.IsMatch(name, @"\.(iso|chd|cue|bin|gdi|cso|rvz|wbfs|wia|gcm|gcz|wua|wud|wux|rpx|nes|fds|sfc|smc|n64|z64|v64|gb|gbc|gba|nds|3ds|cia|cci|md|gen|sms|gg|32x|pce|ngp|ngc|ws|wsc|a26|a52|a78|lnx|jag|vec|vb|pbp|xiso|pkg|d64|adf|dsk|tap|tzx|st)$", RegexOptions.IgnoreCase) ? 'd' : ' ';
-    static DateTime? Date(JsonElement? x, string k) => N(x, k) is > 100_000_000 and < 9_000_000_000 and var n ? DateTime.UnixEpoch.AddSeconds(n) : DateTime.TryParse(S(x, k), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
-    static Node On(Node n, DateTime? when) { n.When = when; return n; }
-    sealed class Shelf { public Node Root = new() { Dir = true }; public DateTime Read; public readonly ConcurrentDictionary<string, Node> Found = new(); }
-    readonly ConcurrentDictionary<string, Shelf> shelves = new(); readonly SemaphoreSlim renew = new(1);
-    public void Forget(string id) => shelves.TryRemove(id, out _);
+    internal sealed class Node { public string Name = ""; public bool Dir; public long Size; public string Ref = ""; public List<Node>? Kids; }
+    readonly SemaphoreSlim renew = new(1);
 
     // ---------- asking ----------
     async Task<(int Status, JsonElement Body)> Raw(HttpMethod how, string url, string? key, HttpContent? body, CancellationToken ct)
@@ -104,54 +102,10 @@ internal sealed class Debrid(Settings settings, HttpClient http)
         return c.Password is { Length: > 0 } ? c : null;
     }
     /// <summary>With a key from the service's account page. Anything it can't read with that key is refused here.</summary>
-    public async Task<CloudDrive> WithKey(string kind, string key) { if (!Names.TryGetValue(kind, out var name)) throw new IOException("Universal doesn't know that service."); var c = new CloudDrive { Id = Guid.NewGuid().ToString("n")[..8], Kind = kind, Name = name, Password = key.Trim() }; try { await Root(c, default); } catch (IOException e) when (e.Message.Contains("signed Universal out")) { throw new IOException($"{name} didn't accept that key."); } return c; }
+    public async Task<CloudDrive> WithKey(string kind, string key) { if (!Names.TryGetValue(kind, out var name)) throw new IOException("Universal doesn't know that service."); var c = new CloudDrive { Id = Guid.NewGuid().ToString("n")[..8], Kind = kind, Name = name, Password = key.Trim() }; try { await Ask(c, HttpMethod.Get, kind switch { "torbox" => Tb + "user/me", "realdebrid" => Rd + "rest/1.0/user", "premiumize" => Pm + "account/info", _ => Ad + "v4/user" }); } catch (IOException e) when (e.Message.Contains("signed Universal out")) { throw new IOException($"{name} didn't accept that key."); } return c; }
 
-    // ---------- the library ----------
-    async Task<Shelf> Of(CloudDrive c, bool fresh, CancellationToken ct)
-    {
-        if (shelves.TryGetValue(c.Id, out var s) && DateTime.UtcNow - s.Read < (fresh ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(20))) return s;
-        s = new() { Root = await Root(c, ct), Read = DateTime.UtcNow }; return shelves[c.Id] = s;
-    }
-    async Task<Node> Root(CloudDrive c, CancellationToken ct)
-    {
-        var l = new List<Node>();
-        switch (c.Kind)
-        {
-            case "torbox":
-                foreach (var (kind, id) in new[] { ("torrents", "torrent_id"), ("usenet", "usenet_id"), ("webdl", "web_id") })
-                    for (var from = 0; from < 20_000; from += 1000)
-                    {
-                        var page = L(await Ask(c, HttpMethod.Get, $"{Tb}{kind}/mylist?limit=1000&offset={from}", ct: ct)).ToList();
-                        foreach (var x in page.Where(x => Yes(x, "download_finished") && Yes(x, "download_present"))) l.Add(On(Item(S(x, "name"), L(P(x, "files")).Select(f => (S(f, "name") is { Length: > 0 } n ? n : S(f, "short_name"), N(f, "size"), $"{kind}|{id}|{S(x, "id")}|{S(f, "id")}"))), Date(x, "created_at")));
-                        if (page.Count < 1000) break;
-                    }
-                break;
-            case "alldebrid":
-            {
-                var ready = L(P(await Ask(c, HttpMethod.Post, Ad + "v4.1/magnet/status", Form(), ct), "magnets")).Where(m => N(m, "statusCode") == 4).ToList();
-                foreach (var some in ready.Chunk(50))
-                {
-                    var files = L(P(await Ask(c, HttpMethod.Post, Ad + "v4/magnet/files", Form([.. some.Select(m => ("id[]", S(m, "id")))]), ct), "magnets")).DistinctBy(m => S(m, "id")).ToDictionary(m => S(m, "id"), m => P(m, "files"));
-                    foreach (var m in some) if (files.TryGetValue(S(m, "id"), out var f)) l.Add(On(Item(S(m, "filename"), Flat(f, "")), Date(m, "completionDate")));
-                }
-                foreach (var x in L(P(await Ask(c, HttpMethod.Get, Ad + "v4/user/links", ct: ct), "links"))) if (S(x, "link") is { Length: > 0 } link) l.Add(new() { Name = Clean(S(x, "filename")), Size = N(x, "size"), Ref = link, When = Date(x, "date") });
-                break;
-            }
-            case "realdebrid":
-                foreach (var what in new[] { "torrents", "downloads" })
-                    for (var page = 1; page < 20; page++)
-                    {
-                        var some = L(await Ask(c, HttpMethod.Get, $"{Rd}rest/1.0/{what}?page={page}&limit=1000", ct: ct)).ToList();
-                        foreach (var x in some) if (what == "downloads") l.Add(new() { Name = Clean(S(x, "filename")), Size = N(x, "filesize"), Ref = S(x, "link"), When = Date(x, "generated") }); else if (S(x, "status") == "downloaded") l.Add(new() { Name = Clean(S(x, "filename")), Dir = true, Size = N(x, "bytes"), Ref = S(x, "id"), When = Date(x, "added") });
-                        if (some.Count < 1000) break;
-                    }
-                // What was fetched from an item is listed among the downloads as well. Once is enough.
-                l = [.. l.GroupBy(x => (x.Name, x.Dir)).Select(g => g.First())]; break;
-            case "premiumize": l = Content(await Ask(c, HttpMethod.Get, Pm + "folder/list", ct: ct)); break;
-        }
-        return Tidy(new() { Dir = true, Kids = [.. l.Where(x => x.Name.Length > 0 && (x.Dir || x.Ref.Length > 0))] });
-    }
-    static List<Node> Content(JsonElement? j) => [.. L(P(j, "content")).Select(x => new Node { Name = Clean(S(x, "name")), Dir = S(x, "type") == "folder", Size = N(x, "size"), Ref = S(x, "id"), When = Date(x, "created_at") })];
+    // ---------- what is in an item ----------
+    static List<Node> Content(JsonElement? j) => [.. L(P(j, "content")).Select(x => new Node { Name = Clean(S(x, "name")), Dir = S(x, "type") == "folder", Size = N(x, "size"), Ref = S(x, "id") })];
     static IEnumerable<(string, long, string)> Flat(JsonElement? files, string above) => L(files).SelectMany(f => P(f, "e") is { } inside ? Flat(inside, above + S(f, "n") + "/") : [(above + S(f, "n"), N(f, "s"), S(f, "l"))]);
     static string Clean(string s) => s.Replace('/', ' ').Replace('\\', ' ').Trim(); static string[] Parts(string s) => [.. s.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(p => p is not ("." or ".."))];
     /// <summary>One thing in the account as a folder, or as the file itself when that's all it is.</summary>
@@ -183,50 +137,76 @@ internal sealed class Debrid(Settings settings, HttpClient http)
         }
         else n.Kids = []; Tidy(n);
     }
-    async Task<Node> Find(CloudDrive c, string path, bool fresh, CancellationToken ct)
+    async Task Flatten(CloudDrive c, Node n, string above, List<Piece> l, int depth, CancellationToken ct)
     {
-        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries); var s = await Of(c, fresh, ct); var n = s.Root; if (parts.Length > 0 && s.Found.TryGetValue(parts[0], out var hit)) { n = new() { Dir = true, Kids = [hit] }; parts = parts[1..]; }
-        foreach (var p in parts) { await Open(c, n, ct); n = n.Kids?.FirstOrDefault(k => k.Name == p) ?? throw new IOException("That isn't in your account any more."); } await Open(c, n, ct); return n;
+        if (depth > 12 || l.Count > 20_000) throw new IOException("There are too many files in that one."); await Open(c, n, ct); foreach (var k in n.Kids!) if (k.Dir) await Flatten(c, k, above + k.Name + "/", l, depth + 1, ct); else l.Add(new(above + k.Name, k.Size, k.Ref));
     }
-    public async Task<List<CloudFile>> List(CloudDrive c, string path, CancellationToken ct = default) { var above = path.Trim('/') is { Length: > 0 } p ? p + "/" : ""; return [.. (await Find(c, path, above.Length == 0, ct)).Kids!.Select(k => k.At(above + k.Name))]; }
 
-    /// <summary>Everything in the account with all these words in its name.</summary>
-    public async Task<List<CloudFile>> Search(CloudDrive c, string words, CancellationToken ct = default)
+    // ---------- fetching a torrent ----------
+    internal sealed record Piece(string Path, long Size, string Ref);
+    /// <summary>How far the service is. Trouble means it gave up.</summary>
+    internal sealed record State(bool Ready, double Part, long Size, string? Name, bool Trouble = false);
+    /// <summary>Hands a magnet link to the service and returns what it calls the item.</summary>
+    public async Task<string> Add(CloudDrive c, string magnet, CancellationToken ct = default)
     {
-        var s = await Of(c, true, ct); var l = new List<CloudFile>();
-        if (c.Kind == "premiumize") { foreach (var n in Content(await Ask(c, HttpMethod.Get, Pm + "folder/search?q=" + Uri.EscapeDataString(words), ct: ct)).Take(200)) { var id = "~" + n.Ref; s.Found[id] = n; l.Add(n.At(id + "/" + n.Name)); } return l; }
-        void Look(Node n, string above) { foreach (var k in n.Kids ?? []) if (l.Count < 200) { if (Has(k.Name, words)) l.Add(k.At(above + k.Name)); else Look(k, above + k.Name + "/"); } } Look(s.Root, ""); return l;
+        var id = c.Kind switch
+        {
+            "torbox" => S(await Ask(c, HttpMethod.Post, Tb + "torrents/createtorrent", new MultipartFormDataContent { { new StringContent(magnet), "magnet" } }, ct), "torrent_id"),
+            "premiumize" => S(await Ask(c, HttpMethod.Post, Pm + "transfer/create", Form(("src", magnet)), ct), "id"),
+            "realdebrid" => S(await Ask(c, HttpMethod.Post, Rd + "rest/1.0/torrents/addMagnet", Form(("magnet", magnet)), ct), "id"),
+            // A yes from AllDebrid can still hold a no for the one thing that was asked.
+            "alldebrid" => L(P(await Ask(c, HttpMethod.Post, Ad + "v4/magnet/upload", Form(("magnets[]", magnet)), ct), "magnets")).Where(m => P(m, "error") is null).Select(m => S(m, "id")).FirstOrDefault() ?? "",
+            _ => throw new IOException("That account isn't connected any more.")
+        };
+        if (id.Length == 0) throw new IOException($"{Names[c.Kind!]} didn't take that one."); Log.Info("sent to " + c.Kind); return id;
     }
-    static string Plain(string s) => Regex.Replace(s.Normalize(NormalizationForm.FormD), @"\p{Mn}|['’]", "").ToLowerInvariant();
-    internal static bool Has(string name, string words) { var n = " " + Regex.Replace(Plain(name), @"[^\p{L}\p{N}]+", " "); var w = Regex.Split(Plain(words), @"[^\p{L}\p{N}]+").Where(x => x.Length > 0).ToList(); return w.Count > 0 && w.All(x => n.Contains(" " + x)); }
-
-    /// <summary>Puts something in the account. The service fetches it, and it's in the library once that's done.</summary>
-    public async Task Add(CloudDrive c, string magnet, CancellationToken ct = default)
+    public async Task<State> Look(CloudDrive c, string id, CancellationToken ct = default)
     {
         switch (c.Kind)
         {
-            case "torbox": await Ask(c, HttpMethod.Post, Tb + "torrents/createtorrent", new MultipartFormDataContent { { new StringContent(magnet), "magnet" } }, ct); break;
-            case "premiumize": await Ask(c, HttpMethod.Post, Pm + "transfer/create", Form(("src", magnet)), ct); break;
+            case "torbox":
+            {
+                var d = await Ask(c, HttpMethod.Get, $"{Tb}torrents/mylist?id={Uri.EscapeDataString(id)}&bypass_cache=true", ct: ct); if (d is { ValueKind: JsonValueKind.Array }) d = L(d).Cast<JsonElement?>().FirstOrDefault(); var state = S(d, "download_state");
+                return new(Yes(d, "download_finished") && Yes(d, "download_present"), D(d, "progress"), N(d, "size"), S(d, "name"), state.Contains("failed") || state.Contains("error") || state == "missingFiles");
+            }
             case "realdebrid":
             {
-                var id = S(await Ask(c, HttpMethod.Post, Rd + "rest/1.0/torrents/addMagnet", Form(("magnet", magnet)), ct), "id"); if (id.Length == 0) throw new IOException("Real-Debrid didn't take that one.");
-                // It waits for a choice of files, and only knows them once it has looked.
-                for (var i = 0; i < 10; i++) { var s = S(await Ask(c, HttpMethod.Get, Rd + "rest/1.0/torrents/info/" + Uri.EscapeDataString(id), ct: ct), "status"); if (s != "magnet_conversion") break; await Task.Delay(1000, ct); }
-                await Ask(c, HttpMethod.Post, Rd + "rest/1.0/torrents/selectFiles/" + Uri.EscapeDataString(id), Form(("files", "all")), ct); break;
+                var d = await Ask(c, HttpMethod.Get, Rd + "rest/1.0/torrents/info/" + Uri.EscapeDataString(id), ct: ct); var s = S(d, "status");
+                if (s == "waiting_files_selection") await Ask(c, HttpMethod.Post, Rd + "rest/1.0/torrents/selectFiles/" + Uri.EscapeDataString(id), Form(("files", "all")), ct); // it doesn't begin before it's told which files
+                return new(s == "downloaded", D(d, "progress") / 100, N(d, "bytes"), S(d, "filename"), s is "magnet_error" or "error" or "virus" or "dead");
             }
-            case "alldebrid": if (L(P(await Ask(c, HttpMethod.Post, Ad + "v4/magnet/upload", Form(("magnets[]", magnet)), ct), "magnets")).FirstOrDefault() is var m && (m.ValueKind != JsonValueKind.Object || P(m, "error") != null)) throw new IOException("AllDebrid didn't take that one."); break;
-            default: throw new IOException("Connect TorBox, Real-Debrid, Premiumize or AllDebrid first.");
+            case "premiumize": { var d = await Transfer(c, id, ct); var s = S(d, "status"); return new(s is "finished" or "seeding", D(d, "progress"), 0, S(d, "name"), s is "error" or "deleted" or "banned" or "timeout"); }
+            default: { var m = await Magnet(c, id, ct); var (n, size) = (N(m, "statusCode"), N(m, "size")); return new(n == 4, size > 0 ? (double)N(m, "downloaded") / size : 0, size, S(m, "filename"), n > 4); }
         }
-        Forget(c.Id); Log.Info("added to " + c.Kind);
+    }
+    static double D(JsonElement? x, string k) => P(x, k) is { } v && (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) || v.ValueKind == JsonValueKind.String && double.TryParse(v.GetString(), System.Globalization.CultureInfo.InvariantCulture, out d)) ? d : 0;
+    async Task<JsonElement?> Transfer(CloudDrive c, string id, CancellationToken ct) => L(P(await Ask(c, HttpMethod.Get, Pm + "transfer/list", ct: ct), "transfers")).Where(t => S(t, "id") == id).Cast<JsonElement?>().FirstOrDefault() ?? throw new GoneException("That isn't in your account any more.");
+    async Task<JsonElement?> Magnet(CloudDrive c, string id, CancellationToken ct) { var l = P(await Ask(c, HttpMethod.Post, Ad + "v4.1/magnet/status", Form(("id", id)), ct), "magnets"); return (l is { ValueKind: JsonValueKind.Object } ? l : L(l).Where(m => S(m, "id") == id).Cast<JsonElement?>().FirstOrDefault()) ?? throw new GoneException("That isn't in your account any more."); }
+    /// <summary>The files of an item that's ready.</summary>
+    public async Task<List<Piece>> Files(CloudDrive c, string id, CancellationToken ct = default)
+    {
+        Node top; var l = new List<Piece>();
+        switch (c.Kind)
+        {
+            case "torbox": { var d = await Ask(c, HttpMethod.Get, $"{Tb}torrents/mylist?id={Uri.EscapeDataString(id)}&bypass_cache=true", ct: ct); if (d is { ValueKind: JsonValueKind.Array }) d = L(d).Cast<JsonElement?>().FirstOrDefault(); top = Item(S(d, "name"), L(P(d, "files")).Select(f => (S(f, "name") is { Length: > 0 } n ? n : S(f, "short_name"), N(f, "size"), $"{id}|{S(f, "id")}"))); break; }
+            case "realdebrid": top = new() { Name = id, Dir = true, Ref = id }; break;
+            case "premiumize":
+            {
+                var t = await Transfer(c, id, ct); if (S(t, "file_id") is { Length: > 0 } file) { var f = await Ask(c, HttpMethod.Get, Pm + "item/details?id=" + Uri.EscapeDataString(file), ct: ct); top = new() { Name = Clean(S(f, "name")), Size = N(f, "size"), Ref = file }; }
+                else top = S(t, "folder_id") is { Length: > 0 } dir ? new() { Dir = true, Ref = dir } : throw new IOException("Premiumize didn't say where it put the files."); break;
+            }
+            default: { var m = L(P(await Ask(c, HttpMethod.Post, Ad + "v4/magnet/files", Form(("id[]", id)), ct), "magnets")).Cast<JsonElement?>().FirstOrDefault(); top = Item("item", Flat(P(m, "files"), "")); break; }
+        }
+        if (top.Dir) await Flatten(c, top, "", l, 0, ct); else l.Add(new(top.Name, top.Size, top.Ref)); return l.Count > 0 ? l : throw new IOException("There's nothing in that one.");
     }
 
     /// <summary>A direct address for one file, asked for right before it's needed because it runs out. Never written down.</summary>
-    public async Task<Uri> Link(CloudDrive c, string path, CancellationToken ct)
+    public async Task<Uri> Link(CloudDrive c, Piece n, CancellationToken ct)
     {
-        var n = await Find(c, path, false, ct); var url = "";
+        var url = "";
         switch (c.Kind)
         {
-            case "torbox": { var r = n.Ref.Split('|'); url = await Ask(c, HttpMethod.Get, $"{Tb}{r[0]}/requestdl?token={Uri.EscapeDataString(c.Password!)}&{r[1]}={r[2]}&file_id={r[3]}", ct: ct) is { ValueKind: JsonValueKind.String } u ? u.GetString()! : ""; break; }
+            case "torbox": { var r = n.Ref.Split('|'); url = await Ask(c, HttpMethod.Get, $"{Tb}torrents/requestdl?token={Uri.EscapeDataString(c.Password!)}&torrent_id={r[0]}&file_id={r[1]}", ct: ct) is { ValueKind: JsonValueKind.String } u ? u.GetString()! : ""; break; }
             case "realdebrid": url = S(await Ask(c, HttpMethod.Post, Rd + "rest/1.0/unrestrict/link", Form(("link", n.Ref)), ct), "download"); break;
             case "premiumize": url = S(await Ask(c, HttpMethod.Get, Pm + "item/details?id=" + Uri.EscapeDataString(n.Ref), ct: ct), "link"); break;
             case "alldebrid":
@@ -235,6 +215,8 @@ internal sealed class Debrid(Settings settings, HttpClient http)
                 for (var i = 0; url.Length == 0 && N(d, "delayed") > 0 && i < 24; i++) { await Task.Delay(5000, ct); var w = await Ask(c, HttpMethod.Post, Ad + "v4/link/delayed", Form(("id", S(d, "delayed"))), ct); url = S(w, "link"); if (N(w, "status") == 3) break; } break;
             }
         }
-        return Uri.TryCreate(url, UriKind.Absolute, out var to) && to.Scheme == "https" ? to : throw new IOException($"{Names[c.Kind!]} didn't give a link for {n.Name}.");
+        return Uri.TryCreate(url, UriKind.Absolute, out var to) && to.Scheme == "https" ? to : throw new IOException($"{Names[c.Kind!]} didn't give a link for {n.Path.Split('/')[^1]}.");
     }
 }
+/// <summary>The service no longer has it, so asking again is no use.</summary>
+internal sealed class GoneException(string message) : IOException(message);

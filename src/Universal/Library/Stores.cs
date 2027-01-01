@@ -188,6 +188,24 @@ internal static class Stores
         return null;
     }
 
+    /// <summary>Setups that leave the folder out still say where their icon or their uninstaller is.</summary>
+    internal static string FolderOf(string place, string icon, string remove)
+    {
+        place = place.Trim().Trim('"'); if (place.Length > 3) return place;
+        foreach (var s in new[] { icon, remove }) if (Regex.Match(s.Trim(), "^\"?([a-z]:\\\\[^\"]+?\\.(exe|ico))", RegexOptions.IgnoreCase) is { Success: true } m) return Path.GetDirectoryName(m.Groups[1].Value) ?? "";
+        return "";
+    }
+    /// <summary>The folders Windows lists as holding installed programs. What's there after a setup and wasn't before is what it installed.</summary>
+    public static HashSet<string> InstalledIn()
+    {
+        var l = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (_, k) in Installs())
+        {
+            string V(string n) => k.GetValue(n)?.ToString() ?? ""; var at = Util.Norm(FolderOf(V("InstallLocation"), V("DisplayIcon"), V("UninstallString"))); if (at.Length > 4 && !new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.CommonProgramFiles, Environment.SpecialFolder.CommonProgramFilesX86 }.Any(f => Util.Under(at, Environment.GetFolderPath(f)))) l.Add(at);
+        }
+        return l;
+    }
+
     // ---------- Microsoft Store / Xbox ----------
     /// <summary>Xbox app installs keep a readable MicrosoftGame.config next to the game, even where WindowsApps itself is locked down.</summary>
     static IEnumerable<Entry> XboxGames()

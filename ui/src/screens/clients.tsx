@@ -7,7 +7,7 @@ import type { Spot } from "../deck";
 import { say } from "../words";
 import { asleep, fail, forget, jobs, toast, type Job } from "../state";
 import { stageText } from "./store";
-import { CloudDrives } from "./cloud";
+import { TorrentSettings } from "./torrents";
 
 /** The stores' own apps: which are here, how many games each has brought, and getting one that isn't. */
 export interface Client { id: string; name: string; admin: boolean; quiet: boolean; here: boolean; games: number; installed: number; waiting: boolean; job?: Job | null }
@@ -23,7 +23,7 @@ export function StoreApps() {
   const l = useClients(); if (!l) return <Bulbs />; const here = l.filter((c) => c.here), rest = l.filter((c) => !c.here);
   const row = (c: Client) => { const j = jobOf(c); return <Item key={c.id} title={<span translate={false}>{c.name}</span>} note={c.here ? count(c) : undefined} value={busy(j) ? stage(j!) : c.here ? undefined : "Install"} onClick={() => { setting.value = c.id; }} />; };
   return <>{here.length > 0 && <><h2>On this PC</h2><p class="lead">Universal keeps an eye on these. Games you buy, install or remove show up here by themselves.</p>{here.map(row)}</>}
-    {rest.length > 0 && <><h2>Get another store</h2><p class="lead">Universal downloads the store's own setup, checks who signed it and brings in your games once you've signed in.</p>{rest.map(row)}</>}<CloudDrives /></>;
+    {rest.length > 0 && <><h2>Get another store</h2><p class="lead">Universal downloads the store's own setup, checks who signed it and brings in your games once you've signed in.</p>{rest.map(row)}</>}<TorrentSettings /></>;
 }
 export const clientSpots = (l: Client[] | null): Spot[] => [...(l ?? [])].sort((a, b) => Number(b.here) - Number(a.here)).map((c) => glyphSpot("client:" + c.id, c.name, c.here ? "\uE719" : "\uE896", line(c), () => { setting.value = c.id; }));
 
