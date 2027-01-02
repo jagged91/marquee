@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs on the .NET Framework that comes with Windows, so the setup program needs nothing installed first.
+       With -p:Payload=<zip> it's the setup program. Without, it's the small one that removes Summa again. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>Summa.Setup</RootNamespace>
+    <AssemblyName>Uninstall</AssemblyName>
+    <AssemblyName Condition="'$(Payload)' != ''">Summa-Setup</AssemblyName>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\Summa\Summa.csproj')), '(?&lt;=&lt;Version&gt;)[\d.]+'))</Version>
+    <Product>Summa</Product>
+    <AssemblyTitle>Summa setup</AssemblyTitle>
+    <ApplicationIcon>..\Summa\Assets\summa.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Windows.Forms" />
+    <Resource Include="..\Summa\Assets\summa.ico" Link="summa.ico" />
+    <EmbeddedResource Include="words.txt" LogicalName="words" />
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload" Condition="'$(Payload)' != ''" />
+  </ItemGroup>
+</Project>

@@ -42,7 +42,7 @@ export function systemCounts() { const m = new Map<string, number>(); const met 
 
 export function NothingYet() {
   return scan.value.running ? <Empty title="Looking for your games" body="They'll appear here as they're found. Big or slow drives take a few minutes."><Bulbs /></Empty>
-    : <Empty title="No games found yet" body="Universal can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed."><div class="pair" data-row><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button><button class="big ghost" data-f onClick={() => { screen.value = { name: "store" }; }}>Open the store</button><button class="big ghost" data-f onClick={() => { settingsAt.value = "stores"; screen.value = { name: "settings" }; }}>Install Steam, GOG or another</button></div></Empty>;
+    : <Empty title="No games found yet" body="Summa can search every drive for games, ROMs, emulators and launchers. It only reads; nothing is moved or changed."><div class="pair" data-row><button class="big" data-f data-auto onClick={() => call("scan", { full: true })}>Search this PC</button><button class="big ghost" data-f onClick={() => { screen.value = { name: "store" }; }}>Open the store</button><button class="big ghost" data-f onClick={() => { settingsAt.value = "stores"; screen.value = { name: "settings" }; }}>Install Steam, GOG or another</button></div></Empty>;
 }
 
 /** The tabs are the quick ways in. Everything finer is behind Filter. */
@@ -51,7 +51,8 @@ export function Games() {
   const items = useMemo(() => listed("games"), [here.value, library.value, v]), all = installed(shown.value, f).filter((e) => e.kind === "game" || e.kind === "port");
   usePad((b) => { if (b !== "view") return false; sfx.select(); setSheet("filter"); return true; }, []); useOwned();
   if (!shown.value.some((e) => e.kind === "game" || e.kind === "port")) return <NothingYet />;
-  const sources = [...new Set(all.map((e) => (e.kind === "port" ? "port" : e.source === "startmenu" ? "pc" : e.source)))], only = f.pick.source?.length === 1 && busy(f) === 1 ? f.pick.source[0] : null, preset = settings.value.presets.find((p) => JSON.stringify(p.filter) === JSON.stringify(f) && busy(f) > 0), one = busy(f) === 1;
+  // The stores first, then everything that was found on the drives, then PC versions of console games.
+  const after = (k: string) => (k === "port" ? 2 : k === "pc" || k === "github" ? 1 : 0), sources = [...new Set(all.map((e) => (e.kind === "port" ? "port" : e.source === "startmenu" ? "pc" : e.source)))].sort((a, b) => after(a) - after(b)), only = f.pick.source?.length === 1 && busy(f) === 1 ? f.pick.source[0] : null, preset = settings.value.presets.find((p) => JSON.stringify(p.filter) === JSON.stringify(f) && busy(f) > 0), one = busy(f) === 1;
   const go = (filter: Filter) => setView("games", { ...v, filter });
   const tab = (k: string, t: string, on: boolean, act: () => void) => <button key={k} class={on ? "on" : ""} data-f onClick={act}>{t}</button>;
   return <>{sel.bar ?? <div class="tabs"><div data-row data-scroll="x">
@@ -109,7 +110,7 @@ export function EmuItem({ emus, chosen, set }: { emus: Copy[]; chosen?: string; 
   return <><Item title="Plays with" value={now.name} onClick={() => setOpen(true)} />{open && <Copies title="Play these games with" list={emus} chosen={now.key} onClose={() => setOpen(false)} set={(k) => { set(k!); setOpen(false); }} />}</>;
 }
 
-/** Everything that isn't a game. Streaming sites open in Universal's own browser, where the controller works. */
+/** Everything that isn't a game. Streaming sites open in Summa's own browser, where the controller works. */
 export function Apps() {
   const [pick, setPick] = useState(false), [tools, setTools] = useState(false), have = settings.value.sites, cloud = SITES.filter((s) => s[4] === "cloud");
   const of = (k: Kind) => shown.value.filter((e) => e.kind === k && !mediaOf(e)).sort(byName), extra = of("tool");
@@ -118,7 +119,7 @@ export function Apps() {
     { title: "Launchers and stores", spots: of("launcher").map(appSpot) }, { title: "Apps", spots: of("app").map(appSpot) }, { title: "Emulators", spots: of("emulator").filter((e) => e.source !== "github").map(appSpot) },
     { title: "Cloud gaming", spots: [...cloud.filter(([id]) => have.includes(id)).map(siteSpot), glyphSpot("add-site", "Add a service", "\uE710", "Xbox Cloud Gaming, GeForce NOW and Luna", () => setPick(true))] },
     { title: "Everything else", spots: !extra.length ? [] : tools ? extra.map(appSpot) : [glyphSpot("tools", "Show them", "\uE712", `${extra.length.toLocaleString()} other programs found on this PC`, () => setTools(true))] },
-  ]} />{pick && <Sheet label="Cloud gaming" side onClose={() => setPick(false)} hints={[["a", "On or off"], ["b", "Done"]]}><h1>Cloud gaming</h1><p class="lead">These open in Universal's browser. Sign in once and it remembers you.</p>{cloud.map(([id, name]) => <Toggle key={id} title={name} on={have.includes(id)} set={() => flipSite(id)} />)}</Sheet>}</>;
+  ]} />{pick && <Sheet label="Cloud gaming" side onClose={() => setPick(false)} hints={[["a", "On or off"], ["b", "Done"]]}><h1>Cloud gaming</h1><p class="lead">These open in Summa's browser. Sign in once and it remembers you.</p>{cloud.map(([id, name]) => <Toggle key={id} title={name} on={have.includes(id)} set={() => flipSite(id)} />)}</Sheet>}</>;
 }
 
 const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
@@ -126,7 +127,7 @@ interface GameInfo { hwnd?: string; can: string[]; states: { slot: number; at: s
 
 // ---------- options for one entry ----------
 export interface Copy { key: string; name: string; folder: string; managed: boolean }
-interface Details extends PerGame { path: string; dir?: string; emulators?: Copy[]; chosen?: string; uses?: string; command?: string; canResume: boolean; canTune: boolean; canPads: boolean; steam: boolean; github?: string }
+interface Details extends PerGame { path: string; dir?: string; emulators?: Copy[]; chosen?: string; uses?: string; command?: string; canResume: boolean; canTune: boolean; canPads: boolean; steam: boolean; github?: string; direct?: boolean }
 const tri = (v?: boolean | null) => (v === undefined || v === null ? "" : v ? "on" : "off");
 /** Follows the setting for all games, or overrides it for this one. */
 const Tri = ({ title, note, value, all, set }: { title: string; note?: string; value?: boolean | null; all: boolean; set: (v: boolean | null) => void }) => <Pick title={title} note={note} value={tri(value)} options={[["", `Same as other games (${all ? "on" : "off"})`], ["on", "On"], ["off", "Off"]]} set={(v) => set(v === "" ? null : v === "on")} />;
@@ -158,7 +159,7 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
   if (sub === "states") return <Sheet key="states" label="Save states" side onClose={() => setSub("")}><h1>Save states</h1>{game!.states.map((s, i) => <button class="moment" key={s.slot} data-f data-auto={i === 0 ? "" : undefined} onClick={() => { close(); launch(e, -1, s.slot); }}>{s.shot && <img src={art(s.shot)} alt="" />}<span><b>{s.slot < 0 ? "Where you left off" : "Your save"}</b><small>{when(s.at)}</small></span></button>)}</Sheet>;
   if (sub === "args") { const save = () => { change({ args: text }); setSub("advanced"); }; return <Sheet key="edit" label="Edit" onClose={() => setSub("advanced")}><h1>Launch options</h1><p class="lead">Added to the end when it starts.{d?.command && <> To replace the whole line instead, include {"{ImagePath}"}. Right now it is <code>{d.command}</code></>}</p><Field auto value={text} set={setText} placeholder="For example -windowed" onEnter={save} /><Item title="Save" onClick={save} />{d?.args && <Item title="Clear" onClick={() => { change({ args: "" }); setSub("advanced"); }} />}</Sheet>; }
   if (sub === "uninstall" && e.recomp) return <Gone id={e.recomp} name={e.name} theirs={false} onClose={() => { setSub("more"); }} />;
-  if (sub === "uninstall") return d?.github ? <Ask title={`Uninstall ${e.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("store.uninstall", { repo: d!.github }).then(() => toast(`${e.name} was moved to the Recycle Bin`)).catch(fail); }} />
+  if (sub === "uninstall") return d?.github || d?.direct ? <Ask title={`Uninstall ${e.name}?`} body="Its folder goes to the Recycle Bin, including any saves kept inside it." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); (d!.direct ? call("entry.uninstall", { id: e.id }) : call("store.uninstall", { repo: d!.github })).then(() => toast(`${e.name} was moved to the Recycle Bin`)).catch(fail); }} />
     : <Ask title={`Uninstall ${e.name}?`} body="Its own uninstaller or store opens and asks you to confirm. Your play time and notes stay here." yes="Uninstall" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.uninstall", { id: e.id }).catch(fail); }} />;
   if (sub === "gone") return <Ask title={`Remove ${e.name}?`} more={several ? say("Only this edition: {0}").replace("{0}", say(which!)) : undefined} body="It leaves your library and scans won't bring it back. Nothing is deleted from the disk. Undo it in Settings, under Library." yes="Remove" danger onClose={() => setSub("more")} onYes={() => { gone(); call("entry.banish", { ids: [e.id] }).then(() => toast(`Removed ${e.name}`)).catch(fail); }} />;
   if (sub === "recomp") return <Care id={e.recomp} e={e} game={e.tile} onClose={() => setSub("")} onExit={close} />;
@@ -168,7 +169,7 @@ export function Options({ e: seed, at = "", onClose }: { e: Entry; at?: Sub; onC
   if (sub === "art") return <Artwork e={e} onClose={() => setSub("more")} />;
   if (sub === "lists") return <Lists e={e} onClose={() => setSub("more")} />;
   if (sub === "advanced") return <Advanced e={e} args={d?.args} onArgs={() => { setText(d?.args ?? ""); setSub("args"); }} onClose={() => setSub("settings")} />;
-  if (sub === "more") return <More e={e} which={which} path={d?.path && /^[a-z]:/i.test(d.path) ? d.path : d?.dir} github={d?.github} onExit={close} onClose={() => setSub("")} onSub={setSub} onFiles={() => { close(); page.value = null; jumpTo.value = d!.path && /^[a-z]:/i.test(d!.path) ? d!.path.replace(/\\[^\\]+$/, "") : d!.dir!; screen.value = { name: "files" }; }} />;
+  if (sub === "more") return <More e={e} which={which} path={d?.path && /^[a-z]:/i.test(d.path) ? d.path : d?.dir} github={d?.github} direct={d?.direct} onExit={close} onClose={() => setSub("")} onSub={setSub} onFiles={() => { close(); page.value = null; jumpTo.value = d!.path && /^[a-z]:/i.test(d!.path) ? d!.path.replace(/\\[^\\]+$/, "") : d!.dir!; screen.value = { name: "files" }; }} />;
   if (sub === "retro") return <GameTuning e={e} value={d?.retro ?? {}} now={!!game?.hwnd && changed && !!d?.canResume} later={!!game?.hwnd && !d?.canResume} onNow={() => { close(); quick.value = null; call("game.rejoin", { id: e.id }).catch(fail); }} set={(retro) => { setChanged(true); change({ retro: Object.keys(retro).length ? retro : null }); }} onClose={() => setSub("settings")} />;
   if (sub === "settings") return <Sheet key="settings" label="Game settings" side onClose={() => (at === "settings" ? close() : setSub(""))}><h1>Settings for {e.name}</h1>{several && <p class="lead">{say("Only this edition: {0}").replace("{0}", say(which!))}</p>}
     {d?.emulators && d.emulators.length > 0 && <Item auto title="Emulator" value={d.uses} note={d.chosen ? "Only for this game" : undefined} onClick={() => setSub("emulator")} />}

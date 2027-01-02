@@ -31,6 +31,20 @@ export function focus(el: HTMLElement | null | undefined, instant = false) {
   return true;
 }
 
+/**
+ * A held direction moves faster than the browser's own smooth scrolling, which starts over at every step and falls behind. So while it's
+ * held the page is moved here: smoothly, but never further behind than keeps the focused item on screen.
+ */
+let held = false, letGo = 0; const chases = new Map<HTMLElement, { to: number; at: number; then: number }>();
+function chase(p: HTMLElement, to: number) {
+  const on = chases.get(p); to = Math.max(0, Math.min(p.scrollHeight - p.clientHeight, to)); if (on) { on.to = to; return; } chases.set(p, { to, at: p.scrollTop, then: performance.now() }); p.scrollTo({ top: p.scrollTop, behavior: "instant" });
+  const step = (now: number) => {
+    const c = chases.get(p); if (!c) return; const dt = Math.min(50, Math.max(1, now - c.then)), behind = p.clientHeight * 0.1; c.then = now; let left = (c.to - c.at) * Math.exp(-dt / 55); if (Math.abs(left) > behind) left = Math.sign(left) * behind; if (Math.abs(left) < 0.5) left = 0;
+    c.at = c.to - left; p.scrollTo({ top: c.at, behavior: "instant" }); if (left) requestAnimationFrame(step); else chases.delete(p);
+  };
+  requestAnimationFrame(step);
+}
+
 /** Keeps the focused item comfortably inside its scrollers instead of glued to the edge. */
 function reveal(el: HTMLElement, instant: boolean) {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -45,12 +59,14 @@ function reveal(el: HTMLElement, instant: boolean) {
       if (r.left < c.left + pad) d = r.left - c.left - pad; else if (r.right > c.right - pad) d = r.right - c.right + pad;
       if (d) p.scrollTo({ left: p.scrollLeft + d, behavior });
     } else {
-      if (el.closest("[data-top]")) { p.scrollTo({ top: 0, behavior }); continue; }
-      const block = el.closest<HTMLElement>("[data-block]") ?? el, b = block.getBoundingClientRect(), pad = c.height * 0.2; let d = 0;
+      if (el.closest("[data-top]")) { if (held && !instant) chase(p, 0); else { chases.delete(p); p.scrollTo({ top: 0, behavior }); } continue; }
+      const block = el.closest<HTMLElement>("[data-block]") ?? el, q = block.getBoundingClientRect(), pad = c.height * 0.2; let d = 0;
+      // Where it will be once the page has caught up.
+      const ahead = (chases.get(p)?.to ?? p.scrollTop) - p.scrollTop, b = { top: q.top - ahead, bottom: q.bottom - ahead, height: q.height };
       if (el.closest(".grid")) { const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), huge = document.documentElement.dataset.big === "2", up = c.top + rem * (huge ? 7.4 : 12.4), low = c.bottom - rem * (huge ? 9 : 12); if (b.top < up) d = b.top - up; else if (b.bottom > low) d = b.bottom - low; }
-      else if (b.height > c.height - pad) d = r.top - c.top - pad;
+      else if (b.height > c.height - pad) d = r.top - ahead - c.top - pad;
       else if (b.top < c.top + pad * 0.6) d = b.top - c.top - pad * 0.6; else if (b.bottom > c.bottom - pad * 0.7) d = b.bottom - c.bottom + pad * 0.7;
-      if (d) p.scrollTo({ top: p.scrollTop + d, behavior });
+      if (!d) continue; const to = p.scrollTop + ahead + d; if (held && !instant) chase(p, to); else { chases.delete(p); p.scrollTo({ top: to, behavior }); }
     }
   }
 }
@@ -71,7 +87,9 @@ export function move(dir: "up" | "down" | "left" | "right"): boolean {
   // Up and down stay in the part they're in: a settings page never runs on into the list next to it.
   const zone = horizontal ? null : from.closest<HTMLElement>("[data-zone]"), box = horizontal ? null : scroller(from);
   if (box && strayed) { strayed = false; if (!inView(from, box)) { const seen = all(zone ?? box).filter((e) => inView(e, box)), to = dir === "down" ? seen[0] : seen[seen.length - 1]; if (to) return focus(to); return slide(box, dir); } }
-  const pool = all(horizontal && row ? row : zone ?? layer()).filter((e) => e !== from && (horizontal || !row || !row.contains(e)));
+  // A row that's too long goes on underneath. Left and right follow it from one line to the next; up and down cross between its lines.
+  const apart = (e: HTMLElement) => { const b = e.getBoundingClientRect(); return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) < Math.min(a.height, b.height) * 0.3; };
+  const pool = all(horizontal && row ? row : zone ?? layer()).filter((e) => e !== from && (horizontal ? !row || !apart(e) : !row || !row.contains(e) || apart(e)));
   let best: HTMLElement | null = null, score = Infinity;
   for (const e of pool) {
     const b = e.getBoundingClientRect(); let main: number, off: number;
@@ -88,6 +106,7 @@ export function move(dir: "up" | "down" | "left" | "right"): boolean {
     const s = main + off * (horizontal ? 3 : 0.9);
     if (s < score) { score = s; best = e; }
   }
+  if (!best && horizontal && row) { const line = all(row), to = line[line.indexOf(from) + (dir === "right" ? 1 : -1)]; if (to && apart(to)) best = to; }
   if (!best) return !!box && slide(box, dir);
   if (!horizontal) { const r = best.closest<HTMLElement>("[data-row]"), m = r && r !== row ? rowMemory.get(r) : null; if (m?.isConnected && visible(m)) best = m; }
   return focus(best);
@@ -122,6 +141,7 @@ on("stick", (d: { y: number }) => {
 const isText = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type === "text";
 
 export function press(b: Button, repeat = false) {
+  held = repeat; document.documentElement.toggleAttribute("data-held", repeat); clearTimeout(letGo); if (repeat) letGo = window.setTimeout(() => document.documentElement.removeAttribute("data-held"), 250);
   const floor = Math.max(0, ...floors); for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i].id > floor && handlers[i].h(b, repeat)) return;
   switch (b) {
     case "up": case "down": case "left": case "right": move(b) ? sfx.move() : !repeat && sfx.edge(); break;

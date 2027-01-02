@@ -19,8 +19,8 @@ export function Themes({ onClose }: { onClose: () => void }) {
   </div></Sheet>;
 }
 
-export const FONTS: [string, string, string][] = [["universal", "Universal", "Light and open"], ["marquee", "Marquee", "Tall and bright, like a cinema sign"], ["clean", "Clean", "Simple and modern"], ["round", "Rounded", "Soft and friendly"], ["grotesque", "Poster", "A bit of character"], ["story", "Storybook", "Classic, with serifs"], ["speed", "Speed", "Sporty and technical"], ["space", "Space", "Wide and futuristic"], ["arcade", "Arcade", "Pixels"], ["read", "Easy to read", "Extra clear letters"], ["windows", "Windows", "The same as your PC"]];
-export const fontName = (id: string) => FONTS.find((f) => f[0] === id)?.[1] ?? "Universal";
+export const FONTS: [string, string, string][] = [["summa", "Summa", "Light and open"], ["marquee", "Marquee", "Tall and bright, like a cinema sign"], ["clean", "Clean", "Simple and modern"], ["round", "Rounded", "Soft and friendly"], ["grotesque", "Poster", "A bit of character"], ["story", "Storybook", "Classic, with serifs"], ["speed", "Speed", "Sporty and technical"], ["space", "Space", "Wide and futuristic"], ["arcade", "Arcade", "Pixels"], ["read", "Easy to read", "Extra clear letters"], ["windows", "Windows", "The same as your PC"]];
+export const fontName = (id: string) => FONTS.find((f) => f[0] === id)?.[1] ?? "Summa";
 /** Moving over one tries it on everything. */
 export function Fonts({ onClose }: { onClose: () => void }) {
   const root = document.documentElement; useEffect(() => () => { root.dataset.font = settings.value.font; }, []);

@@ -18,7 +18,7 @@ export function Clashes() {
     if (c.fix === "gamebar") { call("gamebar", { on: false }).then(() => setOff([...off, c.id])).catch(fail); return; }
     call(c.fix === "gaming" ? "winsettings" : "steam.settings", { page: c.fix === "gaming" ? "gaming-gamebar" : c.fix === "steam" ? "controller" : "interface" }).then(() => { asleep.value = true; }).catch(fail);
   };
-  return <Sheet label="Other programs want the home button" onClose={close}><h1>Other programs want the home button</h1><p class="lead">Universal opens its quick menu with it. These settings make something else open too, so turn them off.</p>
+  return <Sheet label="Other programs want the home button" onClose={close}><h1>Other programs want the home button</h1><p class="lead">Summa opens its quick menu with it. These settings make something else open too, so turn them off.</p>
     {l.map((c, i) => <Item key={c.id} auto={i === 0} title={c.title} note={c.body} value={off.includes(c.id) ? "✓" : c.fix === "gamebar" ? "Turn off" : c.fix === "gaming" ? "Open settings" : "Open Steam"} onClick={() => { if (!off.includes(c.id)) fix(c); }} />)}
     <Item title="Done, don't show these again" note="They stay in Settings, under Controllers" onClick={() => { setSettings({ settled: [...new Set([...settings.value.settled, ...l.map((c) => c.id)])] }); close(); }} />
     <Item title="Remind me next time" onClick={close} /></Sheet>;

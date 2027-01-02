@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\summa.ico</ApplicationIcon>
+    <AssemblyName>Summa</AssemblyName>
+    <Version>0.10.0</Version>
+    <Product>Summa</Product>
+    <Description>Summa - play everything</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
+    <PackageReference Include="MonoTorrent" Version="3.0.2" />
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+    <!-- Reads a Playnite library when somebody brings theirs along. -->
+    <PackageReference Include="LiteDB" Version="5.0.21" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\data\*.json;..\..\data\*.jpg" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\ui\dist\**\*" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Assets\summa.ico" />
+    <InternalsVisibleTo Include="Summa.Tests" />
+  </ItemGroup>
+  <!-- Versions up to 0.5.4 were called Marquee and up to 0.10 Universal. Their updaters and their shortcuts look for those file names. -->
+  <Target Name="FormerName" AfterTargets="Publish"><Copy SourceFiles="$(PublishDir)Summa.exe" DestinationFiles="$(PublishDir)Marquee.exe" /><Copy SourceFiles="$(PublishDir)Summa.exe" DestinationFiles="$(PublishDir)Universal.exe" /><Copy SourceFiles="$(PublishDir)Summa.dll" DestinationFiles="$(PublishDir)Universal.dll" /></Target>
+  <!-- The list of what belongs to Summa. Setup and updates go by it, so they never touch a file that isn't on it. -->
+  <Target Name="FileList" AfterTargets="Publish" DependsOnTargets="FormerName">
+    <Copy SourceFiles="..\..\LICENSE;..\..\README.md;..\..\THIRD_PARTY.md" DestinationFolder="$(PublishDir)" />
+    <ItemGroup><Mine Include="$(PublishDir)**\*" Exclude="$(PublishDir)files.txt" /></ItemGroup>
+    <WriteLinesToFile File="$(PublishDir)files.txt" Lines="@(Mine->'%(RecursiveDir)%(Filename)%(Extension)')" Overwrite="true" />
+  </Target>
+</Project>

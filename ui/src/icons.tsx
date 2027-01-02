@@ -25,7 +25,7 @@ const ART: Record<string, string> = {
   nintendo_famicom_disk: "p M14 5H45L53 13V56A3 3 0 0 1 50 59H14A3 3 0 0 1 11 56V8A3 3 0 0 1 14 5Z;-r 21 5 20 18 1.5;~r 33 8.5 4.5 11 1;-r 17.5 33 29 21 2;l 23 40 41 40 2.4;l 23 47 34 47 2.4",
   nintendo_super_nes: "m M32.5 18.5H32H17.2A14.2 14.2 0 1 0 27.2 42.8C28.6 41.3 30 40.7 32 40.7H32.5Z;-d 17.2 32.7 6.6;-c 46.8 26.7 3;-c 46.8 38.7 3;-c 40.8 32.7 3;-c 52.8 32.7 3;-l 27.2 35 29.6 31.8 2.4;-l 33 35 35.4 31.8 2.4",
   nintendo_64: "m M32.5 7.5H32C26.8 7.5 22.6 8.6 18.8 10.9C10.2 11.4 4 16.4 2.9 24.4C1.9 31.8 3 41.6 5.2 49.2C6.8 54.6 12.6 54.6 13.9 49.2C15 44.4 15.3 40.8 17 37.6C18.8 34.4 23.2 34.9 24 38.8C24.9 43.2 25.2 49.2 26.2 54.4C27 58.6 29.4 60.5 32 60.5H32.5Z;-d 13.3 23.4 5.6;-j 32 33.6 5.2;-c 32 18.8 2.2;-c 42.4 31.2 2.3;-c 40.3 24.9 2.3;" + FACE4(51.2, 22.6, 4.3, 1.9),
-  nintendo_gamecube: "m M32.5 13.5H32H28C25.5 10.5 20.5 9.6 15.5 10.4C8 11.8 4.6 17.6 3.8 25.4C3 34 3.8 44 6.4 50.6C8.2 55.2 13.4 54.8 14.8 50.2C16 46.2 16.8 43.6 20.8 42.8C25.2 44.2 28.6 41.6 30 38.6H32.5Z;-j 14.8 23.2 6;-c 47.8 23.6 4.8;-c 41 28 2;-p M53.7 18.3C56.3 20.6 57 24.4 55.5 27.5L58 28.7C60 24.5 59 19.3 55.5 16.2Z;-p M43 17.6C45.4 15.5 49 15 51.8 16.6L53.2 14.1C49.4 12 44.5 12.6 41.2 15.5Z;-d 24 35.4 4.4;-j 40.4 36 3.7;-c 32 22.4 1.9",
+  nintendo_gamecube: "p M19 12V6.5A3.5 3.5 0 0 1 22.5 3H41.5A3.5 3.5 0 0 1 45 6.5V12H40V8H24V12Z;p M12.5 11H51.5A3 3 0 0 1 54.4 13.3L58 26.5H6L9.6 13.3A3 3 0 0 1 12.5 11Z;-e 32 18.9 15.5 6.3;e 32 18.4 13 4.7;r 5 28.5 54 32.5 3.5;-c 14.2 39 4.2;-c 26.1 39 4.2;-c 37.9 39 4.2;-c 49.8 39 4.2;c 14.2 39 1.8;c 26.1 39 1.8;c 37.9 39 1.8;c 49.8 39 1.8;-r 10 48.5 20 5.6 1.2;-r 34 48.5 20 5.6 1.2",
   nintendo_wii: "r 22.5 3 19 58 5;-d 32 13 5.2;-c 32 25 4;-c 26.8 34 1.5;-c 32 34 1.5;-c 37.2 34 1.5;-l 28 40 36 40 1.5;-c 32 47 2.3;-c 32 54 2.3",
   nintendo_wiiu: "p M14 14H50C57 14 62 20 62 32C62 44 57 50 50 50H14C7 50 2 44 2 32C2 20 7 14 14 14Z;s 17.5 18.5 29 21 1.8;-j 10 23.5 4;-j 54 23.5 4;-d 10 36 4.4;" + FACE4(54, 36, 3.3, 1.6) + ";-c 32 45 1.9",
   nintendo_switch: "p M16.5 11H12A9 9 0 0 0 3 20V44A9 9 0 0 0 12 53H16.5Z;p M47.5 11H52A9 9 0 0 1 61 20V44A9 9 0 0 1 52 53H47.5Z;r 18.5 11 27 42 1;s 21 14.5 22 35 1;-j 9.8 22 3.7;" + FACE4(9.8, 36, 3.3, 1.5) + ";-j 54.2 40 3.7;" + FACE4(54.2, 25, 3.3, 1.5),
@@ -151,6 +151,6 @@ export function PlatformIcon({ id, class: c }: { id?: string | null; class?: str
   return <svg class={`plat ${c ?? ""}`} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 /** The app's own mark. */
-export const Mark = ({ class: c }: { class?: string }) => <svg class={`mark ${c ?? ""}`} viewBox="0 0 64 64" aria-hidden="true"><path d="M16 12V33A16 16 0 0 0 48 33V12" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" /><circle cx="32" cy="28" r="7.6" fill="var(--lamp)" /></svg>;
+export const Mark = ({ class: c }: { class?: string }) => <svg class={`mark ${c ?? ""}`} viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4L62 56H2Z" fill="currentColor" /></svg>;
 /** Which console it came from, and that it now runs without one. */
 export const Rebuilt = ({ system }: { system?: string }) => <span class="rebuilt" aria-label="Rebuilt for PC">{system && system !== "pc" && <><PlatformIcon id={system} /><u>→</u></>}<PlatformIcon id="pc" /></span>;

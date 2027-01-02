@@ -4,14 +4,14 @@ import { call, on } from "../bridge";
 import { focusFirst } from "../nav";
 import { sfx } from "../sfx";
 import { say } from "../words";
-import { Ask, Bulbs, Doing, Empty, Facts, Item, Sheet, size, usePad, Write } from "../components";
+import { Ask, Bulbs, Doing, Empty, Facts, Item, Sheet, size, usePad, Write, Working } from "../components";
 import { Behind, Deck, sized, type Shelf, type Spot } from "../deck";
 import { PlatformIcon } from "../icons";
 import { brief, look, Recomps, recompSpot, type Brief } from "./recomps";
 import { clientSpots, useClients } from "./clients";
-import { freeShelves, leaveShops, shopFront, shopShelves, soldSpot, useShops, type Sold } from "./shops";
+import { freeShelves, leaveShops, passRow, sellRows, shopFront, shopShelves, soldSpot, useShops, type Sold } from "./shops";
 import { useColor } from "../themes";
-import { playable, scene, useAside, art, byId, fail, forget, jobs, launch, noEmulator, screen, sysById, toast, type Job } from "../state";
+import { playable, scene, useAside, art, byId, fail, forget, jobs, launch, noEmulator, screen, settings, settingsAt, sysById, toast, type Job } from "../state";
 
 interface Item0 { by?: string; license?: string; page?: string; size?: number; id: string; repo: string; name: string; kind: string; about: string; systems?: string[]; needs?: string; featured?: boolean; players?: number }
 interface Found { repo: string; name: string; about?: string; stars: number; license?: string }
@@ -53,6 +53,8 @@ const pictures = () => { call("store.art").then((a) => { if (a) pics.value = a; 
 /** The picture of the free thing you're on. */
 function useShot() { const id = looking.value, shot = id ? pics.value[id]?.shot : undefined; useEffect(() => { if (id) scene.value = art(shot) ?? null; }, [id, shot]); }
 const FAMILY: [string, string[]][] = [["Game Boy", ["nintendo_gameboy", "nintendo_gameboycolor"]], ["Game Boy Advance", ["nintendo_gameboyadvance"]], ["NES", ["nintendo_nes"]]];
+/** Takes the last game's picture away, so the words on top can be read. */
+function Bare() { useEffect(() => { leaveShops(); looking.value = null; scene.value = ""; }, []); return null; }
 function Shelves({ at }: { at: Part }) {
   useShops(); useShot(); const apps: Shelf = { title: "Your stores", spots: clientSpots(useClients()).map((x) => ({ ...x, look: () => { leaveShops(); looking.value = null; scene.value = ""; } })) }; const l = catalog.value, f = shopFront.value, loaded = l.length > 0 && (at !== "games" && at !== "free" && at !== "discover" || f !== undefined); useEffect(() => { if (loaded) focusFirst(undefined, "[data-auto]"); }, [loaded]);
   useAside(at === "homebrew" ? say("Made for fun and shared freely, for old consoles and PC") : at === "free" ? say("Nothing to pay up front. Some sell extras.") : at === "apps" ? say("Free, and ready for a controller") : at === "games" ? say("You buy in the store itself") : "");
@@ -62,9 +64,10 @@ function Shelves({ at }: { at: Part }) {
   const shelves: Shelf[] = at === "games" ? [...(f ? shopShelves(f) : []), apps] : at === "free" ? f ? freeShelves(f) : []
     : at === "homebrew" ? [wide("Good places to start", brew.filter((c) => c.featured)), wide("PC games to play together", open.filter((c) => (c.players ?? 1) > 1)), wide("PC games to play alone", open.filter((c) => (c.players ?? 1) < 2)), ...FAMILY.map(([n, s]) => wide(n, brew.filter((c) => !c.featured && s.includes(c.systems?.[0] ?? "")))), wide("Other consoles", brew.filter((c) => !c.featured && !known.has(c.systems?.[0] ?? "")))]
     : at === "apps" ? [wide("For your TV", l.filter((c) => c.kind === "app"))]
-    : [{ title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) }, ...(f ? shopShelves(f).slice(0, 2) : []), ...(f ? freeShelves(f).slice(0, 2) : []), wide("Homebrew", [...brew.filter((c) => c.featured), ...open.filter((c) => c.featured)]), ...(f ? shopShelves(f).slice(3, 4) : []), wide("Apps for your TV", l.filter((c) => c.kind === "app" && c.featured)), apps];
+    : [{ title: "Updates ready", wide: true, spots: fresh.map(({ u, c }) => itemSpot(c!, say("{0} to {1}").replace("{0}", u.from).replace("{1}", u.to))) }, ...(f ? sellRows(f) : []), ...(f ? freeShelves(f).slice(0, 2) : []), wide("Homebrew", [...brew.filter((c) => c.featured), ...open.filter((c) => c.featured)]), ...(f ? passRow(f) : []), wide("Apps for your TV", l.filter((c) => c.kind === "app" && c.featured)), apps];
+  if (!shelves.some((s) => s !== apps && s.spots.length) && (at === "games" || at === "free") && f && settings.value.shopsOff.length) return <><Bare /><Empty title="Nothing to show right now" body="Some stores are turned off. Choose which ones are listed here in Settings, under Stores."><button class="big" data-f data-auto onClick={() => { settingsAt.value = "stores"; screen.value = { name: "settings" }; }}>Open Settings</button></Empty></>;
   // The store apps are always listed, so they don't count as something to show.
-  return shelves.some((s) => s !== apps && s.spots.length) ? <Deck keep={"store:" + at} shelves={shelves} /> : <Empty title="Nothing to show right now" body={at === "games" || at === "free" ? "Steam and GOG couldn't be reached. Check the internet connection, and that online pictures are on in Settings." : "Check the internet connection and try again."}><button class="big" data-f data-auto onClick={() => { shopFront.value = undefined; call("shop.front").then((x) => { shopFront.value = x; }).catch(() => { shopFront.value = null; }); }}>Try again</button></Empty>;
+  return shelves.some((s) => s !== apps && s.spots.length) ? <Deck keep={"store:" + at} shelves={shelves} /> : <><Bare /><Empty title="Nothing to show right now" body={at === "games" || at === "free" ? "The stores couldn't be reached. Check the internet connection, and that online pictures are on in Settings." : "Check the internet connection and try again."}><button class="big" data-f data-auto onClick={() => { shopFront.value = undefined; call("shop.front").then((x) => { shopFront.value = x; }).catch(() => { shopFront.value = null; }); }}>Try again</button></Empty></>;
 }
 /** One search over everything the store knows: what's sold, what's free and what's been rebuilt. */
 function Results() {
@@ -77,7 +80,7 @@ function Results() {
   return shelves.some((s) => s.spots.length) ? <Deck shelves={shelves} /> : <Empty title="No matches" body={say("Nothing in the store is called {0}.").replace("{0}", `"${q}"`)}><button class="big" data-f data-auto onClick={() => { part.value = "discover"; }}>Back to the store</button></Empty>;
 }
 
-/** Emulators Universal brings along by itself. */
+/** Emulators Summa brings along by itself. */
 export function Engines() {
   const [l, setL] = useState<{ repo: string; name: string; needs?: string; systems: string[]; used: number; installed: boolean }[] | null>(null), [gone, setGone] = useState<string | null>(null);
   const load = () => { call("store.engines").then(setL).catch(fail); loadCatalog().then(() => call("store.updates")).then((u) => { updates.value = u; }).catch(() => {}); }; useEffect(load, []);
@@ -102,7 +105,7 @@ function Detail({ repo }: { repo: string }) {
   const name = d?.item?.name ?? d?.info.name ?? repo.split("/")[1];
   return <Sheet label={name} page onClose={close} left={active(j) ? say("You can leave. It finishes on its own.") : undefined} behind={<Behind src={art(shot)} dots={d?.item?.kind === "homebrew"} />}>
     <header><span class="src"><PlatformIcon id={iconOf(d?.item)} />{kindOf(d?.item)}</span><h1 translate={false} data-long={sized(name)}>{name}</h1>{err ? <p class="lead">{err}</p> : !d ? <Bulbs /> : <><p class="lead">{d.item?.about ?? d.info.about}</p>
-      {d.item?.needs && <p class="needs"><b>You'll need</b> {d.item.needs}. <span>Universal doesn't provide it.</span></p>}{!active(j) && j?.error && j.error !== "Cancelled" && <p class="needs bad">{j.error}</p>}{!active(j) && !(d.release && d.asset) && <p class="needs">{d.release ? "The latest release has no Windows download." : "This project hasn't published any releases."}</p>}
+      {d.item?.needs && <p class="needs"><b>You'll need</b> {d.item.needs}. <span>Summa doesn't provide it.</span></p>}{!active(j) && j?.error && j.error !== "Cancelled" && <p class="needs bad">{j.error}</p>}{!active(j) && !(d.release && d.asset) && <p class="needs">{d.release ? "The latest release has no Windows download." : "This project hasn't published any releases."}</p>}
       <div class="gos" data-row key={active(j) ? "busy" : "ready"}>{active(j) ? <><Doing text={stageText(j).replace(/, \d+%$/, "")} part={share(j)} />{j.stage !== "installing" && <button class="go" data-f onClick={() => call("store.cancel", { repo })}>Cancel</button>}</> : <>
         {entry && <button class="go main" data-f data-auto onClick={() => { close(); launch(entry); }}><i class="fi">{playable(entry) ? "\uF5B0" : "\uE8A7"}</i>{playable(entry) ? "Play" : "Open"}</button>}
         {d.release && d.asset && (!got || update) && <button class={`go ${entry ? "" : "main"}`} data-f data-auto={entry ? undefined : ""} onClick={install}>{!entry && <i class="fi">{"\uE896"}</i>}{got ? `Update to ${d.release.tag}` : "Install"}</button>}{got && <button class="go" data-f onClick={() => setGone(true)}>Uninstall</button>}</>}
@@ -121,10 +124,10 @@ export function NoEmulator() {
   useEffect(() => { if (!n || stage !== "going" || !j) return; if (j.stage === "done") { const e = n.entry; close(); launch(e); } else if (j.error) setStage("failed"); }, [j, stage]);
   if (!n || best === undefined) return null;
   const s = sysById.value.get(n.system)!;
-  if (best === null) return <Sheet label="Emulator needed" onClose={close}><h1>No {s.short} emulator found</h1><p class="lead">{n.system === "nintendo_switch" ? "Universal doesn't install these. If one is on this PC in an unusual place, search every drive and it'll be picked up." : `There's no ${s.name} emulator in the store. If you have one on this PC, search every drive and it'll be picked up.`}</p><Item auto title="Search the whole PC" onClick={() => { close(); call("scan", { full: true }).then(() => toast("Searching. You can keep using Universal.")).catch(fail); }} /><Item title="Not now" onClick={close} /></Sheet>;
+  if (best === null) return <Sheet label="Emulator needed" onClose={close}><h1>No {s.short} emulator found</h1><p class="lead">{n.system === "nintendo_switch" ? "Summa doesn't install these. If one is on this PC in an unusual place, search every drive and it'll be picked up." : `There's no ${s.name} emulator in the store. If you have one on this PC, search every drive and it'll be picked up.`}</p><Item auto title="Search the whole PC" onClick={() => { close(); call("scan", { full: true }).then(() => toast("Searching. You can keep using Summa.")).catch(fail); }} /><Item title="Not now" onClick={close} /></Sheet>;
   const others = catalog.value.filter((c) => c.systems?.includes(n.system) && c.repo !== best.repo);
   if (stage === "failed") return <Sheet key="failed" label="Emulator needed" onClose={close}><h1 translate={false}>{best.name} didn't install</h1><p class="lead">{j?.error ?? "Something went wrong on the way."}</p><Item auto title="Try again" onClick={() => get(best)} />{others.map((o) => <Item key={o.id} title={`Use ${o.name} instead`} note={o.about} onClick={() => get(o)} />)}<Item title="Not now" onClick={close} /></Sheet>;
   return <Sheet key="going" label="Getting an emulator" onClose={close}><h1>Getting {best.name}</h1><p class="lead">{s.name} games need it. {n.entry.name} starts as soon as it's here.{best.needs ? ` You'll also need: ${best.needs}.` : ""}</p>
-    <div class="progress"><b>{j ? stageText(j) : "Starting"}</b><i class="meter"><u style={{ width: (j?.stage === "downloading" && j.total ? (j.done / j.total) * 100 : j ? 100 : 0) + "%" }} /></i></div>
+    <div class="progress"><b>{j ? stageText(j) : "Starting"}</b><Working part={j?.stage === "downloading" && j.total ? j.done / j.total : null} /></div>
     <Item auto title="Keep going in the background" onClick={close} /><Item title="Cancel" onClick={() => { call("store.cancel", { repo: best.repo }).catch(fail); close(); }} /></Sheet>;
 }

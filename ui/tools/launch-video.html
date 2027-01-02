@@ -1,44 +1,61 @@
-<!doctype html><meta charset="utf-8"><title>Universal launch video</title>
-<style>@font-face{font-family:Shoulders;src:url(data:font/woff2;base64,FONT) format("woff2");font-weight:100 900}body{margin:0;background:#000}canvas{width:100vw}</style><canvas id="c"></canvas>
+<!doctype html><meta charset="utf-8"><title>Summa launch video</title>
+<style>@font-face{font-family:Geo;src:url(data:font/woff2;base64,FONT) format("woff2");font-weight:100 900}body{margin:0;background:#000}canvas{width:100vw}</style><canvas id="c"></canvas>
 <script>
-/* Draws Universal's launch video frame by frame. Every console's colour spirals in, becomes one ball, and the ball lands in the U.
+/* Draws Summa's launch video frame by frame. Light runs down both sides of a dark triangle, meets at its foot, and the triangle ignites.
    ui/tools/launch-video.py renders it to ui/public/launch.webm. Everything here, sound included, is made from scratch. */
-const COLOURS = COLORS_JSON, W = 1920, H = 1080, FPS = 60, SECS = 3.1, INK = "#0b0d17", CREAM = "#f6f1e7", LAMP = "#ffb84d";
+const W = 1920, H = 1080, FPS = 60, SECS = 4, WHITE = "#fff";
 const c = document.getElementById("c"); c.width = W; c.height = H; const g = c.getContext("2d");
 const clamp = (x) => Math.min(1, Math.max(0, x)), at = (t, a, b) => clamp((t - a) / (b - a)), out = (x) => 1 - (1 - x) ** 3, inn = (x) => x * x * x, both = (x) => (x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const dots = Array.from({ length: 164 }, (_, i) => ({ col: COLOURS[i % COLOURS.length], a: rnd() * Math.PI * 2, r: 560 + rnd() * 780, s: 5 + rnd() * 15, w: 2.2 + rnd() * 2.6, late: rnd() * .3, flat: .62 + rnd() * .2 }));
-const MERGE = 1.18, LAND = 1.62, S = 6.1; // the U is drawn on a 64 unit square, S pixels to a unit
-const dot = (x, y, r, col, alpha = 1) => { g.globalAlpha = alpha; g.fillStyle = col; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fill(); g.globalAlpha = 1; };
-function where(d, t) { const k = at(t, d.late * .5, MERGE - .3 + d.late), e = inn(k) * .55 + k * k * .45, r = d.r * (1 - e), a = d.a + d.w * e * 1.55 + t * .5; return [W / 2 + Math.cos(a) * r, 330 + Math.sin(a) * r * (d.flat + (1 - d.flat) * e), k]; }
+const MEET = 1.3, LIT = 1.46, NAME = 2.05;
+const dust = Array.from({ length: 130 }, () => ({ x: (rnd() - .5) * 1700, y: (rnd() - .5) * 900, r: .6 + rnd() * 1.7, a: .15 + rnd() * .5, late: rnd() * .5, f: 2 + rnd() * 5 }));
+// a little grain, so the soft light doesn't break into bands
+const grain = document.createElement("canvas"); grain.width = grain.height = 512; { const x = grain.getContext("2d"), d = x.createImageData(512, 512); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = rnd() * 255; d.data[i + 3] = 11; } x.putImageData(d, 0, 0); }
+// the triangle: equal sides, s long, centred on its own middle
+const corners = (x, y, s) => { const h = s * Math.sqrt(3) / 2; return [[x, y - h * 2 / 3], [x + s / 2, y + h / 3], [x - s / 2, y + h / 3]]; };
+const shape = (k) => { g.beginPath(); k.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+const soft = (blur, alpha, f) => { if (alpha <= .002) return; g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = Math.min(1, alpha); if (blur) g.filter = `blur(${blur}px)`; f(); g.restore(); };
 function draw(t) {
-  g.globalCompositeOperation = "source-over"; g.fillStyle = INK; g.fillRect(0, 0, W, H);
-  const glow = at(t, .5, LAND) * .55 + (t > LAND ? .45 * Math.exp(-(t - LAND) * 3.2) : 0), hue = g.createRadialGradient(W / 2, 480, 0, W / 2, 480, 1100); hue.addColorStop(0, `rgba(62,70,142,${.62 * glow + .1})`); hue.addColorStop(1, "rgba(11,13,23,0)"); g.fillStyle = hue; g.fillRect(0, 0, W, H);
-  if (t < MERGE + .06) { g.globalCompositeOperation = "lighter"; for (const d of dots) { const [, , k] = where(d, t); if (k >= 1) continue; const show = at(t, d.late * .3, d.late * .3 + .22); const [x0, y0] = where(d, t); let px = x0, py = y0; g.strokeStyle = d.col; g.lineCap = "butt"; for (let j = 1; j < 16; j++) { const [x, y] = where(d, Math.max(0, t - j * .008)); g.globalAlpha = show * .34 * (1 - j / 16); g.lineWidth = d.s * 1.7 * (1 - j / 17) * (1 - k * .35); g.beginPath(); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); px = x; py = y; } g.globalAlpha = 1; dot(x0, y0, d.s * (1 - k * .35), d.col, show * .95); } g.globalCompositeOperation = "source-over"; }
-  const slide = both(at(t, LAND + .2, LAND + .78)), text = "niversal"; g.font = "800 372px Shoulders"; g.textBaseline = "alphabetic"; const wide = g.measureText(text).width, U = 41 * S, gap = 22, total = U + gap + wide, ux = W / 2 - slide * (total / 2 - U / 2), base = 668, top = base - 47.5 * S + 0;
-  // the U, drawn from the left foot round to the right
-  const X = (u) => ux + (u - 32) * S, Y = (u) => base - (53.5 - u) * S, p = out(at(t, MERGE - .32, MERGE + .3)); const bump = t > LAND ? Math.exp(-(t - LAND) * 9) * Math.sin((t - LAND) * 38) * 11 : 0;
-  if (p > 0) { g.save(); g.translate(0, bump); g.strokeStyle = CREAM; g.lineWidth = 9 * S; g.lineCap = "round"; g.beginPath(); g.moveTo(X(16), Y(11)); g.lineTo(X(16), Y(33)); g.arc(X(32), Y(33), 16 * S, Math.PI, 0, true); g.lineTo(X(48), Y(11)); const len = (22 * 2 + Math.PI * 16) * S; g.setLineDash([len * p, len * 2]); g.stroke(); g.setLineDash([]); g.restore(); }
-  // the rest of the name comes out from behind it
-  if (slide > 0) { g.save(); g.beginPath(); g.rect(ux + U / 2 + 4, 0, W, H); g.clip(); let x = ux + U / 2 + gap; [...text].forEach((ch, i) => { const q = out(at(t, LAND + .26 + i * .035, LAND + .7 + i * .035)); g.globalAlpha = Math.min(1, q * 1.6); g.fillStyle = CREAM; g.fillText(ch, x - (1 - q) * 150, base); x += g.measureText(ch).width; }); g.globalAlpha = 1; g.restore(); }
-  // the ball: gathers at the top, hangs for a moment, falls, settles
-  const size = 7.6 * S, grow = out(at(t, .55, MERGE)), rest = 28; if (grow > 0) {
-    let y = 330, sx = 1, sy = 1; if (t > MERGE) { const f = at(t, MERGE, LAND); y = 330 + (Y(rest) - 330) * (f < .22 ? -Math.sin(f / .22 * Math.PI) * .07 : ((f - .22) / .78) ** 2.1); sy = 1 + f * .13; sx = 1 / sy; }
-    if (t >= LAND) { const s = t - LAND, b = Math.abs(Math.sin(s * 12)) * Math.exp(-s * 7) * 46; y = Y(rest) - b + bump; const q = Math.exp(-s * 13) * .24; sx = 1 + q; sy = 1 - q; }
-    const r = size * grow * (1 + (t < MERGE ? .14 * Math.sin(t * 40) * (1 - grow) : 0)); const halo = g.createRadialGradient(ux, y, r * .5, ux, y, r * 4.2); halo.addColorStop(0, `rgba(255,184,77,${.5 * grow})`); halo.addColorStop(1, "rgba(255,184,77,0)"); g.fillStyle = halo; g.beginPath(); g.arc(ux, y, r * 4.2, 0, 7); g.fill();
-    g.save(); g.translate(ux, y); g.scale(sx, sy); dot(0, 0, r, LAMP); g.restore();
-    if (t > LAND && t < LAND + .5) { const k = (t - LAND) / .5; g.strokeStyle = LAMP; g.globalAlpha = (1 - k) ** 2 * .7; g.lineWidth = 6 * (1 - k); g.beginPath(); g.ellipse(ux, Y(rest), size + 520 * out(k), size + 520 * out(k), 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const up = both(at(t, NAME - .25, NAME + .55)), lit = at(t, LIT, LIT + .1), since = Math.max(0, t - LIT), flash = t > LIT ? Math.exp(-since * 4.6) : 0;
+  const s = 430 * (1 + .05 * out(at(t, 0, LIT)) + .035 * flash) * (1 - .26 * up), x = W / 2, y = 580 - 118 * up, k = corners(x, y, s), breath = 1 + .05 * Math.sin(since * 2.6);
+  // light behind it: barely there at first, so the triangle is a hole in it
+  const dawn = at(t, .15, LIT) ** 2 * .16 + lit * (.2 + .55 * flash), back = g.createRadialGradient(x, y, 0, x, y, 900); back.addColorStop(0, `rgba(214,222,236,${dawn})`); back.addColorStop(.35, `rgba(150,160,182,${dawn * .32})`); back.addColorStop(1, "rgba(90,98,120,0)"); g.fillStyle = back; g.fillRect(0, 0, W, H);
+  // dust, drawn towards it and blown away when it ignites
+  g.globalCompositeOperation = "lighter"; for (const d of dust) { const e = inn(at(t, d.late, LIT)), blow = 1 + out(at(t, LIT, LIT + 1.5)) * 1.1, q = (1 - e * .62) * blow, a = d.a * at(t, d.late, d.late + .5) * (1 - at(t, LIT + .2, 2.9)) * (.7 + .3 * Math.sin(t * d.f)); if (a <= 0) continue; g.globalAlpha = a; g.fillStyle = WHITE; g.beginPath(); g.arc(x + d.x * q, y + d.y * q, d.r, 0, 7); g.fill(); } g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  if (lit < 1) { shape(k); g.fillStyle = "#000"; g.globalAlpha = 1 - lit; g.fill(); g.globalAlpha = 1; }
+  // one thread of light down each side, meeting in the middle of the foot
+  const run = at(t, .3, MEET), p = run * run * (3 - 2 * run), long = s * 1.5; if (p > 0 && lit < 1) {
+    const side = (far) => { g.beginPath(); g.moveTo(...k[0]); g.lineTo(...far); g.lineTo(x, k[1][1]); g.setLineDash([long * p, long * 2]); g.stroke(); g.setLineDash([]); }, lines = (w) => { g.strokeStyle = WHITE; g.lineWidth = w; g.lineJoin = "miter"; side(k[1]); side(k[2]); };
+    soft(26, .75 * (1 - lit), () => lines(12)); soft(7, .8 * (1 - lit), () => lines(6)); soft(0, 1 - lit, () => lines(2.6));
+    if (p < 1) for (const far of [k[1], k[2]]) { const d = long * p, a = d < s ? [k[0], far, d / s] : [far, [x, k[1][1]], (d - s) / (s / 2)], hx = a[0][0] + (a[1][0] - a[0][0]) * a[2], hy = a[0][1] + (a[1][1] - a[0][1]) * a[2]; soft(9, .95, () => { g.fillStyle = WHITE; g.beginPath(); g.arc(hx, hy, 9, 0, 7); g.fill(); }); }
   }
-  g.fillStyle = INK; g.globalAlpha = 1 - at(t, 0, .12); g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+  if (lit > 0) {
+    g.fillStyle = "#eef3ff"; soft(120, lit * (.34 * breath + .42 * flash), () => { shape(corners(x, y, s * 1.12)); g.fill(); }); soft(42, lit * (.4 * breath + .2 * flash), () => { shape(k); g.fill(); }); soft(12, lit * .55, () => { shape(k); g.fill(); });
+    g.globalAlpha = lit; g.fillStyle = WHITE; shape(k); g.fill(); g.globalAlpha = 1;
+    // a blade of light along the foot, gone in half a second
+    const blade = g.createLinearGradient(0, 0, W, 0), wide = .5 * out(at(t, LIT, LIT + .35)); blade.addColorStop(Math.max(0, .5 - wide), "rgba(255,255,255,0)"); blade.addColorStop(.5, "#fff"); blade.addColorStop(Math.min(1, .5 + wide), "rgba(255,255,255,0)"); if (wide > 0) { soft(5, flash * 1.1, () => { g.fillStyle = blade; g.fillRect(0, k[1][1] - 3, W, 6); }); soft(34, flash * .6, () => { g.fillStyle = blade; g.fillRect(0, k[1][1] - 14, W, 28); }); }
+  }
+  // the name, then the line under it
+  const word = "SUMMA", gap = 54; g.font = "300 124px Geo"; g.textBaseline = "alphabetic"; g.textAlign = "left"; const sizes = [...word].map((ch) => g.measureText(ch).width), total = sizes.reduce((a, b) => a + b, 0) + gap * (word.length - 1); let nx = x - total / 2;
+  [...word].forEach((ch, i) => { const q = at(t, NAME + Math.abs(i - 2) * .09, NAME + .6 + Math.abs(i - 2) * .09), e = out(q), lx = nx + (nx + sizes[i] / 2 - x) * .1 * (1 - e); if (q > 0) { soft(16, e * .35, () => { g.fillStyle = WHITE; g.fillText(ch, lx, 850); }); g.globalAlpha = e; g.fillStyle = WHITE; if (e < .98) g.filter = `blur(${(1 - e) * 9}px)`; g.fillText(ch, lx, 850); g.filter = "none"; g.globalAlpha = 1; } nx += sizes[i] + gap; });
+  const line = at(t, NAME + .62, NAME + 1.1); if (line > 0) { g.font = "400 34px Geo"; g.letterSpacing = "5px"; g.textAlign = "center"; g.fillStyle = WHITE; g.globalAlpha = line * .82; g.fillText("Play Everything", x + 2.5, 926); g.globalAlpha = 1; g.letterSpacing = "0px"; }
+  const f = Math.round(t * FPS); g.globalCompositeOperation = "overlay"; for (let a = -((f * 173) % 512); a < W; a += 512) for (let b = -((f * 311) % 512); b < H; b += 512) g.drawImage(grain, a, b); g.globalCompositeOperation = "source-over";
 }
 async function sound() {
-  const rate = 48000, a = new OfflineAudioContext(2, SECS * rate, rate), all = a.createGain(); all.gain.value = .62; const squash = a.createDynamicsCompressor(); all.connect(squash).connect(a.destination);
-  const note = (f, from, len, vol, type = "sine", pan = 0, rise = .02) => { const o = a.createOscillator(), v = a.createGain(), p = a.createStereoPanner(); o.type = type; o.frequency.value = f; p.pan.value = pan; v.gain.setValueAtTime(0, from); v.gain.linearRampToValueAtTime(vol, from + rise); v.gain.exponentialRampToValueAtTime(.0001, from + len); o.connect(v).connect(p).connect(all); o.start(from); o.stop(from + len); return o; };
-  // little chimes that crowd together as the colours close in
-  const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5]; seed = 11; for (let i = 0; i < 26; i++) { const k = i / 26, t = MERGE * (1 - (1 - k) ** 1.7) * .98; note(scale[Math.min(9, Math.floor(k * 8 + rnd() * 2.4))], t + .02, .34, .045 + k * .04, "triangle", (rnd() * 2 - 1) * (1 - k * .8), .006); }
-  const n = a.createBuffer(1, SECS * rate, rate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; const air = a.createBufferSource(), band = a.createBiquadFilter(), av = a.createGain(); air.buffer = n; band.type = "bandpass"; band.Q.value = 1.1; band.frequency.setValueAtTime(260, 0); band.frequency.exponentialRampToValueAtTime(3400, MERGE); av.gain.setValueAtTime(.0001, 0); av.gain.exponentialRampToValueAtTime(.15, MERGE - .04); av.gain.exponentialRampToValueAtTime(.0001, MERGE + .16); air.connect(band).connect(av).connect(all); air.start();
-  const thud = note(150, LAND, .5, .85, "sine", 0, .003); thud.frequency.setValueAtTime(170, LAND); thud.frequency.exponentialRampToValueAtTime(46, LAND + .16); note(1568, LAND, .09, .1, "triangle", 0, .002);
-  [[130.81, .3], [196, .2], [261.63, .2], [329.63, .15], [493.88, .1], [587.33, .07]].forEach(([f, v], i) => { note(f, LAND + .02 + i * .028, 1.38 - i * .03, v, "triangle", (i % 2 ? .35 : -.35) * (i / 5), .02); note(f * 1.004, LAND + .02 + i * .028, 1.3 - i * .03, v * .5, "sine", (i % 2 ? -.4 : .4), .03); });
+  const rate = 48000, a = new OfflineAudioContext(2, SECS * rate, rate), all = a.createGain(); all.gain.value = .74; const squash = a.createDynamicsCompressor(); all.connect(squash).connect(a.destination);
+  // a large dark room
+  const room = a.createBuffer(2, 2.6 * rate, rate); seed = 5; for (const n of [0, 1]) { const d = room.getChannelData(n); let low = 0; for (let i = 0; i < d.length; i++) { low += ((rnd() * 2 - 1) - low) * .22; d[i] = low * Math.exp(-i / rate * 2.5); } } const hall = a.createConvolver(), wet = a.createGain(); hall.buffer = room; wet.gain.value = .55; hall.connect(wet).connect(all);
+  const voice = (f, from, peak, to, vol, type = "sine", pan = 0, cut = 1600) => { const o = a.createOscillator(), v = a.createGain(), q = a.createStereoPanner(), lp = a.createBiquadFilter(); o.type = type; o.frequency.value = f; lp.type = "lowpass"; lp.frequency.value = cut; q.pan.value = pan; v.gain.setValueAtTime(.0001, from); v.gain.exponentialRampToValueAtTime(vol, peak); v.gain.exponentialRampToValueAtTime(.0001, to); o.connect(lp).connect(v).connect(q); q.connect(all); q.connect(hall); o.start(from); o.stop(to); return o; };
+  // the drone under the two threads, and a rising edge that stops just before the light
+  voice(55, .05, LIT - .05, LIT + .1, .34, "sawtooth", 0, 210); voice(55.4, .05, LIT - .05, LIT + .1, .26, "sawtooth", -.5, 260); voice(82.4, .3, LIT - .05, LIT + .08, .14, "sawtooth", .5, 420);
+  const rise = voice(220, .5, LIT - .04, LIT + .02, .05, "sine", 0, 4000); rise.frequency.setValueAtTime(220, .5); rise.frequency.exponentialRampToValueAtTime(880, LIT);
+  const n = a.createBuffer(1, SECS * rate, rate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; const air = a.createBufferSource(), band = a.createBiquadFilter(), av = a.createGain(); air.buffer = n; band.type = "bandpass"; band.Q.value = .8; band.frequency.setValueAtTime(180, 0); band.frequency.exponentialRampToValueAtTime(5200, LIT); band.frequency.exponentialRampToValueAtTime(420, LIT + 1.2); av.gain.setValueAtTime(.0001, .1); av.gain.exponentialRampToValueAtTime(.16, LIT - .03); av.gain.exponentialRampToValueAtTime(.05, LIT + .12); av.gain.exponentialRampToValueAtTime(.0001, LIT + 1.3); air.connect(band).connect(av); av.connect(all); av.connect(hall); air.start();
+  // ignition: a low strike, then an open chord that hangs in the room
+  const hit = voice(110, LIT, LIT + .006, LIT + 1.1, .95, "sine", 0, 900); hit.frequency.setValueAtTime(120, LIT); hit.frequency.exponentialRampToValueAtTime(36, LIT + .3);
+  [[110, .2], [164.81, .15], [220, .14], [329.63, .1], [493.88, .07], [659.25, .05], [987.77, .025]].forEach(([f, v], i) => { const p = (i % 2 ? .4 : -.4) * (i / 6); voice(f, LIT + .01, LIT + .09 + i * .05, SECS - .12, v, "triangle", p, 2600); voice(f * 1.003, LIT + .01, LIT + .2 + i * .05, SECS - .12, v * .6, "sine", -p, 2600); });
+  // a small bell as the name appears
+  [[1318.5, .05], [1975.5, .028]].forEach(([f, v], i) => voice(f, NAME + .12 + i * .16, NAME + .13 + i * .16, NAME + 1.7, v, "sine", i ? .3 : -.3, 6000));
   return a.startRendering();
 }
 /* a small WebM writer: one VP9 track and one Opus track */
@@ -49,17 +66,17 @@ function webm(video, audio, head) {
   const block = (track, k, from) => { const h = new Uint8Array(4); h[0] = 128 | track; new DataView(h.buffer).setInt16(1, Math.round(k.ts / 1000) - from); h[3] = k.key ? 128 : 0; return el(0xA3, [h, k.data]); }; const all = [...video.map((k) => ({ ...k, n: 1 })), ...audio.map((k) => ({ ...k, n: 2 }))].sort((a, b) => a.ts - b.ts || a.n - b.n); const clusters = []; let now = null;
   for (const k of all) { const ms = Math.round(k.ts / 1000); if (!now || (k.n === 1 && k.key && ms > now.from)) { now = { from: ms, l: [] }; clusters.push(now); } now.l.push(block(k.n, k, now.from)); }
   return cat([el(0x1A45DFA3, [el(0x4286, uint(1)), el(0x42F7, uint(1)), el(0x42F2, uint(4)), el(0x42F3, uint(8)), el(0x4282, text("webm")), el(0x4287, uint(4)), el(0x4285, uint(2))]),
-    el(0x18538067, [el(0x1549A966, [el(0x2AD7B1, uint(1000000)), el(0x4489, real(SECS * 1000)), el(0x4D80, text("Universal")), el(0x5741, text("Universal"))]),
+    el(0x18538067, [el(0x1549A966, [el(0x2AD7B1, uint(1000000)), el(0x4489, real(SECS * 1000)), el(0x4D80, text("Summa")), el(0x5741, text("Summa"))]),
       el(0x1654AE6B, [el(0xAE, [el(0xD7, uint(1)), el(0x73C5, uint(1)), el(0x83, uint(1)), el(0x86, text("V_VP9")), el(0xE0, [el(0xB0, uint(W)), el(0xBA, uint(H))])]), el(0xAE, [el(0xD7, uint(2)), el(0x73C5, uint(2)), el(0x83, uint(2)), el(0x86, text("A_OPUS")), el(0x63A2, head), el(0x56AA, uint(6500000)), el(0x56BB, uint(80000000)), el(0xE1, [el(0xB5, real(48000)), el(0x9F, uint(2))])])]),
       ...clusters.map((x) => el(0x1F43B675, [el(0xE7, uint(x.from)), ...x.l]))])]);
 }
 async function render() {
-  await document.fonts.load("800 100px Shoulders"); const video = [], audio = []; let bad = null, head = null; const copy = (k) => { const b = new Uint8Array(k.byteLength); k.copyTo(b); return { ts: k.timestamp, key: k.type === "key", data: b }; };
+  await document.fonts.load("300 100px Geo"); const video = [], audio = []; let bad = null, head = null; const copy = (k) => { const b = new Uint8Array(k.byteLength); k.copyTo(b); return { ts: k.timestamp, key: k.type === "key", data: b }; };
   const v = new VideoEncoder({ output: (k) => video.push(copy(k)), error: (e) => { bad = e; } }); v.configure({ codec: "vp09.00.41.08", width: W, height: H, bitrate: 7_000_000, framerate: FPS, latencyMode: "quality" });
   for (let i = 0; i < SECS * FPS; i++) { draw(i / FPS); const f = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); v.encode(f, { keyFrame: i % 90 === 0 }); f.close(); while (v.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 4)); if (bad) throw bad; } await v.flush();
   const pcm = await sound(), a = new AudioEncoder({ output: (k, m) => { if (m?.decoderConfig?.description) head = new Uint8Array(m.decoderConfig.description.slice ? m.decoderConfig.description.slice(0) : m.decoderConfig.description); audio.push(copy(k)); }, error: (e) => { bad = e; } }); a.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 });
   for (let i = 0; i < pcm.length; i += 4800) { const n = Math.min(4800, pcm.length - i), b = new Float32Array(n * 2); b.set(pcm.getChannelData(0).subarray(i, i + n), 0); b.set(pcm.getChannelData(1).subarray(i, i + n), n); a.encode(new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i / 48 * 1000), data: b })); } await a.flush(); if (bad) throw bad;
   head ??= new Uint8Array([0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, 2, 0x38, 1, 0x80, 0xBB, 0, 0, 0, 0, 0]); const file = webm(video, audio, head); let s = ""; for (let i = 0; i < file.length; i += 32768) s += String.fromCharCode(...file.subarray(i, i + 32768)); return btoa(s);
 }
-document.fonts.load("800 100px Shoulders").then(() => { const t = Number(new URLSearchParams(location.hash.slice(1)).get("t")); draw(t || 2.9); });
+document.fonts.load("300 100px Geo").then(() => { const t = Number(new URLSearchParams(location.hash.slice(1)).get("t")); draw(t || 2.9); });
 </script>

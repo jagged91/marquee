@@ -1,18 +1,18 @@
-# Emulators in Universal
+# Emulators in Summa
 
-## Universal's own emulators
+## Summa's own emulators
 
-Universal runs every console in its own copy of an emulator. Each one is downloaded the first time a game needs it and kept in Universal's data folder.
+Summa runs every console in its own copy of an emulator. Each one is downloaded the first time a game needs it and kept in Summa's data folder.
 Emulators you installed yourself, or that came with something like EmuDeck, aren't used and aren't changed. That way a setting somewhere else can't break a game here.
 Settings, Emulation shows them all, and can get everything your games need in one go.
 
-- **Your saves come along.** The first time Universal runs a console, it copies saves from the emulator you used before. The originals stay where they are, and the two don't stay in step afterwards.
+- **Your saves come along.** The first time Summa runs a console, it copies saves from the emulator you used before. The originals stay where they are, and the two don't stay in step afterwards.
 - **Saving, loading, fast forward and reset from the quick menu** work in RetroArch and PCSX2 (PCSX2 has no reset).
-- **Some consoles need a file from you.** PlayStation, PlayStation 2, Xbox, PlayStation 3, Saturn, Sega CD and a few others start with software that's inside the console. Universal can't include it. The first time you start such a game it says which file is missing, lets you pick it or a folder to look in, checks that it's the right one, and starts the game. You can do the same beforehand in a console's settings, under System files. For PlayStation 3 it's PS3UPDAT.PUP, which Sony offers on playstation.com.
-- **Consoles Universal has no emulator for** can use one you add yourself. Sega Model 2 is one of them.
+- **Some consoles need a file from you.** PlayStation, PlayStation 2, Xbox, PlayStation 3, Saturn, Sega CD and a few others start with software that's inside the console. Summa can't include it. The first time you start such a game it says which file is missing, lets you pick it or a folder to look in, checks that it's the right one, and starts the game. You can do the same beforehand in a console's settings, under System files. For PlayStation 3 it's PS3UPDAT.PUP, which Sony offers on playstation.com.
+- **Consoles Summa has no emulator for** can use one you add yourself. Sega Model 2 is one of them.
 - **Nintendo Switch** is the exception, see below.
 
-Saves are in Universal's data folder, so uninstalling an emulator doesn't remove them.
+Saves are in Summa's data folder, so uninstalling an emulator doesn't remove them.
 
 ## Editions
 
@@ -33,27 +33,27 @@ Settings, Emulation, Consoles has them all, in three steps. The last one that sa
 2. **Per console:** its own version of those, and what only that console can do, such as internal resolution and widescreen on Nintendo 64, the screen layout on Nintendo DS or CPU overclock on Super Nintendo.
 3. **One game:** Options, Game settings, Emulator settings. Also from the quick menu while it runs.
 
-They work in the emulators Universal runs, RetroArch and PCSX2, from the next start. In RetroArch, **Use these now** saves, restarts and carries on
+They work in the emulators Summa runs, RetroArch and PCSX2, from the next start. In RetroArch, **Use these now** saves, restarts and carries on
 from the same moment. Anything you never touched stays as the emulator has it, and a choice you take back leaves no trace.
 Consoles whose emulator has nothing to offer here show only the first step's settings.
 
-RetroArch's own menu is switched off in the copy Universal runs, because it answers to the same buttons as the quick menu.
+RetroArch's own menu is switched off in the copy Summa runs, because it answers to the same buttons as the quick menu.
 
 ## Achievements
 
-Sign in to RetroAchievements once, under Settings, Gameplay, Achievements. RetroArch and PCSX2 are signed in from the next start, in the copies Universal runs.
+Sign in to RetroAchievements once, under Settings, Gameplay, Achievements. RetroArch and PCSX2 are signed in from the next start, in the copies Summa runs.
 
-- **Your password isn't kept.** It goes to RetroAchievements once and comes back as a token. Universal stores the token encrypted for your Windows account. The two emulators need it in their own settings files, where it isn't encrypted. Signing out removes it from both.
+- **Your password isn't kept.** It goes to RetroAchievements once and comes back as a token. Summa stores the token encrypted for your Windows account. The two emulators need it in their own settings files, where it isn't encrypted. Signing out removes it from both.
 - **Casual** is how it starts: saves and picking up where you left off keep working. **Hardcore** turns off loading saves, and games start from the beginning. Choosing a save to start from leaves Hardcore off for that session.
-- **The message on screen** comes from Universal, which follows the emulator's log. If you turn it off, the emulator shows its own.
-- **Which game is which** is decided by the emulator from the contents of the file. Until you've played a game, Universal goes by its name, so a renamed or modified ROM can be missing from the page.
-- RetroAchievements doesn't tell when something was unlocked, so the page has dates only for what you unlocked through Universal.
+- **The message on screen** comes from Summa, which follows the emulator's log. If you turn it off, the emulator shows its own.
+- **Which game is which** is decided by the emulator from the contents of the file. Until you've played a game, Summa goes by its name, so a renamed or modified ROM can be missing from the page.
+- RetroAchievements doesn't tell when something was unlocked, so the page has dates only for what you unlocked through Summa.
 
 Steam's achievements are read from Steam's files. Xbox's are read from what the Xbox app remembers, so they're as recent as the last time you opened the game's page there.
 
 ## Controllers
 
-Right before a game starts, Universal looks at the controllers the way the emulator will see them and points each player at
+Right before a game starts, Summa looks at the controllers the way the emulator will see them and points each player at
 the right one. The order is the one in the quick menu, under Controllers.
 
 Works with **RetroArch, PCSX2, DuckStation, Dolphin, Cemu, xemu and RPCS3**.
@@ -66,13 +66,13 @@ Works with **RetroArch, PCSX2, DuckStation, Dolphin, Cemu, xemu and RPCS3**.
 | | When a controller joins |
 | --- | --- |
 | **GameCube in Dolphin, PCSX2, DuckStation** | It plays right away. |
-| **RetroArch** | Universal seats everyone again within a few seconds. You'll see it leave and return to full screen. |
+| **RetroArch** | Summa seats everyone again within a few seconds. You'll see it leave and return to full screen. |
 | **Wii in Dolphin, Cemu, others** | The emulator only looks for controllers when it starts. Press Home and pick **Use these now** to restart the game. |
 
 Limits:
 
 - Windows supports four Xbox controllers at a time.
-- PlayStation 1 and 2 games get two players, because Universal doesn't set up a multitap.
+- PlayStation 1 and 2 games get two players, because Summa doesn't set up a multitap.
 - RPCS3 is only set up for Xbox-style controllers.
 - Two identical Xbox controllers can't be told apart, so they may swap if both drop out together.
 - Emulators for one player, and Xenia, use whatever controller they find.
@@ -85,8 +85,8 @@ published there. PCSX2 comes from its GitHub releases, the latest finished versi
 
 ## Updates
 
-Settings, This PC, Updates lists what Universal installed and checks GitHub for newer releases (libretro's server for cores). Nothing
-updates until you say so. For each update, Universal:
+Settings, This PC, Updates lists what Summa installed and checks GitHub for newer releases (libretro's server for cores). Nothing
+updates until you say so. For each update, Summa:
 
 1. downloads the same kind of file you have now, and compares it with the checksum GitHub publishes, when there is one;
 2. unpacks it into a separate folder, and checks the files inside against the archive;
@@ -103,16 +103,16 @@ the second opens its own setup window.
 
 ## BIOS files
 
-Universal doesn't include, download or link to BIOS files or games. When a RetroArch core needs a BIOS, Universal looks for the
+Summa doesn't include, download or link to BIOS files or games. When a RetroArch core needs a BIOS, Summa looks for the
 file names listed in that core's info file, inside folders called `bios` near your ROMs and emulators. If the core
 publishes a checksum, the file has to match. It then copies the file to its own folder.
 
 ## Nintendo Switch
 
-Universal has no Switch backend. In 2024 Nintendo sued the makers of yuzu over getting around copy protection, and they
+Summa has no Switch backend. In 2024 Nintendo sued the makers of yuzu over getting around copy protection, and they
 settled. In 2026 it had several other Switch emulators, Eden among them, taken down from GitHub.
 
-So Universal:
+So Summa:
 
 - recognises Switch games and starts a Switch emulator that is already installed, with an ordinary "open this file" command
   line. With more than one installed, it asks which to use

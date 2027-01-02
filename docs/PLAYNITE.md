@@ -1,10 +1,10 @@
-# Universal and Playnite
+# Summa and Playnite
 
-[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Universal only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026.
+[Playnite](https://playnite.link) is a desktop library manager with a full-screen mode. Summa only has the couch side, so this page compares what you can do, not how it looks. It was written from Playnite's public source in December 2026.
 
 ## Where each feature is
 
-| In Playnite | In Universal |
+| In Playnite | In Summa |
 | --- | --- |
 | Steam, Epic, GOG, EA, Ubisoft, Battle.net, Xbox, Amazon, itch.io, Humble, Rockstar, Riot, Legacy Games | Found automatically, no plugins. |
 | Games you own but haven't installed | Dimmed in the library for Steam, Epic, GOG, Ubisoft, Amazon, itch.io, Humble and Legacy Games. Press A to install. Not for EA, Battle.net, Rockstar, Riot or Xbox. |
@@ -23,7 +23,7 @@
 | Edit many games at once | Filter, Select several games. |
 | Statistics | Apps, Statistics. |
 | Merging duplicates | By itself: stores, consoles and recomps of a game are [editions](EMULATORS.md#editions) of one entry. |
-| Several play actions, links, emulators, scripts | Options, Ways to start. Universal asks which, or remembers. |
+| Several play actions, links, emulators, scripts | Options, Ways to start. Summa asks which, or remembers. |
 | How play time is tracked | Options, What counts as playing. |
 | Variables such as `{InstallDir}` | The same names work. |
 | Scripts before, during and after | For one game, one emulator or every game. |
@@ -31,7 +31,7 @@
 | HDR per game | Options, Turn on HDR. |
 | Close store apps after a game | Settings, Gameplay. |
 | Themes and extensions | Ten themes of its own. No extensions. |
-| `playnite://` links and command line | `universal://start/<id>`, `universal://show/<id>` and `--start <id>`. Links are off until you turn them on. |
+| `playnite://` links and command line | `summa://start/<id>`, `summa://show/<id>` and `--start <id>`. Links are off until you turn them on. |
 | Desktop shortcuts | Options, Put a shortcut on the desktop. |
 | Backups, updates, diagnostics | Settings, This PC. |
 | Portable copy | Start with `--data <folder>`. |
@@ -47,10 +47,10 @@
 
 ## Moving over
 
-Settings, Library, **Bring in your Playnite library** copies play time, favorites, hidden games, notes, lists, statuses, descriptions and covers. It shows what it found first, makes a backup, and only fills gaps: anything you've set in Universal stays. Playnite isn't changed, and you can run it again later.
+Settings, Library, **Bring in your Playnite library** copies play time, favorites, hidden games, notes, lists, statuses, descriptions and covers. It shows what it found first, makes a backup, and only fills gaps: anything you've set in Summa stays. Playnite isn't changed, and you can run it again later.
 
 ## What Playnite still does better
 
-- **Extensions.** Universal has none. Up to version 0.8.0 it could run some of Playnite's.
+- **Extensions.** Summa has none. Up to version 0.8.0 it could run some of Playnite's.
 - **Languages.** Playnite has many more, checked by people who speak them.
-- **Years of use.** Universal is new. The [README](../README.md#not-tested-yet) lists what hasn't been tested.
+- **Years of use.** Summa is new. The [README](../README.md#not-tested-yet) lists what hasn't been tested.

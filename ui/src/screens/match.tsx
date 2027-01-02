@@ -34,7 +34,7 @@ export function Unknown({ onClose }: { onClose: () => void }) {
   const row = (x: { id: string; path: string }, i: number) => { const g = byId.value.get(x.id); return g && <button class="moment pick-game" key={x.id} data-f data-auto={i === 0 ? "" : undefined} onClick={() => setAt(x.id)}><span class="boxed sq"><AppSquare e={g} /></span><span><b translate={false}>{g.name}</b><small translate={false}>{x.path}</small></span></button>; };
   const some = l?.filter((x) => x.likely) ?? [], rest = l?.filter((x) => !x.likely) ?? [];
   return <Sheet key="list" label="Programs that might be games" side onClose={onClose}><h1>Programs that might be games</h1>{!l ? <Bulbs /> : <>
-    <p class="lead">{some.length ? "These look like games but aren't in any store or list Universal knows." : "Nothing left looks like a game."}</p>{some.map(row)}
+    <p class="lead">{some.length ? "These look like games but aren't in any store or list Summa knows." : "Nothing left looks like a game."}</p>{some.map(row)}
     {rest.length > 0 && (all ? <><h2>Other programs</h2>{rest.map((x, i) => row(x, some.length + i))}</> : <Item auto={!some.length} title="Show other programs too" value={rest.length} onClick={() => setAll(true)} />)}
     {some.length > 1 && <Item title="None of the first ones are games" note="Stops suggesting them" onClick={() => { call("entry.notgame", { ids: some.map((x) => x.id) }).catch(fail); setL(rest); }} />}</>}</Sheet>;
 }

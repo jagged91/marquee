@@ -70,7 +70,7 @@ export function Cover({ e }: { e: Entry }) {
   useEffect(() => want(e), [e.id]);
   const [bad, setBad] = useState(false), [odd, setOdd] = useState(false);
   // Boxes come in every shape. One that's close to the tile fills it; any other is shown whole, over a blurred copy of itself.
-  const fit = (i: HTMLImageElement) => { const r = i.naturalWidth / i.naturalHeight, at = i.clientWidth / i.clientHeight; if (r && at) setOdd(Math.abs(Math.log(r / at)) > 0.17); };
+  const fit = (i: HTMLImageElement) => { const r = i.naturalWidth / i.naturalHeight, at = i.clientWidth / i.clientHeight; if (r && at) setOdd(Math.abs(Math.log(r / at)) > 0.06); };
   if (e.cover && !bad) return <>{odd && <span class="glow"><img src={art(e.cover)} alt="" /></span>}<img class={odd ? "box" : ""} src={art(e.cover)} alt="" loading="lazy" onLoad={(ev) => fit(ev.currentTarget)} onError={() => setBad(true)} /></>;
   return (
     <div class="stand-in" style={{ "--tint": tint(e) }}>
@@ -100,6 +100,8 @@ export const Case = ({ kind, tint, children }: { kind: string; tint?: string; ch
 /** Facts in columns: a quiet name with the answer under it. */
 export const Facts = ({ of }: { of: [string, ComponentChildren][] }) => <div class="factlist" data-f tabIndex={-1}>{of.filter((x) => x[1]).map(([t, v]) => <span key={t}><small>{t}</small>{v}</span>)}</div>;
 /** A download or a build, in the place of the button that started it. */
+/** The bar on its own. It always moves, also when nobody knows how far along it is, so a long step never looks like a frozen screen. */
+export const Working = ({ part }: { part: number | null }) => <i class={`meter ${part === null ? "" : "works"}`} role="progressbar" aria-valuenow={part === null ? undefined : Math.floor(part * 100)}><u class={part === null ? "unsure" : ""} style={{ width: (part === null ? 34 : part * 100) + "%" }} /></i>;
 export const Doing = ({ text, part, onClick }: { text: string; part: number | null; onClick?: () => void }) => <button class="go main doing" data-f data-auto onClick={onClick}><span><b>{text}</b>{part !== null && <em>{Math.floor(part * 100)}%</em>}</span><i class="meter"><u class={part === null ? "unsure" : ""} style={{ width: (part === null ? 34 : part * 100) + "%" }} /></i></button>;
 export function Grid({ items, onOptions, kind = "poster", onPlay, marked }: { marked?: Set<string>; items: Entry[]; onOptions: (e: Entry) => void; kind?: "poster" | "square" | "wide" | "tile"; onPlay?: (e: Entry) => void }) {
   const box = useRef<HTMLDivElement>(null); const [m, setM] = useState({ cols: 6, w: 0, h: 0, top: 0, view: 0, gap: 0 }); const wantFocus = useRef(-1);
@@ -174,8 +176,8 @@ export function Pick<T extends string>({ title, note, value, shown, options, set
 export function Field({ value, set, placeholder, onEnter, auto, secret }: { secret?: boolean; value: string; set: (v: string) => void; placeholder: string; onEnter?: () => void; auto?: boolean }) {
   return <input class="field" type={(secret ? "password" : "text") as "text"} data-f data-auto={auto ? "" : undefined} value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(e) => set(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") onEnter?.(); }} />;
 }
-export function Ask({ title, body, more, yes, onYes, onClose, danger, pic }: { pic?: string; title: string; body: string; more?: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
-  return <Sheet label={title} onClose={onClose} ask>{pic && <img class="asked" src={pic} alt="" />}<h1>{title}</h1><p class="lead">{body}</p>{more && <p class="lead">{more}</p>}<div class="gos" data-row><button class="go main" data-f data-auto onClick={onClose}>Keep things as they are</button><button class={`go ${danger ? "danger" : ""}`} data-f onClick={() => { onClose(); onYes(); }}>{yes}</button></div></Sheet>;
+export function Ask({ no = "Cancel", title, body, more, yes, onYes, onClose, danger, pic }: { /** What the way out is called. Empty leaves it out, when there's nothing to decide. */ no?: string; pic?: string; title: string; body: string; more?: string; yes: string; onYes: () => void; onClose: () => void; danger?: boolean }) {
+  return <Sheet label={title} onClose={onClose} ask>{pic && <img class="asked" src={pic} alt="" />}<h1>{title}</h1><p class="lead">{body}</p>{more && <p class="lead">{more}</p>}<div class="gos" data-row>{no && <button class="go main" data-f data-auto onClick={onClose}>{no}</button>}<button class={`go ${no ? danger ? "danger" : "" : "main"}`} data-f data-auto={no ? undefined : ""} onClick={() => { onClose(); onYes(); }}>{yes}</button></div></Sheet>;
 }
 export const Bulbs = () => <span class="bulbs" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: i * 0.12 + "s" }} />)}</span>;
 export const Empty = ({ title, body, children }: { title: string; body: string; children?: ComponentChildren }) => <div class="empty"><h1>{title}</h1><p>{body}</p>{children}</div>;

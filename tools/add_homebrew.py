@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent; LIST = ROOT / "data/store
 FROM = {"gb": "gbdev/database", "gba": "gbadev-org/games", "nes": "nesdev-org/homebrew-db"}
 SYSTEMS = {".gb": "nintendo_gameboy", ".gbc": "nintendo_gameboycolor", ".gba": "nintendo_gameboyadvance", ".nes": "nintendo_nes"}
 
-def get(url): return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Universal-catalog-check"}), timeout=40).read().decode("utf-8", "replace"), strict=False)
+def get(url): return json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Summa-catalog-check"}), timeout=40).read().decode("utf-8", "replace"), strict=False)
 @functools.cache
 def index(repo):
     at = get(f"https://api.github.com/repos/{repo}/commits/master")["sha"]

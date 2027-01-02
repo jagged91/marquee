@@ -8,7 +8,7 @@ import { EmuItem, systemCounts, type Copy } from "./library";
 
 type Values = Record<string, string>;
 interface Tweak { id: string; title: string; note?: string; usual: string; choices: [string, string][] }
-/** What a console's emulator lets Universal change. */
+/** What a console's emulator lets Summa change. */
 interface Can { uses?: string; managed: boolean; shared: boolean; app?: string; emulators: Copy[]; options?: Tweak[]; levels?: Record<string, Values> | null }
 /** What a graphics preset comes to on this PC. */
 interface Fit { auto: string; card?: string; processor: string; lines: number; aims: Record<string, number> }
@@ -47,7 +47,7 @@ const setConsole = (id: string, v: Values) => { const next = { ...settings.value
 export function ConsoleSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const s = settings.value, can = useCan(id), fit = useFit(), mine = s.consoles[id] ?? {}, set = (v: Values) => { setConsole(id, v); }, app = can?.app ? byId.value.get(can.app) : undefined, one = library.value.find((e) => e.kind === "rom" && e.system === id);
   return <Sheet key="console" label={sysById.value.get(id)!.name} side onClose={onClose}><h1 translate={false}>{sysById.value.get(id)!.name}</h1>{!can ? <Bulbs /> : <>
-    <p class="lead">{!can.uses ? "No emulator for this console is installed yet. Universal gets one the first time you start a game." : can.managed ? "Applies to every game on this console from the next launch. You can override it for a single game in its options." : "This emulator was here before Universal, so it keeps its own settings."}</p>
+    <p class="lead">{!can.uses ? "No emulator for this console is installed yet. Summa gets one the first time you start a game." : can.managed ? "Applies to every game on this console from the next launch. You can override it for a single game in its options." : "This emulator was here before Summa, so it keeps its own settings."}</p>
     {can.emulators.length > 0 && <EmuItem emus={can.emulators} chosen={s.systemEmulator[id]} set={(k) => { setSettings({ systemEmulator: { ...s.systemEmulator, [id]: k } }); }} />}
     {can.uses && !can.managed && app && <Item title={say("Open {0}").replace("{0}", app.name)} onClick={() => { onClose(); launch(app); }} />}
     {fit && can.levels && <Preset fit={fit} value={mine.preset} up={s.graphics} same="Default ({0})" mine="Only for this console" set={(v) => { const next = { ...mine }; if (v) next.preset = v; else delete next.preset; set(next); }} />}
@@ -72,7 +72,7 @@ export function Consoles() {
   const s = settings.value, fit = useFit(), [uses, setUses] = useState<Record<string, { name?: string; managed: boolean }> | null>(null), [open, setOpen] = useState<string | null>(null);
   useEffect(() => { call<Record<string, { name?: string; managed: boolean }>>("console.uses").then(setUses).catch(fail); }, [s.systemEmulator, library.value]);
   const list = systemCounts().filter((x) => uses?.[x.id]);
-  return <><h2>Graphics</h2><p class="lead">Applies to emulators Universal installed, from the next launch. A console or a single game can use another preset.</p>{fit ? <Preset fit={fit} value={s.graphics} set={(graphics) => setSettings({ graphics })} /> : <Bulbs />}
+  return <><h2>Graphics</h2><p class="lead">Applies to emulators Summa installed, from the next launch. A console or a single game can use another preset.</p>{fit ? <Preset fit={fit} value={s.graphics} set={(graphics) => setSettings({ graphics })} /> : <Bulbs />}
     <h2>Defaults</h2><p class="lead">Defaults for every console that runs in RetroArch. A console or a single game can override them.</p><Rows list={SHARED} value={s.retro} set={(retro) => setSettings({ retro })} />
     <h2>Per console</h2>{!uses ? <Bulbs /> : list.map(({ id }) => <Item key={id} title={<span translate={false}>{sysById.value.get(id)!.name}</span>} note={uses[id].name ? <span translate={false}>{uses[id].name}</span> : "No emulator installed"} value={Object.keys(s.consoles[id] ?? {}).length ? "Customized" : undefined} onClick={() => setOpen(id)} />)}{uses && !list.length && <p class="lead">Consoles show up here once you have games for them.</p>}
     {open && <ConsoleSheet id={open} onClose={() => setOpen(null)} />}</>;

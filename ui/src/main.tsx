@@ -7,7 +7,7 @@ import { effect } from "@preact/signals";
 import { Bulbs, Clock, Empty, Glyph, Hints, howMany, sourceName, usePad, type HintSpec } from "./components";
 import { current, focusFirst, onKeys, typed } from "./nav";
 import { Shortcuts } from "./screens/shortcuts";
-import { Mark, PlatformIcon } from "./icons";
+import { PlatformIcon } from "./icons";
 import { depth } from "./deck";
 import { deepOf, roomInk, wear, type Deep } from "./deep";
 import { say } from "./words";
@@ -18,8 +18,9 @@ import { GameScreen } from "./start";
 import { useTint } from "./themes";
 import { music, sfx } from "./sfx";
 import { Needing } from "./screens/needs";
+import { getting, Getting } from "./screens/direct";
 import { dismissTorrents, Torrents } from "./screens/torrents";
-import { settingsAt, shown, aside, scene, playable, opening, now, recompAt, recompSetup, marking, art, asleep, boot, hero, pads, ready, scan, screen, settings, setSettings, starting, status, toasts, quick, windows, page, asking, remote, veil, fail, APP, type Screen } from "./state";
+import { settingsAt, shown, aside, scene, playable, opening, now, recompAt, recompSetup, marking, art, asleep, boot, hero, pads, ready, scan, screen, settings, starting, status, toasts, quick, windows, page, asking, remote, veil, fail, APP, type Screen } from "./state";
 import { Apps, focusedEntry, jumpTo, lookingAt, Games, openOptions, options, ChooseEmulator, Options, Search, System, Systems } from "./screens/library";
 import { setView, views } from "./screens/browse";
 import { NoEmulator, part, Store, StoreDetail } from "./screens/store";
@@ -37,6 +38,7 @@ import { Asking, GamePage } from "./screens/game";
 import { Bell, News, news } from "./screens/news";
 import { QuickMenu } from "./screens/quick";
 import { Settings } from "./screens/settings";
+import { Setup, Wordmark } from "./screens/setup";
 import { Clashes, lookForClashes } from "./screens/clashes";
 import { OnAir, player, Player } from "./screens/player";
 import "./fonts.css";
@@ -67,6 +69,9 @@ function Backdrop() {
   const stands = !src && home && layout === "rows" && e && playable(e) ? e.system ?? e.origin ?? "pc" : undefined, dots = !!(e?.kind === "rom" && wide), game = s.theme === "game" && !s.contrast;
   const key = src ? [src, name === "games" ? "g" : name === "store" ? "p" : home ? layout : "o"].join("|") : [tint, stands, game, "room"].join("|");
   useEffect(() => { if (!src || !e?.hero || !home || e.kind === "rom" || level.value === "light" || innerWidth * devicePixelRatio < 1700) return; const t = setTimeout(() => { call<string | null>("art.sharp", { id: e.id }).then((r) => { if (r && hero.value?.id === e.id) { const i = new Image(); i.src = art(r)!; i.decode().then(() => { if (hero.value?.id === e.id) setSharp({ src, is: i.src }); }).catch(() => {}); } }).catch(() => {}); }, 900); return () => clearTimeout(t); }, [src]);
+  // Another page means another look, and it starts changing with the page. Moving over games waits a moment, so passing by one doesn't.
+  const turned = useRef({ name, at: 0 }); if (turned.current.name !== name) turned.current = { name, at: performance.now() };
+  useLayoutEffect(() => { if (!home) wear(undefined, false); }, [home]);
   useEffect(() => {
     let on = true; const add = (x: Omit<Scene, "k" | "key">) => { if (!on) return; wear(x.deep, home && x.whole, x.tint); setLayers((l) => (l[l.length - 1]?.key === key ? l : [...l, { ...x, k: ++k.current, key }])); };
     const t = setTimeout(async () => {
@@ -75,7 +80,7 @@ function Backdrop() {
       let i = new Image(); i.crossOrigin = "anonymous"; i.src = src; try { await i.decode(); } catch { i = new Image(); i.src = src; try { await i.decode(); } catch { return; } }
       kept.current = src; const deep = deepOf(i, src), whole = !deep?.small && (home ? !!wide && layout !== "flow" : name === "store");
       add({ src, soft: deep?.soft, whole, side: home && layout === "list" && whole, paged: name === "store", deep, frame: home && layout !== "flow" && layout !== "list" && !whole ? { src, large: layout === "one", dots } : undefined });
-    }, layers.length ? (home ? 180 : 420) : 0); return () => { on = false; clearTimeout(t); };
+    }, !layers.length ? 0 : performance.now() - turned.current.at < 400 ? 30 : home ? 180 : 240); return () => { on = false; clearTimeout(t); };
   }, [key]);
   // The ones underneath go when the new one covers them completely, never before.
   const covered = (id: number) => setLayers((l) => (l.findIndex((x) => x.k === id) > 0 ? l.slice(l.findIndex((x) => x.k === id)) : l));
@@ -87,26 +92,20 @@ function Backdrop() {
       {l.frame && <div class={`framed ${l.frame.large ? "large" : ""}`}><img src={l.frame.src} class={l.frame.dots ? "dots" : ""} alt="" /></div>}{l.stands && <span class="stands"><PlatformIcon id={l.stands} /></span>}</div>)}</div>;
 }
 
-const Wordmark = () => <h1 class="wordmark" aria-label="Universal"><Mark /><span translate={false}>niversal</span></h1>;
-function Welcome() {
-  const go = (full: boolean) => { setSettings({ welcomeDone: true }); if (full) call("scan", { full: true }); };
-  return <div class="welcome" data-layer><Wordmark /><p>Every game on this PC, in one place, from the couch.</p><div class="keys"><span><Glyph b="a" />Play</span><span><Glyph b="x" />Options</span><span><Glyph b="y" />Search</span><span><b class="homebtn" />Quick menu, from anywhere</span></div><p class="small">When an app needs a mouse, a pointer appears. Left stick moves it, <Glyph b="a" /> clicks, <Glyph b="y" /> opens a keyboard.</p><div><button class="big" data-f data-auto onClick={() => go(true)}>Find my games</button><button class="big ghost" data-f onClick={() => go(false)}>Look around first</button></div></div>;
-}
-
 /** One broken screen shouldn't take the rest with it. */
 class Safe extends Component<{ children: ComponentChildren }, { bad: boolean }> {
   state = { bad: false }; componentDidCatch(e: unknown) { report(e); this.setState({ bad: true }); }
-  render() { return this.state.bad ? <Empty title="This page didn't load" body="The rest of Universal still works. A report from Settings, under This PC, helps to fix it."><button class="big" data-f data-auto onClick={() => this.setState({ bad: false })}>Try again</button></Empty> : this.props.children; }
+  render() { return this.state.bad ? <Empty title="This page didn't load" body="The rest of Summa still works. A report from Settings, under This PC, helps to fix it."><button class="big" data-f data-auto onClick={() => this.setState({ bad: false })}>Try again</button></Empty> : this.props.children; }
 }
 function App() {
   const [search, setSearch] = useState<string | null>(null); const main = useRef<HTMLElement>(null); const sc = screen.value; const key = sc.name === "system" ? "system:" + sc.id : sc.name;
   const go = (n: Screen["name"]) => { if (n === screen.value.name) return; sfx.tab(); screen.value = { name: n } as Screen; };
   const shift = (d: number) => { const at = TABS.findIndex(([id]) => id === ((screen.value.name === "system" ? "systems" : UNDER.includes(screen.value.name) ? "apps" : screen.value.name))); go(TABS[(at + d + TABS.length) % TABS.length][0]); };
   useLayoutEffect(() => { main.current!.scrollTop = 0; hero.value = null; requestAnimationFrame(() => focusFirst()); }, [key]);
-  useEffect(() => on("quick", (d) => { if (!d.from) return; setSearch(null); dismissTorrents(); news.value = false; player.value = false; options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; }), []);
-  useEffect(() => on("home", (d) => { if (d?.here || d?.stay && quick.value) return; setTimeout(() => { if (!current()) focusFirst(); }, 60); setSearch(null); dismissTorrents(); news.value = false; player.value = false; options.value = null; page.value = null; asking.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".welcome")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
+  useEffect(() => on("quick", (d) => { if (!d.from) return; setSearch(null); dismissTorrents(); news.value = false; player.value = false; options.value = null; page.value = null; asking.value = null; getting.value = null; recompAt.value = null; recompSetup.value = null; }), []);
+  useEffect(() => on("home", (d) => { if (d?.here || d?.stay && quick.value) return; setTimeout(() => { if (!current()) focusFirst(); }, 60); setSearch(null); dismissTorrents(); news.value = false; player.value = false; options.value = null; page.value = null; asking.value = null; getting.value = null; recompAt.value = null; recompSetup.value = null; if (!document.querySelector(".setup")) { if (screen.value.name === "home") { main.current!.scrollTo({ top: 0, behavior: "smooth" }); requestAnimationFrame(() => focusFirst(undefined, "[data-auto]")); } } }), []);
   useEffect(keepSmooth, []); useRest(); const deep = depth.value > 0, h = hero.value, left = (sc.name === "games" || sc.name === "system") && h && playable(h) ? (sc.name === "games" ? [say(sourceName(h)), howMany(h), low(story(h))].filter(Boolean).join(", ") : h.eds ? `${howMany(h)}, ${low(story(h))}` : story(h)) : aside.value || undefined;
-  // Once, and only while Universal is what the player is looking at.
+  // Once, and only while Summa is what the player is looking at.
   const looked = useRef(false); useEffect(() => { if (looked.current || !settings.value.welcomeDone || asleep.value) return; looked.current = true; lookForClashes(); }, [settings.value.welcomeDone, asleep.value]);
   const [help, setHelp] = useState(false); useEffect(() => onKeys({ tab: (n) => { if (TABS[n] && settings.value.welcomeDone && !starting.value && !now.value) go(TABS[n][0]); }, help: () => setHelp(true) }), []);
   usePad((b) => {
@@ -121,7 +120,7 @@ function App() {
   }, [], true);
   const hints: HintSpec = marking.value ? [["a", "Mark"], ["x", "Change them"], ["b", "Stop"]] : sc.name === "files" ? [["a", "Open"], ["x", "File options"], ["b", "Up"], ["menu", "Menu"]] : sc.name === "captures" ? [["a", "Open"], ["x", "Options"], ["b", "Back"], ["menu", "Menu"]] : (sc.name === "home" || sc.name === "games") && !shown.value.length || sc.name === "systems" ? [["a", "Select"], ["y", "Search"], ["menu", "Menu"]] : sc.name === "store" || sc.name === "settings" ? [["a", sc.name === "settings" ? "Select" : "Open"], ["lt+rt", "Section"], ["y", "Search"], ["b", sc.name === "store" && (part.value === "search" || part.value === "recomps" && look.value) ? "Back" : "Home"], ["menu", "Menu"]] : UNDER.includes(sc.name) ? [["a", "Select"], ["b", "Back"], ["menu", "Menu"]] : sc.name === "system" || sc.name === "games" ? [["a", settings.value.openFirst ? "Open" : "Play"], ["x", "Options"], ["view", "Filter"], ["lt+rt", "Jump"], ["y", "Search"], ["b", "Back"]] : [["a", sc.name === "home" && !settings.value.openFirst ? "Play" : "Open"], ["x", "Options"], ["y", "Search"], ["l3", "Media"], ["menu", "Menu"]];
   return <div class={`shell ${asleep.value ? "asleep" : ""}`} data-screen={sc.name} data-deep={deep ? "" : undefined}><Backdrop /><div class="stage" data-layer><Bar go={go} /><main ref={main} data-scroll="y" key="main"><div class="page" key={key}><Safe>{sc.name === "home" ? <Home /> : sc.name === "games" ? <Games /> : sc.name === "systems" ? <Systems /> : sc.name === "system" ? <System id={sc.id} /> : sc.name === "media" ? <MediaTab /> : sc.name === "apps" ? <Apps /> : sc.name === "store" ? <Store /> : sc.name === "files" ? <Files /> : sc.name === "stats" ? <Stats /> : sc.name === "captures" ? <Captures /> : sc.name === "trophies" ? <Trophies /> : <Settings />}</Safe></div></main><Hints items={hints} left={left} /></div>
-    <StoreDetail /><ShopDetail /><StoreApp /><Needing /><Torrents /><RecompDetail /><RecompSetup /><MatchNew />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search !== null && <Search start={search} onClose={() => setSearch(null)} />}{help && <Shortcuts onClose={() => setHelp(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{news.value && <News />}{player.value && <Player />}{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Welcome />}{(starting.value || now.value) && <GameScreen key={(starting.value ?? now.value!.e).id} />}
+    <StoreDetail /><ShopDetail /><StoreApp /><Needing /><Torrents /><Getting /><RecompDetail /><RecompSetup /><MatchNew />{page.value && <GamePage key={page.value} onOptions={openOptions} />}<Asking />{search !== null && <Search start={search} onClose={() => setSearch(null)} />}{help && <Shortcuts onClose={() => setHelp(false)} />}{options.value && <Options key={options.value.id} e={options.value} />}<NoEmulator /><ChooseEmulator />{news.value && <News />}{player.value && <Player />}{quick.value && <QuickMenu key={quick.value.hwnd ?? ""} />}{settings.value.welcomeDone && <Clashes />}{!settings.value.welcomeDone && <Setup />}{(starting.value || now.value) && <GameScreen key={(starting.value ?? now.value!.e).id} />}
     {veil.value && <div class="veil" style={{ backgroundImage: veil.value === "none" ? undefined : `url(${veil.value})` }} />}{resting.value && <Rest />}
     <div class="toasts" aria-live="polite">{toasts.value.map((t) => <div key={t.id} class={t.bad ? "bad" : ""}>{t.text}</div>)}</div></div>;
 }
@@ -141,4 +140,4 @@ function Alone() {
 function Root() { if (APP) return ready.value ? <Alone /> : <div class="splash"><Bulbs /></div>; return <>{ready.value ? <App /> : !opening.value && <div class="splash"><Wordmark /></div>}{opening.value && <Intro key="open" src={opening.value} onDone={() => { opening.value = null; if (!asleep.value) music.play(); setTimeout(() => focusFirst(), 0); }} />}{intro.value && <Intro key="try" src={intro.value} onDone={() => { intro.value = null; }} />}</>; }
 render(<Root />, document.getElementById("app")!);
 if (APP) { screen.value = { name: APP } as Screen; jumpTo.value = new URLSearchParams(location.search).get("at"); }
-boot().catch((e) => { document.body.innerHTML = ""; const p = document.createElement("p"); p.className = "splash"; p.textContent = "Universal couldn't load its library. " + e.message; document.body.append(p); });
+boot().catch((e) => { document.body.innerHTML = ""; const p = document.createElement("p"); p.className = "splash"; p.textContent = "Summa couldn't load its library. " + e.message; document.body.append(p); });

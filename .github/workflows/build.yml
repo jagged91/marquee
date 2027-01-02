@@ -18,13 +18,15 @@ jobs:
       - run: npm ci && npm run build
         working-directory: ui
         shell: bash
-      - run: dotnet test tests/Universal.Tests -c Release
-      - run: dotnet publish src/Universal -c Release --self-contained -o publish
-      - run: cp LICENSE README.md THIRD_PARTY.md publish/
-        shell: bash
-      - run: Compress-Archive publish/* Universal-win-x64.zip
+      - run: dotnet test tests/Summa.Tests -c Release
+      - run: dotnet publish src/Summa -c Release --self-contained -o publish
+      - run: build/setup.ps1 -Publish publish -Out .
       - uses: actions/upload-artifact@v4
-        with: { name: Universal-win-x64, path: Universal-win-x64.zip }
+        with:
+          name: Summa-win-x64
+          path: |
+            Summa-win-x64.zip
+            Summa-Setup.exe
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -33,7 +35,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: Universal-win-x64 }
-      - run: gh release create "$GITHUB_REF_NAME" Universal-win-x64.zip --repo "$GITHUB_REPOSITORY" --generate-notes
+        with: { name: Summa-win-x64 }
+      - run: gh release create "$GITHUB_REF_NAME" Summa-Setup.exe Summa-win-x64.zip --repo "$GITHUB_REPOSITORY" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

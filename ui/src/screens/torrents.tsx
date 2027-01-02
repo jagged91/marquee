@@ -30,7 +30,7 @@ function Offered({ o }: { o: Offer }) {
   const go = () => { if (busy) return; setBusy(true); call("torrent.get", { id: o.id, drive: via, to }).then(() => { offered.value = null; toast("Downloading. Follow it in Notifications."); }).catch((e) => { setBusy(false); fail(e); }); };
   if (pick) return <PickPath title="Choose a folder" folder onPick={(p) => { setTo(p); setPick(false); }} onClose={() => setPick(false)} />;
   return <Sheet label="Download this torrent?" onClose={leave}><h1>Download this torrent?</h1><p class="lead"><span translate={false}>{[o.name, o.size > 0 ? size(o.size) : ""].filter(Boolean).join(", ")}</span></p>
-    <p class="needs">Only download content you have a legal right to access, such as free software or backups of games you own. Downloading or sharing copyrighted content without permission is against the law in most countries. Universal can't check this for you.</p>
+    <p class="needs">Only download content you have a legal right to access, such as free software or backups of games you own. Downloading or sharing copyrighted content without permission is against the law in most countries. Summa can't check this for you.</p>
     <Item auto title="I have the right to it, download" onClick={go} /><Pick title="Download with" value={via} options={ways(o.accounts)} set={setVia} /><Item title="Save to" value={<span translate={false}>{to}</span>} onClick={() => setPick(true)} /><Item title="Cancel" onClick={leave} /></Sheet>;
 }
 /** One press does what there is to do: unpack it, then run its setup, or show its files when it has none. */
@@ -77,7 +77,7 @@ function Setups({ g, run, onClose }: { g: Got; run: (path: string) => void; onCl
 /** Part of the Stores settings. */
 export function TorrentSettings() {
   const [s, setS] = useState<{ to: string; via: string; accounts: Account[] } | null>(null), [add, setAdd] = useState(false), [off, setOff] = useState<Account | null>(null), [pick, setPick] = useState(false), [all, setAll] = useState(false), l = useGotten(), read = () => call<{ to: string; via: string; accounts: Account[] }>("torrents").then(setS).catch(fail); useEffect(() => { read(); }, []);
-  return <><h2>Torrent downloads</h2><p class="lead">Magnet links and torrent files you open in Universal's browser download here, by themselves or through a debrid account. Only download content you have a legal right to access.</p>
+  return <><h2>Torrent downloads</h2><p class="lead">Magnet links and torrent files you open in Summa's browser download here, by themselves or through a debrid account. Only download content you have a legal right to access.</p>
     {s && <><Pick title="Download with" value={s.via} options={ways(s.accounts)} set={(via) => { setS({ ...s, via }); call("torrents.via", { id: via }).catch(fail); }} /><Item title="Save to" value={<span translate={false}>{s.to}</span>} onClick={() => setPick(true)} />
       {s.accounts.map((a) => <Item key={a.id} title={<span translate={false}>{a.name}</span>} note="Connected" value="Disconnect" onClick={() => setOff(a)} />)}<Item title="Connect an account" note="TorBox, Real-Debrid, Premiumize or AllDebrid" onClick={() => setAdd(true)} /></>}
     <Toggle title="Delete archives once they're unpacked" on={settings.value.tidyArchives} set={(tidyArchives) => setSettings({ tidyArchives })} />
@@ -86,17 +86,17 @@ export function TorrentSettings() {
     {off && <Ask title={`Disconnect ${off.name}?`} body="Downloads that are still on their way through it stop. Your account keeps what it has." yes="Disconnect" onClose={() => setOff(null)} onYes={() => call("accounts.remove", { id: off.id }).then(read).catch(fail)} />}
     {all && !settingUp.value && <Sheet label="Downloaded" side onClose={() => setAll(false)}><h1>Downloaded</h1>{l.map((x) => <Item key={x.id} title={<span translate={false}>{x.name}</span>} note={x.locked ? "Needs a password" : x.trouble ? "Didn't unpack" : x.set ? <span translate={false}>{day(x.when)}</span> : "Ready to set up"} value={<span translate={false}>{size(x.size)}</span>} onClick={() => { settingUp.value = { id: x.id, go: !x.set }; }} />)}</Sheet>}</>;
 }
-function Choose({ have, onDone, onClose }: { have: Account[]; onDone: () => void; onClose: () => void }) {
+export function Choose({ have, onDone, onClose }: { have: Account[]; onDone: () => void; onClose: () => void }) {
   const [kind, setKind] = useState("");
   if (kind === "premiumize") return <Write key="key" title="Premiumize key" value="" placeholder="API key" yes="Connect" onClose={() => setKind((k) => (k === "premiumize" ? "" : k))} onSave={(key) => { if (key) call("accounts.key", { kind, key }).then(() => { toast("Connected"); onDone(); onClose(); }).catch(fail); }} />;
   if (kind) return <SignIn key={kind} kind={kind} name={SERVICES.find((x) => x[0] === kind)![1]} onDone={onDone} onClose={onClose} />;
   return <Sheet key="which" label="Connect an account" onClose={onClose}><h1>Connect an account</h1>{SERVICES.map(([k, n], i) => <Item key={k} auto={i === 0} title={<span translate={false}>{n}</span>} note={k === "premiumize" ? "With the API key from your account page" : "With a code you approve on its website"} value={have.some((d) => d.kind === k) ? "Connected" : undefined} onClick={() => setKind(k)} />)}</Sheet>;
 }
-/** The service's own page asks for the code. Universal never sees the password. */
+/** The service's own page asks for the code. Summa never sees the password. */
 function SignIn({ kind, name, onDone, onClose }: { kind: string; name: string; onDone: () => void; onClose: () => void }) {
   const [c, setC] = useState<{ code: string; page: string; at: string } | null>(null), [late, setLate] = useState(false), start = () => { setC(null); setLate(false); call<{ code: string; page: string; at: string }>("accounts.signin", { kind }).then(setC).catch((e) => { fail(e); onClose(); }); };
   useEffect(() => { start(); const off = on("account", (ok: boolean) => { if (!ok) return setLate(true); sfx.done(); toast("Connected"); onDone(); onClose(); }); return () => { off(); call("accounts.signin.stop").catch(() => {}); }; }, []);
   if (late) return <Sheet key="late" label={name} onClose={onClose}><h1>That code ran out</h1><Item auto title="Get a new code" onClick={start} /><Item title="Cancel" onClick={onClose} /></Sheet>;
-  return <Sheet key={c ? "code" : "wait"} label={name} onClose={onClose}><h1>{say("Sign in to {0}").replace("{0}", name)}</h1>{!c ? <Bulbs /> : <><p class="lead">{say("Open this page on your phone or here, and approve the code. Universal carries on by itself.")}</p><p class="signcode" translate={false}><b>{c.code}</b><small>{c.at.replace("https://", "").replace(/\/$/, "")}</small></p><Item auto title="Open the page here" onClick={() => call("accounts.signin.page", { url: c.page }).catch(fail)} /><Item title="Cancel" onClick={onClose} /></>}</Sheet>;
+  return <Sheet key={c ? "code" : "wait"} label={name} onClose={onClose}><h1>{say("Sign in to {0}").replace("{0}", name)}</h1>{!c ? <Bulbs /> : <><p class="lead">{say("Open this page on your phone or here, and approve the code. Summa carries on by itself.")}</p><p class="signcode" translate={false}><b>{c.code}</b><small>{c.at.replace("https://", "").replace(/\/$/, "")}</small></p><Item auto title="Open the page here" onClick={() => call("accounts.signin.page", { url: c.page }).catch(fail)} /><Item title="Cancel" onClick={onClose} /></>}</Sheet>;
 }
 /** By name, through what's in the connected accounts and nowhere else. */

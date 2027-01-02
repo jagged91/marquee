@@ -8,6 +8,7 @@ import { say } from "../words";
 import { art, byId, fail, jobs, notes, page, screen, settingsAt, type Job, type Note } from "../state";
 import { setView, viewOf } from "./browse";
 import { stage as clientStage } from "./clients";
+import { directStage, getting, isDirect } from "./direct";
 import { recompStage } from "./recomps";
 import { stageText } from "./store";
 import { settingUp, useGotten } from "./torrents";
@@ -16,23 +17,23 @@ import { settingUp, useGotten } from "./torrents";
 const still = (j: Job) => j.stage === "paused";
 /** The notifications panel: what's on its way, then what happened. */
 export const news = signal(false);
-export const loading = computed(() => Object.values(jobs.value).filter((j) => !j.error && j.stage !== "done").sort((a, b) => +still(a) - +still(b)));
+export const loading = computed(() => Object.values(jobs.value).filter((j) => !j.error && j.stage !== "done" && !j.quiet).sort((a, b) => +still(a) - +still(b)));
 export const unread = computed(() => notes.value.filter((n) => !n.read).length);
 export const seen = () => { if (unread.value) call("notes", { read: true }).catch(() => {}); };
 
-const SHOPS: Record<string, string> = { steam: "Steam", gog: "GOG GALAXY", epic: "Epic Games Launcher" };
+const SHOPS: Record<string, string> = { steam: "Steam", gog: "GOG GALAXY", epic: "Epic Games Launcher", xbox: "Microsoft Store" };
 const shopOf = (j: Job) => SHOPS[j.repo.split(":")[0]];
 const part = (j: Job) => (j.total ? j.done / j.total : null);
-export const doing = (j: Job) => (j.repo.startsWith("recomp:") ? recompStage(j) : j.repo.startsWith("client:") ? clientStage(j) : j.repo.startsWith("torrent:") ? torrentStage(j) : stageText(j));
+export const doing = (j: Job) => (j.repo.startsWith("recomp:") ? recompStage(j) : j.repo.startsWith("client:") ? clientStage(j) : j.repo.startsWith("torrent:") ? torrentStage(j) : isDirect(j) || j.repo.startsWith("steam:") ? directStage(j) : stageText(j));
 /** Where a torrent is. The account's name travels along as the note. */
 function torrentStage(j: Job) {
   const at = j.total ? Math.floor((j.done / j.total) * 100) : 0;
   return j.stage === "looking" ? "Looking for people who share it" : j.stage === "checking" ? "Checking what's there" : j.stage === "remote" ? (at ? `${j.note} is getting it, ${at}%` : `${j.note} is getting it`) : stageText(j);
 }
-/** Universal only stops what it started itself. A store's own download is the store's to stop. */
-const stops = (j: Job) => !shopOf(j) && j.stage !== "installing" && j.stage !== "setup";
+/** Summa only stops what it started itself. A store's own download is the store's to stop. */
+const stops = (j: Job) => !shopOf(j) && !isDirect(j) && j.stage !== "installing" && j.stage !== "setup";
 const stop = (j: Job) => { const [k, ...id] = j.repo.split(":"); (k === "recomp" ? call("recomp.cancel", { id: id.join(":") }) : k === "client" ? call("clients.cancel", { id: id.join(":") }) : k === "torrent" ? call("torrent.cancel", { repo: j.repo }) : call("store.cancel", { repo: j.repo })).catch(fail); };
-export const openJob = (j: Job) => { if (shopOf(j)) call("downloads.open", { repo: j.repo }).catch(fail); else if (j.repo.startsWith("torrent:")) { settingsAt.value = "stores"; screen.value = { name: "settings" }; } else screen.value = { name: j.repo.startsWith("recomp:") ? "recomps" : "store" }; };
+export const openJob = (j: Job) => { if (isDirect(j)) getting.value = j.repo; else if (shopOf(j)) call("direct.holds", { repo: j.repo }).then((h) => { if (h) getting.value = j.repo; else return call("downloads.open", { repo: j.repo }); }).catch(fail); else if (j.repo.startsWith("torrent:")) { settingsAt.value = "stores"; screen.value = { name: "settings" }; } else screen.value = { name: j.repo.startsWith("recomp:") ? "recomps" : "store" }; };
 export const opens = (n: Note) => n.do === "update" || n.do === "games" || n.do === "trophies" || n.do === "setup" || !!n.id && byId.value.has(n.id);
 export const openNote = (n: Note) => {
   if (n.do === "update") { settingsAt.value = "updates"; screen.value = { name: "settings" }; }

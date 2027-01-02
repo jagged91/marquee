@@ -3,9 +3,10 @@ import { useEffect, useState } from "preact/hooks";
 import { Achievements, type Goals } from "./trophies";
 import { createPortal } from "preact/compat";
 import { call } from "../bridge";
-import { ago, Bulbs, Count, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, sourceName, Stepper, Toggle, usePad, Write } from "../components";
+import { ago, Bulbs, Count, Field, From, GameName, Hints, Item, Pick, PickPath, playedFor, Sheet, size, Stepper, Toggle, usePad, Write } from "../components";
 import { about, art, asking, gameOf, fail, launch, library, page, playable, setEntry, settings, toast, type Entry, type Hooks } from "../state";
 import { focusFirst } from "../nav";
+import { GetGame } from "./direct";
 import { OtherLife } from "./recomps";
 import { Choose, inOrder } from "./editions";
 import { sfx } from "../sfx";
@@ -63,7 +64,7 @@ export function GamePage({ onOptions }: { onOptions: (e: Entry) => void }) {
 export function Asking() {
   const a = asking.value; if (!a) return null; const e = a.entry, close = () => { asking.value = null; };
   if (a.about === "edition") return <Choose key="edition" g={e} onClose={close} />;
-  if (a.about === "install") return <Sheet key="install" label="Install" onClose={close}><h1>Install {e.name}?</h1><p class="lead">{sourceName(e)} opens and takes it from there. It joins your installed games by itself when it's done.</p><Item auto title="Install" onClick={() => { close(); call("entry.install", { id: e.id }).catch(fail); }} /><Item title="Not now" onClick={close} /></Sheet>;
+  if (a.about === "install") return <GetGame key={"install" + e.id} e={e} onClose={close} />;
   const go = (way: number, always: boolean) => { close(); if (always) setEntry(e.id, { way }); launch(e, -1, undefined, way); };
   return <Ways key="way" e={e} go={go} onClose={close} />;
 }
@@ -107,7 +108,7 @@ export function Artwork({ e, onClose }: { e: Entry; onClose: () => void }) {
   useEffect(() => { if (what) { setL(null); call("art.options", { id: e.id, what }).then(setL).catch((x) => { fail(x); setL([]); }); } }, [what]);
   const use = (from: string) => { onClose(); call("art.use", { id: e.id, what, from }).then(() => toast("New picture saved")).catch(fail); };
   if (file) return <PickPath title="Choose a picture" ext={/\.(png|jpe?g|webp|bmp)$/i} onPick={use} onClose={() => setFile(false)} />;
-  if (!what) return <Sheet key="which" label="Artwork" side onClose={onClose}><h1>Artwork</h1><Item title="Cover" note="The picture in lists" onClick={() => setWhat("cover")} /><Item title="Background" note="Behind the game on Home and its page" onClick={() => setWhat("hero")} /><Item title="Logo" note="The name as artwork" onClick={() => setWhat("logo")} /><Item title="Find them again" note="Goes back to the ones Universal picks" onClick={() => { onClose(); call("art.reset", { id: e.id }).catch(fail); }} /></Sheet>;
+  if (!what) return <Sheet key="which" label="Artwork" side onClose={onClose}><h1>Artwork</h1><Item title="Cover" note="The picture in lists" onClick={() => setWhat("cover")} /><Item title="Background" note="Behind the game on Home and its page" onClick={() => setWhat("hero")} /><Item title="Logo" note="The name as artwork" onClick={() => setWhat("logo")} /><Item title="Find them again" note="Goes back to the ones Summa picks" onClick={() => { onClose(); call("art.reset", { id: e.id }).catch(fail); }} /></Sheet>;
   return <Sheet key="grid" label="Choose artwork" onClose={() => setWhat(null)}><h1>{what === "cover" ? "Choose a cover" : what === "logo" ? "Choose a logo" : "Choose a background"}</h1><Item title="Use a picture from this PC" onClick={() => setFile(true)} />{!l ? <Bulbs /> : l.length ? <div class={`choices ${what}`}>{l.map((x, i) => <button key={x.url} data-f data-auto={i === 0 ? "" : undefined} onClick={() => use(x.url)}><img src={art(x.thumb)} alt="" /></button>)}</div> : <p class="lead">Nothing else was found for this name.</p>}</Sheet>;
 }
 
@@ -138,7 +139,7 @@ export function Actions({ e, onClose }: { e: Entry; onClose: () => void }) {
       <Item title="Name" value={d.name || "Choose"} onClick={() => setStep("name")} />{(d.type === "file" || d.type === "emulator") && <Item title="Launch options" note={d.args || undefined} value={d.args ? undefined : "None"} onClick={() => setStep("args")} />}
       <Item title="Save" disabled={!ok} onClick={() => { const a = { ...d, name: d.name || "Another way" }; save(at === null ? [...l, a] : l.map((x, i) => (i === at ? a : x))); stop(); }} />{at !== null && <Item danger title="Remove" onClick={() => { save(l.filter((_, i) => i !== at)); stop(); }} />}</Sheet>;
   }
-  return <Sheet key="list" label="Ways to start" side onClose={onClose}><h1>Ways to start</h1><p class="lead">With more than one, Universal asks when you press play.</p>{l.map((a, i) => <Item key={i} title={a.name} note={a.target} onClick={() => { setAt(i); setDraft(a); }} />)}<Item title="Add another way" onClick={() => { setAt(null); setDraft({ name: "", type: "file", target: "" }); }} />
+  return <Sheet key="list" label="Ways to start" side onClose={onClose}><h1>Ways to start</h1><p class="lead">With more than one, Summa asks when you press play.</p>{l.map((a, i) => <Item key={i} title={a.name} note={a.target} onClick={() => { setAt(i); setDraft(a); }} />)}<Item title="Add another way" onClick={() => { setAt(null); setDraft({ name: "", type: "file", target: "" }); }} />
     {l.length > 0 && <Pick title="When I press play" value={String(e.way ?? "ask")} options={[["ask", "Ask me"], ...(e.only ? [] : [["-1", "Start it normally"] as [string, string]]), ...l.map((a, i) => [String(i), a.name] as [string, string])]} set={(w) => setEntry(e.id, { way: w === "ask" ? null : Number(w) })} />}</Sheet>;
 }
 
@@ -149,7 +150,7 @@ export function Advanced({ e, onArgs, args, onClose }: { e: Entry; onArgs: () =>
   if (sub === "ways") return <Actions e={e} onClose={() => { setSub(""); load(); }} />;
   if (sub === "scripts" && p) return <Scripts title="Scripts" lead="For this game only." hooks={p.hooks ?? {}} set={(hooks) => { setP({ ...p, hooks }); send({ hooks }); }} onClose={() => setSub("")}><Toggle title="Run the shared scripts too" note="The ones in Settings for all games and emulators" on={!p.skipSharedHooks} set={(v) => send({ skipSharedHooks: !v })} /></Scripts>;
   if (sub === "watchdir") return <PickPath title="Where the game runs from" folder start={p?.dir} onPick={(watch) => send({ watch })} onClose={() => setSub("")} />;
-  if (sub === "watch") return <Sheet key="watch" label="Play time" side onClose={() => setSub("")}><h1>What counts as playing</h1><p class="lead">Universal follows the game's own program. If play time stops early or never stops, point it at the right place.</p><Item title="Work it out" value={!p?.watch ? "✓" : undefined} onClick={() => { send({ watch: "" }); setSub(""); }} /><Item title="Anything running from a folder" note={p?.watch?.includes("\\") ? p.watch : undefined} value={p?.watch?.includes("\\") ? "✓" : undefined} onClick={() => setSub("watchdir")} /><Name value={p?.watch?.includes("\\") ? "" : p?.watch ?? ""} onSave={(watch) => { send({ watch }); setSub(""); }} /></Sheet>;
+  if (sub === "watch") return <Sheet key="watch" label="Play time" side onClose={() => setSub("")}><h1>What counts as playing</h1><p class="lead">Summa follows the game's own program. If play time stops early or never stops, point it at the right place.</p><Item title="Work it out" value={!p?.watch ? "✓" : undefined} onClick={() => { send({ watch: "" }); setSub(""); }} /><Item title="Anything running from a folder" note={p?.watch?.includes("\\") ? p.watch : undefined} value={p?.watch?.includes("\\") ? "✓" : undefined} onClick={() => setSub("watchdir")} /><Name value={p?.watch?.includes("\\") ? "" : p?.watch ?? ""} onSave={(watch) => { send({ watch }); setSub(""); }} /></Sheet>;
   const has = Object.values(p?.hooks ?? {}).filter(Boolean).length;
   return <Sheet key="adv" label="Advanced" side onClose={onClose}><h1>Advanced</h1><Item auto title="Launch options" note={args || undefined} value={args ? undefined : "None"} onClick={onArgs} /><Item title="Ways to start" value={p?.actions?.length ?? "None"} onClick={() => setSub("ways")} /><Item title="Scripts" value={has || "None"} onClick={() => setSub("scripts")} />
     {about.value.hdr !== null && <Toggle title="Turn on HDR" note="Switches Windows to HDR for this game and back afterwards" on={!!p?.hdr} set={(v) => send({ hdr: v || null })} />}<Item title="What counts as playing" note={p?.watch} value={p?.watch ? undefined : "Automatic"} onClick={() => setSub("watch")} /></Sheet>;
@@ -161,14 +162,14 @@ export function Lists({ e, onClose }: { e: Entry; onClose: () => void }) {
 }
 
 /** Everything that isn't needed every day. */
-export function More({ e, which, path, github, onFiles, onClose, onExit, onSub }: { e: Entry; which?: string; path?: string; github?: string; onFiles: () => void; onClose: () => void; onExit: () => void; onSub: (s: "match" | "edit" | "art" | "lists" | "gone" | "uninstall" | "join") => void }) {
+export function More({ e, which, path, github, direct, onFiles, onClose, onExit, onSub }: { e: Entry; which?: string; path?: string; github?: string; direct?: boolean; onFiles: () => void; onClose: () => void; onExit: () => void; onSub: (s: "match" | "edit" | "art" | "lists" | "gone" | "uninstall" | "join") => void }) {
   const [p, setP] = useState<Page | null>(null); useEffect(() => { loadPage(e.id).then(setP).catch(() => {}); }, []);
   return <Sheet key="more" label="More" side onClose={onClose}><h1>More</h1>{playable(e) && <Item title="Edit details" note="Name, description, genres, your notes and score" onClick={() => onSub("edit")} />}<Item title="Artwork" onClick={() => onSub("art")} />{playable(e) && <Item title="Your lists" note={e.lists?.join(", ") || undefined} value={e.lists?.length ? undefined : "None"} onClick={() => onSub("lists")} />}
     {!playable(e) && <EditName e={e} />}
     <Pick title="Shelf" value={e.kind} options={[["game", "Games"], ["port", "PC ports"], ["launcher", "Launchers"], ["emulator", "Emulators"], ["app", "Apps"], ["tool", "Everything else"], ...(e.kind === "rom" ? [["rom", "ROMs"] as ["rom", string]] : [])]} set={(kind) => setEntry(e.id, { kind })} />
     {playable(e) && !which && <Item title="Add an edition" note="When another entry is the same game" onClick={() => onSub("join")} />}
     {p?.manual && <Item title="Read the manual" onClick={() => call("entry.manual", { id: e.id }).catch(fail)} />}{path && <Item title="Show in Files" note={path} onClick={onFiles} />}
-    {!e.none && e.installed && <Item title="Put a shortcut on the desktop" note="Starts it with Universal" onClick={() => call("entry.shortcut", { id: e.id }).then(() => toast("It's on your desktop")).catch(fail)} />}{playable(e) && e.kind !== "rom" && <Item title="Wrong game?" note="When the picture and description belong to another one" onClick={() => onSub("match")} />}{playable(e) && <Item title="Look up details again" onClick={() => { onExit(); call("entry.refresh", { id: e.id }).then(() => toast("Looking it up")).catch(fail); }} />}
-    {which && !e.hidden && <Item title="Hide this edition" note={which} onClick={() => { setEntry(e.id, { hidden: true }, true); onExit(); }} />}<Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" note={which} onClick={() => onSub("gone")} />{(github || e.recomp || p?.canUninstall) && <Item danger title="Uninstall" note={which} onClick={() => onSub("uninstall")} />}</Sheet>;
+    {!e.none && e.installed && <Item title="Put a shortcut on the desktop" note="Starts it with Summa" onClick={() => call("entry.shortcut", { id: e.id }).then(() => toast("It's on your desktop")).catch(fail)} />}{playable(e) && e.kind !== "rom" && <Item title="Wrong game?" note="When the picture and description belong to another one" onClick={() => onSub("match")} />}{playable(e) && <Item title="Look up details again" onClick={() => { onExit(); call("entry.refresh", { id: e.id }).then(() => toast("Looking it up")).catch(fail); }} />}
+    {which && !e.hidden && <Item title="Hide this edition" note={which} onClick={() => { setEntry(e.id, { hidden: true }, true); onExit(); }} />}<Item title={e.hidden ? "Show in library" : "Hide from library"} onClick={() => { setEntry(e.id, { hidden: !e.hidden }); onExit(); }} /><Item danger title="Remove from library" note={which} onClick={() => onSub("gone")} />{(github || direct || e.recomp || p?.canUninstall) && <Item danger title="Uninstall" note={which} onClick={() => onSub("uninstall")} />}</Sheet>;
 }
 function EditName({ e }: { e: Entry }) { const [on, setOn] = useState(false); return <><Item title="Rename" onClick={() => setOn(true)} />{on && <Write title="Rename" value={e.name} placeholder="Name" onClose={() => setOn(false)} onSave={(t) => setEntry(e.id, { name: t || e.name })} />}</>; }

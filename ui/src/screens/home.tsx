@@ -43,7 +43,7 @@ export function Home() {
   if (!every.length) return scan.value.running ? <Finding /> : <NothingYet />;
   const lead = recent.length ? recent : suggest, layout = settings.value.homeLayout;
   if (layout === "one" || (layout === "flow" && settings.value.textSize > 1.44)) return <One list={lead} />; if (layout === "flow") return <Flow list={lead} />; if (layout === "list") return <Names list={lead} />;
-  const open = windows.value.filter((w) => w.title !== "Universal"), launchers = all.filter((e) => e.kind === "launcher").sort(byName);
+  const open = windows.value.filter((w) => w.title !== "Summa"), launchers = all.filter((e) => e.kind === "launcher").sort(byName);
   const shelves: Shelf[] = [
     { title: "Jump back in", spots: lead.map(spotOf) },
     { title: "Open now", spots: open.map(winSpot) },

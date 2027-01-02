@@ -19,8 +19,8 @@ export interface Clash { id: string; title: string; body: string; fix: "steam" |
 export interface Pad { key: string; name: string; family: "xbox" | "playstation" | "nintendo"; battery: number; wireless: boolean }
 export interface Status { volume: number; muted: boolean; battery?: number; charging: boolean; network: "wifi" | "ethernet" | "offline" }
 export interface Scan { running: boolean; full?: boolean; stage?: string; folders?: number; roms?: number; exes?: number; at?: string }
-export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string }
-export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; tidyArchives: boolean; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; mediaApps: Record<string, boolean>; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; resumeGames: boolean; retro: Record<string, string>; graphics: string; consoles: Record<string, Record<string, string>>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean; trophyPopups: boolean; trophySound: boolean; raUser?: string | null; raHardcore: boolean;
+export interface Job { repo: string; name: string; stage: string; done: number; total: number; error?: string; entryId?: string; note?: string; input?: string; quiet?: boolean }
+export interface Settings { artOnline: boolean; sounds: boolean; borderlessGames: boolean; fullscreenApps: boolean; returnHomeOnExit: boolean; holdMenuForHome: boolean; swapAB: boolean; steamController: boolean; cursorSpeed: number; cursorSize: number; tidyArchives: boolean; directUpdates: boolean; settled: string[]; accent: string; launchVideo: string; startShow: boolean; gameColors: boolean; nintendoButtons: string; font: string; ambient: number; sites: string[]; shopsOff: string[]; mediaApps: Record<string, boolean>; effects: "auto" | "full" | "balanced" | "light"; discordStatus: boolean; discordApp?: string | null; logos: boolean; launchVideoSkip: string[]; browserHome: string; remotePlay: boolean; remoteName: string; remoteGames: boolean; remoteAlone: boolean; extraFolders: string[]; excludedFolders: string[]; systemEmulator: Record<string, string>; steamBridge: boolean; resumeGames: boolean; retro: Record<string, string>; graphics: string; consoles: Record<string, Record<string, string>>; holdStoreGames: boolean; setUpPads: boolean; starterFirst: boolean; lastFullScan?: string; welcomeDone: boolean; setupAt: number; setupPicks?: string[] | null; trophyPopups: boolean; trophySound: boolean; raUser?: string | null; raHardcore: boolean;
   showUninstalled: boolean; installedOnly: boolean; perRow: number; importPlaytime: boolean; scanWhen: "start" | "daily" | "never"; removed: Record<string, string>; statuses: string[]; presets: Preset[]; customEmulators: CustomEmulator[]; hooks: Hooks; emulatorHooks: Record<string, Hooks>; onStart?: string | null; onExit?: string | null; closeLaunchers: boolean;
   homeLayout: "rows" | "one" | "flow" | "list"; contrast: boolean; airy: boolean; theme: string; textSize: number; showNames: boolean; showClock: boolean; showBattery: boolean; backgrounds: boolean; openFirst: boolean; prompts: "auto" | Pad["family"]; soundVolume: number; musicFolder?: string | null; musicVolume: number; language: string; screen?: string | null; backup: "daily" | "weekly" | "never"; backupFolder?: string | null; checkUpdates: boolean }
 /** Null follows the setting for all games. */
@@ -109,7 +109,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 const strip = (s: string) => s.replace(/^(the|a|an) /i, "");
 export const byName = (a: Entry, b: Entry) => collator.compare(strip(a.sort ?? a.name), strip(b.sort ?? b.name));
 export const letter = (e: Entry) => { const c = strip(e.sort ?? e.name).normalize("NFD")[0]?.toUpperCase() ?? "#"; return c >= "A" && c <= "Z" ? c : "#"; };
-export const art = (p?: string) => (p ? "https://art.universal/" + p : undefined);
+export const art = (p?: string) => (p ? "https://art.summa/" + p : undefined);
 
 let toastId = 0;
 export function toast(text: string, bad = false) {
@@ -119,7 +119,7 @@ export function toast(text: string, bad = false) {
 export const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
 
 /** Set by the Store screen's module; avoids an import cycle. */
-export interface Need { id: string; name: string; about: string; have: boolean }
+export interface Need { id: string; name: string; about: string; have: boolean; found?: string[] | null }
 /** The game that can't start before some files from its console are here. */
 export const needing = signal<Entry | null>(null);
 export const noEmulator = signal<{ entry: Entry; system: string } | null>(null);
@@ -133,7 +133,7 @@ export const liftVeil = (ms: number) => { clearTimeout(lifting); if (ms) lifting
 export const leaveQuick = () => { const q = quick.value; quick.value = null; if (q?.from && windows.value.some((w) => w.hwnd === q.hwnd)) call("win.show", { hwnd: q.hwnd }).catch(fail); };
 /** Settings elsewhere that fight over the home button. Null while the player isn't being asked. */
 export const clashes = signal<Clash[] | null>(null);
-/** More than one copy of an emulator Universal doesn't choose between. */
+/** More than one copy of an emulator Summa doesn't choose between. */
 export const chooseEmulator = signal<{ entry: Entry; system: string } | null>(null);
 export interface Media { title: string; artist?: string; app: string; plays: boolean; next: boolean; prev: boolean; toggle: boolean; pic?: string }
 /** Set when this page is one of the built-in apps in a window of its own. */
@@ -211,26 +211,26 @@ export async function boot() {
   remote.value = b.remote; playing(b.media ?? null); on("notes", (n) => { notes.value = n; }); on("start", (d) => { const e = byId.value.get(d.id); if (e) launch(e); }); on("show", (d) => { page.value = d.id; });
   apply(); if (first && b.intro && !APP) { opening.value = b.intro; } await reload(); const at = sessionStorage.getItem("at"); if (at) { sessionStorage.removeItem("at"); settingsAt.value = at as Cat; screen.value = { name: "settings" }; } ready.value = true;
   on("library", reload); on("scan", (s) => { const was = scan.value.running; scan.value = s; if (was && !s.running) reload(); }); on("windows", (w) => { windows.value = w; }); on("pads", (p) => { pads.value = p; });
-  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { if (!/^torrent:(unpack|setup):/.test(j.repo)) { sfx.done(); toast(`${j.name} is ready`); } } });
+  on("job", (j: Job) => { const old = jobs.value[j.repo]; jobs.value = { ...jobs.value, [j.repo]: j }; if (j.error && !old?.error) { if (j.error !== "Cancelled") toast(`${j.name}: ${j.error}`, true); } else if (j.stage === "done" && old?.stage !== "done") { if (!j.quiet && !/^torrent:(unpack|setup):/.test(j.repo)) { sfx.done(); toast(`${j.name} is ready`); } } });
   on("started", (d) => {
     music.pause(); const e = byId.value.get(d.id), up = () => { clearTimeout(waning); if (d.game && e && now.value?.s !== "quitting") { inGame = e; now.value = null; } if (starting.value?.id === d.id) starting.value = null; };
     if (starting.value?.id === d.id) setTimeout(() => { if (starting.value?.id === d.id) up(); }, 400); else up();
   });
   on("closing", (d) => { const n = now.value; if (d.gone && !n && inGame?.id === d.id) { now.value = { e: inGame!, s: "closed" }; endSoon(12_000); } else if (!d.gone && n?.e.id === d.id && n!.s === "closed" && !n!.out) { clearTimeout(waning); now.value = null; } });
   on("quitgame", (d) => { const e = byId.value.get(d.id); if (e) quitGame(e); });
-  on("stuck", (d) => { const e = byId.value.get(d.id); if (!e) return; if (now.value?.e.id === d.id) { clearTimeout(waning); now.value = null; } toast(`${e.name} is still running. Windows didn't let Universal close it.`, true); });
+  on("stuck", (d) => { const e = byId.value.get(d.id); if (!e) return; if (now.value?.e.id === d.id) { clearTimeout(waning); now.value = null; } toast(`${e.name} is still running. Windows didn't let Summa close it.`, true); });
   on("media", playing); on("timer", (t: string | null) => { sleepAt.value = t; }); on("remote", (r: Remote) => { const was = remote.value.connected; remote.value = r; if (r.connected && !was) music.pause(); });
   on("rehearse", (d) => { const e = byId.value.get(d.id) ?? d.entry ?? null; starting.value = d.state ? null : e; now.value = d.state && e ? { e, s: d.state } : null; });
   on("failed", (d) => { const e = byId.value.get(d.id); if (starting.value?.id === d.id) starting.value = null; if (e) toast(`${e.name} didn't open. Try it again, or check it still starts from the desktop.`, true); });
   on("ended", (d) => { if (inGame?.id === d.id) inGame = null; if (starting.value?.id === d.id) starting.value = null; if (now.value?.e.id === d.id) fadeNow(); if (quick.value?.id === d.id) quick.value = null; });
   on("working", (t: string) => { working.value = t; }); on("quick", async (d) => {
     if (!settings.value.welcomeDone) { call("quick.ready").catch(() => {}); return; } if (quick.value && !asleep.value) { sfx.back(); leaveQuick(); return; }
-    document.body.classList.remove("mouse"); sfx.select(); clearTimeout(lifting); if (!d.from) { asleep.value = false; veil.value = null; quick.value = d; return; }
-    // Everything is drawn behind the game first. Only then does Universal come forward.
+    document.body.classList.remove("mouse"); if (starting.value && !d.from) return; /* the launch screen has its own way out */ sfx.select(); clearTimeout(lifting); starting.value = null; if (!d.from) { asleep.value = false; veil.value = null; quick.value = d; return; }
+    // Everything is drawn behind the game first. Only then does Summa come forward.
     veil.value = d.behind ? art(d.behind)! : "none"; quick.value = null; quick.value = d; if (d.behind) { const i = new Image(); i.src = art(d.behind)!; await i.decode().catch(() => {}); }
     requestAnimationFrame(() => requestAnimationFrame(() => { call("quick.ready").catch(() => {}); }));
   });
-  // Windows can hand Universal the screen without anyone pressing home, for example when an app closes.
+  // Windows can hand Summa the screen without anyone pressing home, for example when an app closes.
   on("front", (yes: boolean | "own") => { asleep.value = yes !== true; if (APP) return; if (yes === true && !starting.value && !now.value && !quick.value?.from) music.play(); else if (!yes) { music.pause(); if (veil.value && !quick.value) liftVeil(300); } });
   on("keyboard", (open: boolean) => { document.body.classList.toggle("typing", open); });
   on("home", (d) => { asleep.value = false; document.body.classList.remove("mouse"); // Nobody asked for this one: what the player has open stays open.

@@ -8,7 +8,7 @@ import { art, fail, library, page, playable, screen, toast, useAside } from "../
 import { Title } from "./library";
 
 interface Shot { file: string; game: string; at: string; video: boolean; size: number }
-const url = (f: string) => "https://captures.universal/" + encodeURIComponent(f);
+const url = (f: string) => "https://captures.summa/" + encodeURIComponent(f);
 const when = (at: string) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function Small({ s }: { s: Shot }) {

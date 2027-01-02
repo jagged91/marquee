@@ -46,7 +46,7 @@ export function Trophies() {
 }
 
 // ---------- settings ----------
-function SignIn({ onDone, onClose }: { onDone: (a: Account) => void; onClose: () => void }) {
+export function SignIn({ onDone, onClose }: { onDone: (a: Account) => void; onClose: () => void }) {
   const [user, setUser] = useState(settings.value.raUser ?? ""), [password, setPassword] = useState(""), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
   const go = () => { if (busy) return; setBusy(true); setWrong(""); call<Account>("trophies.in", { user, password }).then((a) => { onDone(a); onClose(); }).catch((e) => { setWrong(String(e?.message ?? e)); setBusy(false); }); };
   return <Sheet label="Sign in to RetroAchievements" onClose={onClose}><h1>Sign in to RetroAchievements</h1><p class="lead">Your password goes to RetroAchievements once and isn't kept. The emulators sign in with a token instead.</p>
@@ -59,7 +59,7 @@ export function AchievementSettings() {
     {s.trophyPopups && <><Toggle title="Play a sound" on={s.trophySound} set={(trophySound) => setSettings({ trophySound })} /><Item title="Show an example" onClick={() => call("trophies.try").catch(fail)} /></>}
     <p class="lead">Steam and Xbox Game Bar can show their own as well. You can turn those off in Steam and in Game Bar.</p>
     <h2>Steam and Xbox</h2><dl class="login" translate={false}><dt>Steam</dt><dd>{say(a.steam ? "Found on this PC" : "Not found on this PC")}</dd><dt>Xbox</dt><dd>{say(a.xbox ? "Found on this PC" : "Not found on this PC")}</dd></dl><p class="lead">Nothing to set up. Xbox achievements are as recent as the last time you opened the game's page in the Xbox app.</p>
-    <h2 translate={false}>RetroAchievements</h2><p class="lead">Achievements for older games, made by players. They work in RetroArch and PCSX2 when Universal set them up, from the next time a game starts.</p>
+    <h2 translate={false}>RetroAchievements</h2><p class="lead">Achievements for older games, made by players. They work in RetroArch and PCSX2 when Summa set them up, from the next time a game starts.</p>
     {a.user && a.lapsed && <p class="needs bad">RetroAchievements doesn't accept the last sign-in anymore. Nothing new is unlocked until you sign in again.</p>}
     {(!a.user || a.lapsed) && <Item title={a.lapsed ? "Sign in again" : "Sign in"} onClick={() => setSign(true)} />}
     {a.user ? <><Pick title="Mode" note="How strict RetroAchievements is" value={s.raHardcore ? "hard" : "casual"} options={[["casual", "Casual", "Saves work everywhere, and games pick up where you left off"], ["hard", "Hardcore", "No loading saves while playing, and games start from the beginning. Counts for more on RetroAchievements."]]} set={(m) => { setSettings({ raHardcore: m === "hard" }); }} />
