@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\summa.ico</ApplicationIcon>
     <AssemblyName>Summa</AssemblyName>
-    <Version>0.10.0</Version>
+    <Version>0.11.0</Version>
     <Product>Summa</Product>
     <Description>Summa - play everything</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
